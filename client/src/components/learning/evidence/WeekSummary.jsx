@@ -8,7 +8,7 @@
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
 import { FaRegLightbulb, FaBullseye, FaArrowRight, FaInfoCircle } from "react-icons/fa";
-import { fmtDate } from "../../dashboard";
+import { fmtDate, localDay } from "../../dashboard";
 import { describeNext, goalByText, subjectName } from "../levels";
 import { say, pickInsights } from "./model";
 import c from "./evidence.module.css";
@@ -46,7 +46,7 @@ export default function WeekSummary({ evidence, goals, next, skills, name = "", 
             <ul className={c.plainList}>
               {decisions.map((d, i) => (
                 <li key={`${d.at}-${i}`}>
-                  {d.at && <span className={c.when}>{fmtDate(String(d.at).slice(0, 10), { style: "day" })} · </span>}
+                  {d.at && <span className={c.when}>{fmtDate(localDay(d.at), { style: "day" })} · </span>}
                   {say(t, d.reason, "learn.decision", i18n.language)}
                 </li>
               ))}

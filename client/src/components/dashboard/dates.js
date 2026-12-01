@@ -16,6 +16,22 @@ export function parseISO(s) {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
+/**
+ * The learner's own calendar day for a stored moment: a full timestamp
+ * ("2026-11-24T20:30:00Z") becomes that moment's LOCAL day, a plain date
+ * ("2026-11-24") stays as it is. Cutting a timestamp to its first ten
+ * characters gives the UTC day instead, a day out for anyone far from UTC.
+ *   localDay('2026-11-24T20:30:00Z') in India (UTC+5:30) -> 25 Nov (a Date)
+ */
+export function localDay(at) {
+  if (!at) return null;
+  if (at instanceof Date) return parseISO(at);
+  const s = String(at);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const d = new Date(s);
+  return Number.isNaN(d.getTime()) ? parseISO(s) : parseISO(d);
+}
+
 export const isISODate = (s) => parseISO(s) !== null && /^\d{4}-\d{2}-\d{2}$/.test(s);
 
 export function today() {

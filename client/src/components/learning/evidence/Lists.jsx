@@ -7,12 +7,12 @@ import {
   FaRegLightbulb, FaCheck, FaSeedling, FaArrowUp, FaUserCheck, FaHandsHelping, FaSearch, FaBalanceScale, FaComments, FaStar,
   FaFlagCheckered, FaCalendarCheck, FaCompass, FaMapSigns, FaInfoCircle,
 } from "react-icons/fa";
-import { fmtDate, fmtNumber } from "../../dashboard";
+import { fmtDate, fmtNumber, localDay } from "../../dashboard";
 import { skillName, generalTip } from "../levels";
 import { say, isPlaceholder, pickInsights } from "./model";
 import c from "./evidence.module.css";
 
-const day = (at) => (at ? fmtDate(String(at).slice(0, 10), { style: "day" }) : "");
+const day = (at) => (at ? fmtDate(localDay(at), { style: "day" }) : "");
 
 /** "This week": the engine's insight sentences, each citing its own numbers. */
 export function Insights({ insights, name, className = "" }) {

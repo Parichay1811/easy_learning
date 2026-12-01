@@ -48,5 +48,5 @@ export { MasteryGlyph, MasteryLegend, HeatLegend } from './charts/Heat';
 export { toTable } from './tables';
 export { SUBJECTS, MODULES, MASTERY, masteryOf, masteryFromScore, subjectOf, moduleOf, subjectLabel, moduleLabel, masteryLabel } from './constants';
 export { fmtDuration, fmtDelta, fmtNumber, fmtPercent, fmtDate, useFormat, NO_DATA } from './format';
-export { toISO, parseISO, today, addDays } from './dates';
+export { toISO, parseISO, localDay, today, addDays } from './dates';
 export { capPoints, itemFlag } from './utils';
