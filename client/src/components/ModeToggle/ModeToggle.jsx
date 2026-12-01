@@ -6,9 +6,10 @@ import styles from "./ModeToggle.module.css";
 
 // Practice / Warrior: a two-way switch in the round's top bar. Warrior is
 // "beat your own best": a pass mark and the learner's own best round to beat
-// (utils/warrior.js). It has no clock unless the learner turns one on (the
-// clock in the bar, or Comfort settings), there are no bonus stars, and a
-// clock never costs a star. Practice never has a clock.
+// (utils/warrior.js). It has the Normal clock unless the learner chose More
+// time or No clock (the clock in the bar, or Comfort settings); a question
+// whose clock runs out closes as "Time's up" with no star. There are no bonus
+// stars for speed. Practice never has a clock.
 const ModeToggle = ({ mode, onChange, compact = false }) => {
   const { t } = useTranslation();
   const pick = (next) => {

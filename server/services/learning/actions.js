@@ -184,12 +184,23 @@ async function withExplanations(items, skillMap, subject, lang, catalog) {
 }
 
 /**
+ * The questions a Warrior round is made of: only the ones that can be marked (graded), as long
+ * as at least a round's worth of them is there; otherwise the whole pool (a round is never short).
+ */
+function scoredPool(pool, size) {
+  const graded = pool.filter((q) => q.graded !== false)
+  return graded.length >= size ? graded : pool
+}
+
+/**
  * GET /api/learn/round. Adds to the response: roundId, target { low, high, recent, n, tilt }, mode;
  * `mode=challenge` (3 items one stage up on a strong skill: + challenge { skill, stage } | null);
  * `mode=discovery` (everyday items); `resume=1`: the unfinished round of this subject+module, same
  * items in the same order, + { resume: true, position, answered } — else { resume: false } + a fresh round.
+ * `scored`: a Warrior round (it has a pass mark): composed from questions that can be marked
+ * (graded) when there are enough of them, so open "just practice" questions do not fill it.
  */
-async function round(email, { subject, module, lang, size, seed, skill, mode = null, resume = false, source = null }, now = new Date()) {
+async function round(email, { subject, module, lang, size, seed, skill, mode = null, resume = false, source = null, scored = false }, now = new Date()) {
   const e = String(email || '').toLowerCase()
   const [profile, skills, pool] = await Promise.all([store.getProfile(e), store.getSkills(e, subject), store.loadPool(e, subject, module)])
   const ls = normalise(profile.levels[subject])
@@ -218,7 +229,8 @@ async function round(email, { subject, module, lang, size, seed, skill, mode = n
   }
 
   const out = composeRound({
-    pool, subject, module, level: ls.level, status, size: size ?? (mode === 'discovery' ? cfg.discovery.roundSize : undefined), seed: seedOf(seed), now,
+    pool: scored ? scoredPool(pool, size ?? cfg.round.defaultSize) : pool,
+    subject, module, level: ls.level, status, size: size ?? (mode === 'discovery' ? cfg.discovery.roundSize : undefined), seed: seedOf(seed), now,
     skills: skillMap, profile, catalog, focusSkill: skill || null, tilt: band.tilt, mode,
   })
   const full = await store.fullQuestions(subject, module, out.items, lang)
@@ -344,6 +356,7 @@ async function placeBaseline(email, subject, results, now = new Date()) {
 }
 
 module.exports = {
+  scoredPool,
   LearnError, view, adultView, companion, learnerUpdate, adultUpdate, answerSuggestion, round, baselineItems, placeBaseline,
   dropResume, welcome, next, journey, discovery, decisions,
 }

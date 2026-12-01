@@ -49,3 +49,26 @@ test("the label never depends on the reader's timezone", () => {
     if (before === undefined) delete process.env.TZ; else process.env.TZ = before;
   }
 });
+
+test("My weeks from answers: each answer is in the week of the learner's own day (tester: one day early)", async () => {
+  const { weeksFromAnswers, shortDate } = await import("./levels.js");
+  const before = process.env.TZ;
+  try {
+    // 20:00 UTC on Sunday 29 November is already Monday 30 November in India,
+    // but still Sunday afternoon in New York.
+    const answers = [{ timestamp: "2026-11-29T20:00:00.000Z", correct: true }, { timestamp: "2026-11-24T06:00:00.000Z", correct: false }];
+    process.env.TZ = "Asia/Kolkata";
+    assert.deepEqual(weeksFromAnswers(answers).map((w) => w.week), ["2026-11-23", "2026-11-30"]);
+    assert.equal(plain(weekRange("2026-11-30", "en-GB")), "30 Nov-6 Dec");
+    process.env.TZ = "America/New_York";
+    assert.deepEqual(weeksFromAnswers(answers).map((w) => [w.week, w.attempts]), [["2026-11-23", 2]]);
+    // A calendar date is that date in every timezone (UTC midnight read as local was a day early).
+    for (const tz of ["Asia/Kolkata", "America/New_York", "Pacific/Kiritimati"]) {
+      process.env.TZ = tz;
+      assert.equal(shortDate("2026-11-24", "en-GB"), "24 Nov", tz);
+      assert.equal(plain(weekRange("2026-11-23", "en-US")), "Nov 23-29", tz);
+    }
+  } finally {
+    if (before === undefined) delete process.env.TZ; else process.env.TZ = before;
+  }
+});

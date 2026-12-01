@@ -193,10 +193,17 @@ export function nextReason(t, reason) {
   return known[reason] || (/\s/.test(reason) ? reason : "");
 }
 
-/** "18 Nov" in the page's language. */
+/**
+ * "18 Nov" in the page's language. A moment (an ISO time) is shown as the
+ * reader's own day; a calendar date ("2026-11-18") as that date, in any
+ * timezone (new Date("2026-11-18") is UTC midnight: west of UTC it read as the 17th).
+ */
 export function shortDate(dateish, lang) {
   if (!dateish) return "";
-  try { return new Date(dateish).toLocaleDateString(lang || undefined, { day: "numeric", month: "short" }); } catch { return ""; }
+  const dateOnly = typeof dateish === "string" && /^\d{4}-\d{2}-\d{2}$/.test(dateish);
+  try {
+    return new Date(dateOnly ? `${dateish}T12:00:00Z` : dateish).toLocaleDateString(lang || undefined, { day: "numeric", month: "short", ...(dateOnly ? { timeZone: "UTC" } : {}) });
+  } catch { return ""; }
 }
 
 /**

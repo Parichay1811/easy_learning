@@ -69,6 +69,8 @@ const SUGGESTIONS = {
   takeBreak: "You've been working hard. A short break can help, then come back fresh.",
 }
 
+// A Warrior round's own verdict on a practice-only item (see chooseMessage).
+const WARRIOR_MARKED = new Set(['correct', 'incorrect', 'close'])
 const BUILD = new Set(['letter_bank', 'drag_order', 'match_pairs', 'sort_bins', 'tap_sequence', 'drag_to_blank'])
 const HOUR = 3600000
 
@@ -112,8 +114,10 @@ function chooseMessage(ctx, { lastKey = '', counter = 0 } = {}) {
     if (reason === 'no_speech' || reason === 'no-speech') groups.push(['noSpeech', 'noSpeechAgain'])
     else if (reason === 'mic_blocked' || reason === 'not-allowed') groups.push(['micBlocked'])
     groups.push(['notChecked'])
-  } else if (status === 'ungraded' || ctx.graded === false) {
+  } else if (status === 'ungraded' || (ctx.graded === false && !(ctx.mode === 'warrior' && WARRIOR_MARKED.has(status)))) {
     // Warrior has a result (a pass mark, a best to beat): an open answer is left out of it, and says so.
+    // (A practice-only speaking item with one clear answer IS marked in a Warrior round, kindly, by the
+    // client: QuestionCard/support.js warriorSpeech. Its right or wrong gets the plain words below.)
     groups.push(ctx.mode === 'warrior' ? ['warriorNotScored', 'warriorOpen'] : ['practiceOnly', 'sharedIdea'])
   } else if (!ev) {
     // Not counted by the engine (e.g. a timed game): a plain, honest reply.

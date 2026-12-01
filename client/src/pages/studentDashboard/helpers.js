@@ -37,7 +37,9 @@ export function fmtMs(v) {
   return v >= 1000 ? `${(v / 1000).toFixed(1)}s` : `${Math.round(v)}ms`
 }
 
+// A moment as the reader's own day; a calendar date ("2026-11-24") as that date, in any timezone.
 export function fmtDay(date, lang) {
+  if (typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date)) return fmtDayKey(date, lang)
   try { return new Date(date).toLocaleDateString(lang || undefined, { day: 'numeric', month: 'short' }) } catch { return '' }
 }
 

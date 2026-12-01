@@ -69,6 +69,17 @@ function strictText(v) {
 const stripMarks = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').normalize('NFC')
 const CJK_LANGS = new Set(['zh', 'ja'])
 const isCjkText = (s) => /[぀-ヿ㐀-鿿豈-﫿]/.test(s)
+// Capital letters never matter unless the question says so (case_sensitive), and a phone that puts
+// a capital at the start of an answer must never turn a right word wrong. A capital İ is i (its
+// lower case would otherwise keep a dot: "i̇", so "İnek" was not "inek"). Turkish and Azerbaijani
+// also have a dotless ı, whose capital is I: there a capital I is ı when the answer has a ı in it
+// ("Ilık" is "ılık"), else i (a learner on another keyboard types I for İ).
+const TURKIC = new Set(['tr', 'az'])
+function foldCase(s, lang, dotless = false) {
+  const t = String(s ?? '').replace(/\u0130/g, 'i')
+  return TURKIC.has(lang) && dotless ? t.replace(/I/g, '\u0131') : t
+}
+const hasDotless = (list) => list.some((a) => String(a).includes('\u0131'))
 
 function words(v) {
   const s = loose(v)
@@ -474,10 +485,12 @@ function acceptedList(q) {
 function misconceptionFor(q, answer) {
   const di = q.distractor_insight
   if (!di || typeof di !== 'object' || answer === null || answer === undefined || typeof answer === 'object') return undefined
-  const key = canon(answer)
-  for (const [k, v] of Object.entries(di)) if (canon(k) === key && typeof v === 'string') return v
-  const lk = loose(answer)
-  for (const [k, v] of Object.entries(di)) if (loose(k) === lk && typeof v === 'string') return v
+  const dotless = hasDotless(acceptedList(q))
+  const fold = (x) => foldCase(x, q.lang || 'en', dotless)
+  const key = canon(fold(answer))
+  for (const [k, v] of Object.entries(di)) if (canon(fold(k)) === key && typeof v === 'string') return v
+  const lk = loose(fold(answer))
+  for (const [k, v] of Object.entries(di)) if (loose(fold(k)) === lk && typeof v === 'string') return v
   return undefined
 }
 function questionWords(q) {
@@ -627,10 +640,11 @@ function checkText(q, v, raw) {
     answer = answer.join(single && !v.equation ? '' : ' ')
   }
   if (typeof answer !== 'string' && typeof answer !== 'number') return result('incorrect', { reason: 'shape' })
-  answer = String(answer)
-  if (!answer.trim()) return result('incorrect', { reason: 'empty' })
   const lang = q.lang || 'en'
-  const accepted = acceptedList(q)
+  const dotless = hasDotless(acceptedList(q))
+  answer = foldCase(answer, lang, dotless)
+  if (!answer.trim()) return result('incorrect', { reason: 'empty' })
+  const accepted = acceptedList(q).map((a) => foldCase(a, lang, dotless))
   const miscon = misconceptionFor(q, answer)
 
   if (v.equation) {
@@ -710,11 +724,12 @@ function checkText(q, v, raw) {
 // ── Number answers ──
 function checkNumber(q, v, raw) {
   if (Array.isArray(raw) || (raw && typeof raw === 'object')) return result('incorrect', { reason: 'shape' })
-  const answer = String(raw ?? '')
-  if (!answer.trim()) return result('incorrect', { reason: 'empty' })
   const lang = q.lang || 'en'
+  const dotless = hasDotless(acceptedList(q))
+  const answer = foldCase(raw, lang, dotless)
+  if (!answer.trim()) return result('incorrect', { reason: 'empty' })
   const miscon = misconceptionFor(q, answer)
-  const accepted = acceptedList(q)
+  const accepted = acceptedList(q).map((a) => foldCase(a, lang, dotless))
   const expected = []
   for (const a of accepted) {
     const p = parseNumberAnswer(splitUnits(a), lang, { final: true })
@@ -977,10 +992,12 @@ function checkSpeech(q, v, a) {
 
 // ── Rubric (written explanations, captions) ──
 const NEGATIONS = ['not', "don't", 'dont', "doesn't", 'doesnt', "isn't", 'isnt', "aren't", 'arent', 'never', 'no', 'cannot', "can't", 'cant']
-function checkRubric(q, v, raw) {
-  if (typeof raw !== 'string' || !raw.trim()) return result('incorrect', { reason: 'empty' })
+function checkRubric(q, v, input) {
+  if (typeof input !== 'string' || !input.trim()) return result('incorrect', { reason: 'empty' })
   const lang = q.lang || 'en'
-  if (acceptedList(q).some((x) => loose(x) === loose(raw) && loose(x) !== 'open')) return result('correct')
+  const dotless = hasDotless(acceptedList(q))
+  const raw = foldCase(input, lang, dotless)
+  if (acceptedList(q).some((x) => loose(foldCase(x, lang, dotless)) === loose(raw) && loose(x) !== 'open')) return result('correct')
   const groups = keywordGroupsFor(q, v)
   if (!groups) return result('ungraded', { reason: 'no_check_in_language' })
   if (v.negation_fix && lang === 'en') {

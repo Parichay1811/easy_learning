@@ -120,6 +120,7 @@ module.exports = {
     { key: 'bigTargets', type: 'bool' },
     { key: 'guide', type: 'bool' }, // the pointing hand and spoken "tap here" (client components/guide)
     { key: 'timer', type: 'choice', options: ['on', 'relaxed', 'off'] },
+    { key: 'timerSet', type: 'bool' }, // the Warrior clock was chosen on purpose (Normal is the default)
     { key: 'breakEvery', type: 'choice', options: [0, 10, 15, 20, 30] },
     { key: 'speakInstead', type: 'choice', options: ['ask', 'type', 'choose'] },
   ],

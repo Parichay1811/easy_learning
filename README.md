@@ -88,10 +88,17 @@ Every module is played in **rounds of exactly 10 questions**, and each module ha
 - **Practice** — untimed, no pass/fail — just play and earn 1 star per correct answer.
 - **Warrior** — "beat your own best": the round is graded **Passed** (60% or more correct:
   6 of 10) and compared with your own best for that module (kept on the device), never with
-  other people. There is no clock unless the learner turns one on (Comfort settings → Warrior
-  clock), and the clock never costs a star: when it runs out the question stays open and the
-  clock says "take your time". There are no speed bonuses, and mini challenges are never
-  Warrior rounds.
+  other people. Every question has a clock (Listen and Read 30 s, Speak 45 s, Write 60 s). It
+  waits while the teacher reads, while the page is hidden and while a settings sheet is open,
+  and the learner can pause it. When it runs out, the question closes as **Time's up**: no
+  star, the right answer is shown, and the learner presses **Next**. The clock in the round's
+  top bar (or Comfort settings → Warrior clock) offers **Normal**, **More time** (double) and
+  **No clock**; a choice the learner or their grown-up makes is kept. There are no speed
+  bonuses, and mini challenges are never Warrior rounds.
+- **Speaking in Warrior** — spoken answers are marked, kindly: a question with one clear answer
+  counts when that answer is heard anywhere in what was said. A truly open question ("Tell me
+  what you think") is thanked and left out of the Warrior result (it is out of the questions
+  that were scored, so it never counts against the learner).
 
 When you finish the 10th question, a **Round Complete** screen shows your result and saves
 it to your dashboard automatically.
@@ -159,9 +166,14 @@ Below that:
 - **Stats cards** — Total XP, Sessions completed, Today's activity time, current Streak
   (days in a row), and total Achievements earned.
 - **Performance chart** — a trend line of your XP over the last 30 days.
-- **Activity heatmap** — a calendar-style grid (like a contribution graph) showing which
-  days you were active and how much you did, colored from light to dark by activity level.
-  You can switch between years if you've been using the app for a while.
+- **Activity heatmap** (History → Calendar) — like LeetCode's submission calendar: a small
+  square for each day, a column for each week, a gap between months and the month's name under
+  it, colored from light to dark by how much you did. Tap a day to see it. On a phone it
+  scrolls sideways inside its card. You can switch between years if you've been using the app
+  for a while.
+- **My levels** (Progress) — your level in each subject. Learnigo sets it from your answers
+  (your warm-up, then steady practice moves you up); a grown-up at home or your teacher can
+  set it in your learning plan. You see it and how it was set, but you don't change it here.
 - **Achievements** — a grid of badges (grouped as Learning, Streak, XP Milestones,
   Special) you've earned or have yet to unlock, each showing the date earned or the XP
   reward needed.
@@ -579,3 +591,11 @@ make sure you reach the "Round Complete" screen rather than navigating away mid-
 **The page is in the wrong language**
 Use the language switcher in the navigation bar; your selection is saved per device, so
 you'll need to reset it again on a new device or browser.
+
+**Why is the meadow still on my phone?**
+On a phone-sized touch screen the decoration is lighter so the pages stay smooth: the
+meadow is a still picture (not a film), nothing behind a panel is blurred, decorative
+loops hold still and the puppy rests between breaths (it still reacts to everything you
+do). Comfort settings → Movement → **Full movement** brings everything back. A device
+that asks for less movement, saves data or has little memory gets the calmest version
+(still puppy, no butterflies) automatically.

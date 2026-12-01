@@ -1,22 +1,24 @@
 import { useEffect, useId, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { FaTimes, FaPause, FaPlay } from "react-icons/fa";
-import { setPrefs } from "../../utils/learnerPrefs";
+import { setPrefs, chosen } from "../../utils/learnerPrefs";
 import { usePrefs } from "../settings/usePrefs";
 import { fieldLabel, optionLabel } from "../settings/prefText";
 import { holdClock } from "../settings/comfortEvents";
 import styles from "./ClockMenu.module.css";
 
-// No clock first: it is how every learner starts (docs/learning/GAME-ROADMAP.md G-005).
-const CHOICES = ["off", "on", "relaxed"];
+// Normal first: it is how every Warrior round starts, unless the learner chose
+// "More time" or "No clock" (utils/learnerPrefs.js `timer`).
+const CHOICES = ["on", "relaxed", "off"];
 const FACTOR = { on: 1, relaxed: 2 };
 
 /**
  * The Warrior clock's own little menu, opened from the clock in the round's
- * top bar: No clock / Normal / More time. It writes the same "Warrior clock"
+ * top bar: Normal / More time / No clock. It writes the same "Warrior clock"
  * comfort setting as the Comfort settings sheet (utils/learnerPrefs.js `timer`),
- * so the two always agree, and it says the one thing a learner needs to know:
- * the clock never takes a star away.
+ * so the two always agree, and the choice is kept from then on. It says the
+ * one thing a learner needs to know: when the clock runs out the question
+ * closes and shows the answer, and More time or No clock are always there.
  *
  *   <ClockMenu baseSeconds={30} anchorRef={slotRef} onClose={close}
  *     canPause paused={userPaused} left={timeLeft} onTogglePause={togglePause} />
@@ -89,7 +91,7 @@ export default function ClockMenu({ baseSeconds = 30, anchorRef, onClose, canPau
         </button>
       </div>
       <p id={noteId} className={styles.note}>
-        {t("modules.noClockHelp", "The clock is just for fun: it never takes a star away.")}
+        {t("modules.clockTimeUpHelp", "When the clock runs out, the question closes and shows the answer. Choose More time or No clock whenever you like.")}
       </p>
       <div className={styles.choices} role="radiogroup" aria-labelledby={titleId}>
         {CHOICES.map((opt) => (
@@ -99,7 +101,7 @@ export default function ClockMenu({ baseSeconds = 30, anchorRef, onClose, canPau
               name={name}
               value={opt}
               checked={prefs.timer === opt}
-              onChange={() => setPrefs({ timer: opt })}
+              onChange={() => setPrefs(chosen({ timer: opt }))}
             />
             <span className={styles.dot} aria-hidden="true" />
             <span className={styles.label}>{optionLabel(t, "timer", opt)}</span>

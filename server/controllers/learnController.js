@@ -52,13 +52,15 @@ function roundQuery(q, { needModule = true } = {}) {
     if (!cfg.ROUND_MODES.includes(mode)) errors.push(`mode must be one of ${cfg.ROUND_MODES.join(', ')}`)
   }
   const resume = TRUE.includes(String(q.resume || '').toLowerCase())
+  // ?scored=1: a Warrior round, made of questions that can be marked where there are enough.
+  const scored = TRUE.includes(String(q.scored || '').toLowerCase())
   // ?source=next|welcome|journey|explore|challenge|discovery: the learner chose this round from there.
   let source = null
   if (q.source !== undefined && q.source !== '') {
     source = String(q.source).toLowerCase()
     if (!cfg.CHOICE_SOURCES.includes(source)) errors.push(`source must be one of ${cfg.CHOICE_SOURCES.join(', ')}`)
   }
-  return { value: { subject, module, lang, size, seed, skill, mode, resume, source }, errors }
+  return { value: { subject, module, lang, size, seed, skill, mode, resume, source, scored }, errors }
 }
 
 const TRUE = ['1', 'true', 'yes']
@@ -99,7 +101,7 @@ const answerSuggestion = handle(async (req, res) => {
   res.json({ success: true, ...result, ...(await actions.view(emailOf(req))) })
 })
 
-// GET /api/learn/round?subject=maths&module=write&lang=de&size=10[&seed=][&skill=<id>][&mode=challenge|discovery][&resume=1][&source=next|...]
+// GET /api/learn/round?subject=maths&module=write&lang=de&size=10[&seed=][&skill=<id>][&mode=challenge|discovery][&resume=1][&source=next|...][&scored=1]
 const getRound = handle(async (req, res) => {
   const { value, errors } = roundQuery(req.query)
   if (errors.length) return bad(res, errors)
