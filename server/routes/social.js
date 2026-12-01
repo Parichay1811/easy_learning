@@ -12,6 +12,7 @@ const codeLimiter = rateLimit({ windowMs: 60_000, max: 8, key: (req) => `friend:
 
 router.get('/home', c.home)
 router.get('/summary', c.summary)
+router.get('/inbox', c.inbox)
 router.get('/options', c.options)
 router.get('/me', c.getMe)
 router.patch('/me', c.patchMe)

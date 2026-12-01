@@ -75,6 +75,20 @@ const summary = handle(async (req, res) => {
   })
 })
 
+// GET /api/social/inbox: what just arrived for this learner, small enough to ask every
+// minute from any page (the friend-request and "a friend picked a round" toasts): friend
+// requests waiting for my answer, and rounds a friend started that I have not played.
+const inbox = handle(async (req, res) => {
+  const me = emailOf(req)
+  const [fl, ml] = await Promise.all([friends.list(me), matches.list(me)])
+  res.json({
+    success: true,
+    requests: fl.incoming.slice(0, 5).map((f) => ({ id: f.id, name: f.name || null, nick: f.nick, avatar: f.avatar })),
+    rounds: ml.yourTurn.filter((m) => !m.byMe && m.kind !== 'mystery').slice(0, 5)
+      .map((m) => ({ id: m.id, kind: m.kind, subject: m.subject, module: m.module, with: m.with, createdAt: m.createdAt })),
+  })
+})
+
 const options = handle(async (req, res) => {
   res.json({ success: true, nickA: cfg.NICK_A, nickN: cfg.NICK_N, avatars: cfg.AVATARS, stickers: cfg.CHEER_STICKERS, lines: cfg.CHEER_LINES, matchModules: cfg.match.modules, cheersPerDay: cfg.cheers.perDay })
 })
@@ -148,7 +162,7 @@ const seenTrophies = handle(async (req, res) => { await awards.markSeen(emailOf(
 const myJar = handle(async (req, res) => res.json({ success: true, jar: await jar(emailOf(req)) }))
 
 module.exports = {
-  home, summary, options, getMe, patchMe, listFriends, askFriend, acceptFriend, removeFriend, report,
+  home, summary, inbox, options, getMe, patchMe, listFriends, askFriend, acceptFriend, removeFriend, report,
   listMatches, createMatch, mysteryMatch, getMatch, playMatch, submitMatch,
   sendCheer, seenCheers, myTeams, myTrophies, seenTrophies, myJar, handle, emailOf,
 }

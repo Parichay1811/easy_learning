@@ -15,6 +15,7 @@ import { AVATARS, STICKERS, CHEER_LINES, SUBJECTS, MODULES, avatarHue, words } f
 import s from "./Together.module.css";
 import { useGuide } from "../../components/guide/useGuide";
 import { nudgeGuide } from "../../components/guide/nudge";
+import { markTogetherSeen } from "../../components/together/seen";
 
 const TABS = ["friends", "play", "team", "prizes"];
 const M = FramerMotion.motion;
@@ -67,6 +68,13 @@ export default function Together() {
   // A sheet opens or closes, or the page has loaded: the guide looks for the next step.
   const loaded = Boolean(data);
   useEffect(() => { nudgeGuide(); }, [sheet, loaded]);
+
+  // Requests and rounds a friend picked are on this page, so the toast on other pages
+  // (components/together/TogetherToast.jsx) does not show them again.
+  useEffect(() => {
+    if (!data) return;
+    markTogetherSeen([...(data.friends?.incoming || []).map((f) => `r:${f.id}`), ...(data.matches?.yourTurn || []).filter((m) => !m.byMe).map((m) => `m:${m.id}`)]);
+  }, [data]);
 
   // New cheers and new prizes announce themselves once, with a sound.
   const greeted = useRef(false);

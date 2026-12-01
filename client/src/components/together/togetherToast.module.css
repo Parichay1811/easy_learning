@@ -1,0 +1,25 @@
+/* A friend request or a round a friend picked (TogetherToast.jsx): a friendly note at the top,
+   in Together's pink, above the site's status banner (z 9000) like the family request note. */
+.toast {
+  position: fixed; left: 50%; top: calc(12px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); z-index: 9100;
+  width: max-content; max-width: calc(100% - 24px); box-sizing: border-box;
+  display: flex; align-items: center; gap: 10px; padding: 10px 8px 10px 10px; border-radius: 22px;
+  background: #fff; color: #1d2433; box-shadow: 0 0 0 3px #f06595, 0 12px 32px rgba(0, 0, 0, 0.22);
+  font-family: "Fredoka", system-ui, sans-serif; animation: tgIn 0.4s ease-out;
+}
+.avatar {
+  flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%;
+  background: hsl(var(--hue, 200) 85% 90%); font-size: 1.6rem; line-height: 1;
+}
+.text { display: grid; min-width: 0; }
+.text strong { font-weight: 600; font-size: 1.05rem; overflow-wrap: anywhere; }
+.text span { color: #5b6478; font-size: 0.92rem; }
+.go { flex: none; min-height: 44px; padding: 0 18px; border-radius: 999px; border: none; background: #c2255c; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+.close { flex: none; min-width: 44px; min-height: 44px; border: none; background: transparent; color: #5b6478; font-size: 1rem; cursor: pointer; border-radius: 50%; }
+.go:focus-visible, .close:focus-visible { outline: 3px solid #4f46c8; outline-offset: 3px; }
+@keyframes tgIn { from { opacity: 0; transform: translate(-50%, -12px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@media (max-width: 480px) {
+  .toast { flex-wrap: wrap; width: calc(100% - 24px); }
+  .text { flex: 1 1 60%; }
+}
+@media (prefers-reduced-motion: reduce) { .toast { animation: none; } }

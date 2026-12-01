@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { authHeaders } from "../../utils/authHeaders";
 import { useLinks } from "../links";
+import TogetherToast from "../together/TogetherToast";
 import s from "./FamilyLayer.module.css";
 
 const API = (import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api").replace(/\/api\/?$/, "");
@@ -103,7 +104,11 @@ export default function FamilyLayer() {
   const voiceUrl = cheer && voice.id === cheer.id ? voice.url : null;
 
   if (!learnerPage || !signedIn) return null;
-  if (!fam) return requestToast;
+  // Friend requests and rounds a friend picked (Together), on every learner page. Always the
+  // first child, so it keeps its place (and what it has shown) when the family data arrives;
+  // it waits while another note or the cheer is showing.
+  const together = (busy) => <TogetherToast hold={busy || Boolean(requestToast)} pathname={pathname} />;
+  if (!fam) return <>{together(false)}{requestToast}</>;
 
   const seen = async () => {
     try { await fetch(`${API}/api/dashboard/cheers/${cheer.id}/seen`, { method: "POST", headers: authHeaders() }); } catch { /* ignore */ }
@@ -132,6 +137,7 @@ export default function FamilyLayer() {
 
   return (
     <>
+      {together(Boolean(cheer) || breakDue)}
       {!cheer && requestToast}
       {cheer && (
         <div className={s.backdrop} role="presentation">
