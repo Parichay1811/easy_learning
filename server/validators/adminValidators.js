@@ -37,6 +37,9 @@ const createStudentValidator = [
   body('email').optional({ checkFalsy: true }).trim().isEmail().withMessage('Invalid email address'),
   body('age').optional({ checkFalsy: true }).isInt({ min: 3, max: 25 }).withMessage('Age must be between 3 and 25'),
   body('grade').optional({ checkFalsy: true }).trim().isLength({ max: 20 }).withMessage('Grade is too long'),
+  // Optional: the student's parent, linked or invited by email (controllers/adminController.js).
+  body('parentEmail').optional({ checkFalsy: true }).trim().isEmail().withMessage('Invalid parent email address'),
+  body('parentName').optional({ checkFalsy: true }).trim().isLength({ max: 100 }).withMessage('Parent name is too long'),
 ]
 
 const updateStudentValidator = [
@@ -61,6 +64,8 @@ const createParentValidator = [
   body('email').trim().notEmpty().withMessage('Email is required')
     .isEmail().withMessage('Invalid email address'),
   body('phone').optional({ checkFalsy: true }).matches(PHONE_REGEX).withMessage('Invalid phone number'),
+  body('studentIds').optional().isArray({ max: 50 }).withMessage('Choose up to 50 children'),
+  body('studentIds.*').optional().isMongoId().withMessage('Unknown child'),
 ]
 
 const createBatchValidator = [

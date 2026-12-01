@@ -12,7 +12,7 @@ let app
 const oid = () => new mongoose.Types.ObjectId()
 const ids = {}
 const S = {}
-const KIDS = ['ana', 'ben', 'cal', 'dee', 'eve', 'fay', 'asha', 'bo', 'cy', 'di', 'out']
+const KIDS = ['ana', 'ben', 'cal', 'dee', 'eve', 'fay', 'gil', 'hal', 'asha', 'bo', 'cy', 'di', 'out']
 
 const q = (id, level, skill) => ({
   _id: oid(), id, subject: 'Math', module: 'Read', interaction: 'tap_mcq', level, status: 'approved', uploadBatchId: null,
@@ -207,6 +207,63 @@ test('a friendly match: a ribbon for the higher score, "brave challenger" for th
   assert.equal(kinds.brave, 1)
   assert.equal(kinds.ribbon, 1)
   noRanking(await call('ben', 'GET', '/api/social/home').then((r) => r.body), 'the Together home')
+})
+
+test('the friend who starts a round picks it: the other follows, and their own pick waits as a suggestion', async () => {
+  await befriend('gil', 'hal')
+  const gil = await me('gil')
+  const hal = await me('hal')
+  // Gil is the host: a buddy round in maths, reading.
+  const host = await call('gil', 'POST', '/api/social/matches', { friendId: hal.id, kind: 'buddy', subject: 'maths', module: 'read' })
+  assert.equal(host.status, 201)
+  assert.equal(host.body.followed, false)
+  // Hal picks something else meanwhile: Hal gets Gil's round (nothing new is made, nobody is stuck)
+  // and Hal's pick is kept as a suggestion.
+  const follow = await call('hal', 'POST', '/api/social/matches', { friendId: gil.id, kind: 'friendly', subject: 'english', module: 'listen' })
+  assert.equal(follow.status, 200)
+  assert.equal(follow.body.followed, true)
+  assert.equal(follow.body.match.id, host.body.match.id)
+  assert.equal(follow.body.match.status, 'your_turn')
+  assert.equal(follow.body.match.subject, 'maths')
+  assert.deepEqual(follow.body.match.suggestion, { kind: 'friendly', subject: 'english', module: 'listen', byMe: true })
+  assert.equal(await app.db.main.collection('buddymatches').countDocuments({ emails: 'hal@kids.test' }), 1)
+  // The host sees the wish and still starts whatever they like.
+  const seen = await call('gil', 'GET', `/api/social/matches/${host.body.match.id}`)
+  assert.deepEqual(seen.body.match.suggestion, { kind: 'friendly', subject: 'english', module: 'listen', byMe: false })
+  const second = await call('gil', 'POST', '/api/social/matches', { friendId: hal.id, kind: 'friendly', subject: 'maths', module: 'read' })
+  assert.equal(second.status, 201)
+  noEmails(second.body, 'a hosted round')
+
+  // Hal's inbox (the toast on any page): Gil's two rounds, newest first, and a friend request.
+  await call('cal', 'POST', '/api/social/friends', { code: hal.code })
+  const inbox = await call('hal', 'GET', '/api/social/inbox')
+  assert.equal(inbox.status, 200)
+  assert.deepEqual(inbox.body.rounds.map((m) => m.id), [second.body.match.id, host.body.match.id])
+  assert.equal(inbox.body.rounds[0].with.name, 'Gil')
+  assert.equal(inbox.body.requests.length, 1)
+  assert.equal(inbox.body.requests[0].name, 'Cal')
+  noEmails(inbox.body, 'the inbox')
+  assert.deepEqual((await call('gil', 'GET', '/api/social/inbox')).body.rounds, [], 'my own rounds are not news to me')
+  assert.equal((await app.call('GET', '/api/social/inbox')).status, 401)
+
+  // Once Hal has played Gil's rounds, Hal hosts the next one.
+  for (const m of [second.body.match, host.body.match]) {
+    const items = (await call('hal', 'GET', `/api/social/matches/${m.id}/play`)).body.items
+    await call('hal', 'POST', `/api/social/matches/${m.id}/result`, { results: items.map((it) => ({ id: it.id, correct: true })) })
+  }
+  const own = await call('hal', 'POST', '/api/social/matches', { friendId: gil.id, kind: 'buddy', subject: 'maths', module: 'read' })
+  assert.equal(own.status, 201)
+  assert.equal(own.body.followed, false)
+  assert.equal(own.body.match.byMe, true)
+})
+
+test('the "Play with a friend" sheet only offers worlds with enough questions for the host', async () => {
+  const places = (await call('gil', 'GET', '/api/social/matches/places')).body.places
+  assert.equal(places.length, 9) // 3 subjects x listen, read, write
+  assert.equal(places.find((p) => p.subject === 'maths' && p.module === 'read').ok, true)
+  assert.equal(places.find((p) => p.subject === 'english' && p.module === 'listen').ok, false)
+  // A school learner sees only their teachers' questions: none here yet.
+  assert.ok((await call('bo', 'GET', '/api/social/matches/places')).body.places.every((p) => !p.ok))
 })
 
 test('someone new: off until asked for, nickname only, and a supervised child needs a grown-up to switch it on', async () => {

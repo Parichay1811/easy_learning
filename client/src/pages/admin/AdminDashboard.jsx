@@ -80,7 +80,7 @@ function validateField(f, value, form) {
   const isVisible = !f.showIf || f.showIf(form);
   if (!isVisible) return null;
   const strVal = typeof value === "string" ? value.trim() : value;
-  const isEmpty = value === undefined || value === null || strVal === "" || (f.type === "file" && !value);
+  const isEmpty = value === undefined || value === null || strVal === "" || (f.type === "file" && !value) || (Array.isArray(value) && !value.length);
   if (f.required && isEmpty) return `${f.label} is required`;
   if (isEmpty) return null;
   if (f.type === "email" && !EMAIL_RE.test(strVal)) return "Enter a valid email address";
@@ -142,8 +142,11 @@ function FormSheet({ title, fields, onSubmit, onClose, loading, serverError, ini
           const common = { id, onBlur: () => blur(f.key), "aria-invalid": showError ? true : undefined, "aria-describedby": showError ? `${id}-err` : undefined };
           return (
             <div key={f.key} className={styles.field}>
-              <label htmlFor={id} className={styles.label}>{f.label}{f.required && <span aria-hidden="true"> *</span>}</label>
-              {f.type === "select" ? (
+              <label htmlFor={id} id={`${id}-label`} className={styles.label}>{f.label}{f.required && <span aria-hidden="true"> *</span>}</label>
+              {f.hint && <span className={styles.fieldHint}>{f.hint}</span>}
+              {f.type === "checks" ? (
+                <ChecksField id={id} options={f.options} value={form[f.key]} onChange={(v) => { change(f.key, v); blur(f.key); }} filterLabel={f.placeholder} empty={f.empty} />
+              ) : f.type === "select" ? (
                 <select {...common} className={styles.input} value={form[f.key] ?? ""} onChange={(e) => change(f.key, e.target.value)}>
                   <option value="" disabled>{f.placeholder || t("adminClassic.choose", { defaultValue: "Choose…" })}</option>
                   {f.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -163,6 +166,27 @@ function FormSheet({ title, fields, onSubmit, onClose, loading, serverError, ini
         <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
       </form>
     </Sheet>
+  );
+}
+
+// Several choices from a long list (e.g. a parent's children), with a filter on top.
+function ChecksField({ id, options, value, onChange, filterLabel, empty }) {
+  const [q, setQ] = useState("");
+  const chosen = new Set(value || []);
+  const shown = options.filter((o) => !q || o.label.toLowerCase().includes(q.trim().toLowerCase()));
+  const flip = (v) => { const n = new Set(chosen); if (n.has(v)) n.delete(v); else n.add(v); onChange([...n]); };
+  return (
+    <div className={styles.checks}>
+      {options.length > 6 && <input id={id} className={styles.input} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={filterLabel} />}
+      <div className={styles.checkList} role="group" aria-labelledby={`${id}-label`}>
+        {!options.length && <p className={styles.checkEmpty}>{empty}</p>}
+        {shown.map((o) => (
+          <label key={o.value} className={styles.checkRow}>
+            <input type="checkbox" checked={chosen.has(o.value)} onChange={() => flip(o.value)} /> <span>{o.label}</span>
+          </label>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -293,6 +317,7 @@ const AdminDashboard = () => {
   const [modal, setModal] = useState(null);
   const [modalLoading, setModalLoading] = useState(false);
   const [modalError, setModalError] = useState("");
+  const [notice, setNotice] = useState(""); // what happened after a save (e.g. a parent linked or invited)
   const [perfModal, setPerfModal] = useState(null);
   const [dashboardViewerStudent, setDashboardViewerStudent] = useState(null);
   const [chatMessages, setChatMessages] = useState([]);
@@ -383,7 +408,9 @@ const AdminDashboard = () => {
       const d = await get("/subjects"); if (d.success) setSubjects(d.subjects);
     } else if (sec === "students") loadStudents(studentSearch);
     else if (sec === "parents") {
-      const d = await get("/parents"); if (d.success) setParents(d.parents);
+      const [d, st] = await Promise.all([get("/parents"), get("/students")]);
+      if (d.success) setParents(d.parents);
+      if (st.success) setStudents(st.students);
     } else if (sec === "org") {
       const d = await get("/org"); if (d.success) setOrg(d.org);
     } else if (sec === "chat") loadChat();
@@ -424,7 +451,7 @@ const AdminDashboard = () => {
 
   const handleLogout = () => { adminLogout(); navigate("/"); };
 
-  const openModal = (config) => { setModal(config); setModalError(""); };
+  const openModal = (config) => { setModal(config); setModalError(""); setNotice(""); };
   const closeModal = () => setModal(null);
 
   const submitViaForm = (endpoint, form, fields) => {
@@ -446,6 +473,7 @@ const AdminDashboard = () => {
         : await post(modal.endpoint, form, modal.method || "POST");
 
       if (!data.success) { setModalError(data.message || "Something went wrong"); return; }
+      if (modal.onDone) setNotice(modal.onDone(data, form) || "");
       closeModal();
       loadStats();
       loadProfile();
@@ -585,6 +613,13 @@ const AdminDashboard = () => {
       { key: "description", label: "Description", maxLength: 200 },
     ],
   });
+  // What happened to the parent after a save (services/schoolParents.js on the server).
+  const connectionNote = (data, email, names) => ({
+    linked: T("parents.linkedNow", "{{email}} already uses Learnigo: they can follow {{names}} now, and they got a notification.", { email, names }),
+    invited: T("parents.invitedNow", "We emailed an invitation to {{email}}. When they sign in with that email they are connected to {{names}}.", { email, names }),
+    needs_child_email: T("parents.needsChildEmail", "Saved. Add {{names}}'s email (Students, Edit) so the parent can follow their learning.", { names }),
+  }[data.connection] || "");
+  const nameOf = (ids) => students.filter((st) => (ids || []).includes(st._id)).map((st) => st.name).join(", ");
   const addStudent = () => openModal({
     title: T("students.add", "Add a student"),
     endpoint: "/students",
@@ -593,7 +628,10 @@ const AdminDashboard = () => {
       { key: "email", label: "Email", type: "email" },
       { key: "age", label: "Age", type: "number", min: 3, max: 25 },
       { key: "grade", label: "Grade / Class", maxLength: 20 },
+      { key: "parentName", label: T("students.parentName", "Parent's name (optional)"), maxLength: 100 },
+      { key: "parentEmail", label: T("students.parentEmail", "Parent's email (optional)"), type: "email", hint: T("students.parentHint", "If they already use Learnigo they are connected at once; if not, they get an invitation.") },
     ],
+    onDone: (data, form) => (data.connection ? connectionNote(data, form.parentEmail, data.student?.name || form.name) : ""),
   });
   const addParent = () => openModal({
     title: T("parents.add", "Add a parent"),
@@ -602,7 +640,14 @@ const AdminDashboard = () => {
       { key: "name", label: "Full Name", required: true, minLength: 2, maxLength: 100 },
       { key: "email", label: "Email", type: "email", required: true },
       { key: "phone", label: "Phone", type: "tel" },
+      {
+        key: "studentIds", label: T("parents.children", "Their children"), type: "checks",
+        hint: T("parents.childrenHint", "Already added this parent? Use the same email and choose another child to link them."),
+        placeholder: T("parents.childrenFilter", "Find a student…"), empty: T("parents.noStudents", "Add your students first."),
+        options: students.map((st) => ({ value: st._id, label: st.grade ? `${st.name} · ${st.grade}` : st.name })),
+      },
     ],
+    onDone: (data, form) => connectionNote(data, form.email, nameOf(form.studentIds)),
   });
   const registerOrg = () => openModal({ title: T("org.register", "Register your organization"), endpoint: "/org", fields: orgRegistrationFields });
   const editOrg = () => openModal({
@@ -850,6 +895,7 @@ const AdminDashboard = () => {
         <div className={styles.section}>
           <PanelHead as="h1" title={T("students.title", "Students")} text={T("students.text", "Everyone who learns with you. Open one to see how they are doing.")}
             actions={<Button icon={MdAdd} aria-haspopup="dialog" onClick={addStudent}>{T("students.add", "Add a student")}</Button>} />
+          {notice && <p className={styles.notice} role="status">{notice}</p>}
           {search("student-search", studentSearch, (v) => { setStudentSearch(v); loadStudents(v); }, T("students.search", "Search students by name…"))}
           <Table
             caption={T("students.title", "Students")}
@@ -884,13 +930,17 @@ const AdminDashboard = () => {
         <div className={styles.section}>
           <PanelHead as="h1" title={T("parents.title", "Parents")} text={T("parents.text", "Parents and guardians who follow their child's learning.")}
             actions={<Button icon={MdAdd} aria-haspopup="dialog" onClick={addParent}>{T("parents.add", "Add a parent")}</Button>} />
+          {notice && <p className={styles.notice} role="status">{notice}</p>}
           <Table
             caption={T("parents.title", "Parents")}
             columns={[
               { key: "name", label: "Name" },
               { key: "email", label: "Email" },
               { key: "phone", label: "Phone" },
-              { key: "studentIds", label: "Children", render: (r) => r.studentIds?.length || 0 },
+              { key: "studentIds", label: "Children", render: (r) => (r.studentIds || []).map((x) => x?.name).filter(Boolean).join(", ") || "—" },
+              { key: "linkStatus", label: T("parents.status", "On Learnigo"), render: (r) => ({
+                linked: T("parents.st.linked", "Connected"), invited: T("parents.st.invited", "Invited"), bounced: T("parents.st.bounced", "Email bounced"),
+              }[r.linkStatus] || T("parents.st.none", "Not connected")) },
               { key: "consentGiven", label: "Consent", render: (r) => (r.consentGiven ? "Yes" : "No") },
             ]}
             rows={parents}

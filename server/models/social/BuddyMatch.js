@@ -24,7 +24,13 @@ const schema = new mongoose.Schema({
   items: [{ _id: false, q: String, oid: mongoose.Schema.Types.ObjectId }],
   emails: { type: [String], required: true }, // one (a mystery round waiting for a partner) or two
   players: { type: [playerSchema], default: [] },
-  createdBy: { type: String, required: true, lowercase: true },
+  createdBy: { type: String, required: true, lowercase: true }, // the host: picks the round
+  // What the friend would have liked instead (they asked while the host's round was waiting):
+  // shown to the host as a suggestion for the next round, never changes this one.
+  suggestion: {
+    type: new mongoose.Schema({ by: String, kind: String, subject: String, module: String, at: Date }, { _id: false }),
+    default: null,
+  },
   status: { type: String, enum: ['open', 'done'], default: 'open' },
   doneAt: { type: Date, default: null },
   expiresAt: { type: Date, required: true },

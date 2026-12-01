@@ -223,8 +223,19 @@
   background: transparent; color: var(--d-ink); font: inherit; cursor: pointer;
 }
 .srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* Which account is signed in: shown on wide screens (narrower ones keep the room for the
+   child switcher and show it on the Switch account button's tooltip), read out everywhere. */
+.topEmail { max-width: 28ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.85rem; color: var(--d-muted); }
+@media (max-width: 1399px) {
+  .topEmail { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
 
 /* School tab (ParentSchool.jsx) */
+.schoolCard { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 18px; }
+.schoolHead { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.schoolLogo { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 14px; object-fit: cover; background: var(--d-sky-soft); color: var(--d-sky-ink); font-size: 1.3rem; }
+.schoolWho { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.schoolWho strong { font-size: 1.05rem; }
 .schoolLists { display: grid; gap: 18px; }
 .schoolHeading { margin: 0 0 8px; font-size: 1rem; color: var(--d-muted); font-weight: 700; }
 .schoolList { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
@@ -304,3 +315,16 @@
   .kid .kidStop { position: absolute; top: 10px; inset-inline-end: 10px; min-width: 44px; min-height: 44px; padding: 0; justify-content: center; border-radius: 50%; }
   .kid .kidStop > span:last-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
+
+/* Daily screen time (ParentActivity.jsx ScreenLimit) */
+.limitCard { margin-bottom: 4px; }
+.limitRow { display: grid; gap: 14px; grid-template-columns: 1fr; align-items: end; }
+@media (min-width: 640px) { .limitRow { grid-template-columns: minmax(180px, 240px) 1fr; } }
+.limitToday { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.limitLabel { font-weight: 500; }
+.limitToday strong { font-size: 1.25rem; }
+.limitBar { display: block; height: 10px; border-radius: 999px; background: var(--d-card-alt); box-shadow: inset 0 0 0 1px var(--d-line); overflow: hidden; }
+.limitBar > span { display: block; height: 100%; background: var(--d-accent); transform-origin: left center; transition: transform 0.4s ease; }
+.limitBar > span.limitFull { background: var(--d-coral); }
+.limitUp { font-weight: 600; color: var(--d-coral-ink); }
+@media (prefers-reduced-motion: reduce) { .limitBar > span { transition: none; } }

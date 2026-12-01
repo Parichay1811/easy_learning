@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { FaHome, FaChartLine, FaClock, FaUsers, FaFileAlt, FaShieldAlt, FaHeadset, FaSchool, FaComments, FaSignOutAlt, FaUserFriends } from "react-icons/fa";
+import { FaHome, FaChartLine, FaClock, FaUsers, FaFileAlt, FaShieldAlt, FaHeadset, FaSchool, FaComments, FaSignOutAlt, FaUserFriends, FaExchangeAlt } from "react-icons/fa";
 import { useAdminAuth } from "../../context/AdminAuthContext";
 import { DashboardShell, EmptyState, Skeleton, SubTabs, SubPanel, usePane, WelcomeToast } from "../../components/dashboard";
 import { useLinks } from "../../components/links";
@@ -128,6 +128,9 @@ const ParentDashboard = () => {
   ];
 
   const signOut = () => { parentLogout(); navigate("/"); };
+  // Another grown-up on this device, or a second Google account: sign out, then the
+  // parent sign-in page asks which account to use.
+  const switchAccount = () => { parentLogout(); navigate("/parent-login", { replace: true }); };
   const needsChild = ["home", "learning", "activity", "together", "school", "reports", "privacy"].includes(tab);
 
   let page;
@@ -159,7 +162,7 @@ const ParentDashboard = () => {
   else if (tab === "activity") page = <ParentActivity api={api} child={child} onChanged={loadChildren} />;
   else if (tab === "together") page = <ParentTogether api={api} child={child} onChanged={loadChildren} />;
   else if (tab === "school") page = <ParentSchool api={api} child={child} />;
-  else if (tab === "reports") page = <ParentReports api={api} child={child} />;
+  else if (tab === "reports") page = <ParentReports api={api} child={child} go={go} />;
   else if (tab === "privacy") page = <ParentPrivacy api={api} child={child} onChanged={loadChildren} />;
 
   return (
@@ -171,7 +174,8 @@ const ParentDashboard = () => {
       contextSwitcher={verified.length ? <ChildSwitcher kids={verified} selected={child?._id} onSelect={selectChild} /> : null}
       user={(
         <span className={s.topUser}>
-          <span className={s.srOnly}>{parentUser?.email}</span>
+          <span className={s.topEmail} title={parentUser?.email}>{T("account.signedInAs", "Signed in as {{email}}", { email: parentUser?.email || "" })}</span>
+          <button type="button" className={s.signOut} onClick={switchAccount} title={`${T("account.signedInAs", "Signed in as {{email}}", { email: parentUser?.email || "" })}. ${T("account.switchHint", "Sign out and sign in with another account")}`}><FaExchangeAlt aria-hidden="true" /><span className={s.signOutText}>{T("account.switch", "Switch account")}</span></button>
           <button type="button" className={s.signOut} onClick={signOut}><FaSignOutAlt aria-hidden="true" /><span className={s.signOutText}>{T("signOut", "Sign out")}</span></button>
           {/* Here, not in the page, so moving between tabs doesn't cut the hello short. */}
           <WelcomeToast name={parentUser?.name} place="parent" ready={parentUser !== undefined} />

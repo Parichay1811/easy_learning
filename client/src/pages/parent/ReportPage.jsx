@@ -57,8 +57,8 @@ export function ParentReportPage() {
       <main className={r.doc}>
         {state.loading && <><Skeleton variant="rect" height={140} /><Skeleton variant="chart" /></>}
         {!state.loading && state.code === "MODULE_LOCKED" && (
-          <PlanLockCard module="analytics.deep" title={T("lockT", "Reports are part of Family Plus")}
-            text={T("lockD", "A beautiful monthly or term report you can print or share with a tutor or grandparent.")} ctaLabel={T("lockCta", "Ask us about Family Plus")} onUpgrade={() => navigate("/parent-dashboard?tab=support")} />
+          <PlanLockCard module="analytics.deep" title={T("lockOldT", "Reports older than 90 days are part of Family Plus")}
+            text={T("lockOldD", "The last 90 days are free for every family: pick a later start date. For the whole history, ask us about Family Plus.")} ctaLabel={T("lockCta", "Ask us about Family Plus")} onUpgrade={() => navigate("/parent-dashboard?tab=support")} />
         )}
         {!state.loading && state.error && state.code !== "MODULE_LOCKED" && <EmptyState tone="error" title={T("error", "We couldn't make this report")} text={state.error} />}
         {state.report && (

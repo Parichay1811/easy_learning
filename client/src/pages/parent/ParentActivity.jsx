@@ -56,6 +56,7 @@ export default function ParentActivity({ api, child, onChanged }) {
         actions={pane !== "limits" && <TimeRangeBar value={tr} ranges={["day", "week", "month", "custom"]} showCompare={false} compact />} />
 
       <SubPanel id="time" value={pane}>
+        <ScreenLimit key={`${child._id}-${child.healthyUse?.dailyLimitMin || 0}`} api={api} child={child} onChanged={onChanged} />
         <div className={s.kpis}>
           <KpiTile loading={st.loading && !d} label={T("total", "Total time")} value={d ? fmtDuration(d.minutes) : null} />
           <KpiTile loading={st.loading && !d} label={T("perDay", "Per learning day")} value={d?.avgPerActiveDay != null ? fmtDuration(d.avgPerActiveDay) : null} helpText={T("perDayHelp", "Average on the days with learning.")} />
@@ -108,18 +109,91 @@ export default function ParentActivity({ api, child, onChanged }) {
       </SubPanel>
 
       <SubPanel id="limits" value={pane}>
+        <ScreenLimit key={`${child._id}-${child.healthyUse?.dailyLimitMin || 0}`} api={api} child={child} onChanged={onChanged} />
         <HealthyUse api={api} child={child} onChanged={onChanged} />
       </SubPanel>
     </>
   );
 }
 
+// The daily screen-time limit (PAR-042), the first thing on the Activity tab: pick a limit,
+// see today's minutes against it, and give "15 more minutes today". When the time is up the
+// child sees a friendly "see you tomorrow" screen on lessons, games, the AI Teacher, Shorts
+// and Together (components/family/FamilyLayer.jsx). Saved on the server for every guardian.
+const LIMITS = [0, 15, 30, 45, 60, 90, 120];
+function ScreenLimit({ api, child, onChanged }) {
+  const { t } = useTranslation();
+  const T = (k, d, o) => t(`parent.limit.${k}`, { defaultValue: d, ...o });
+  const today = useLoad(api.get, `/children/${child._id}/screen-time/today`);
+  const saved = child.healthyUse?.dailyLimitMin || 0;
+  const [limit, setLimit] = useState(saved);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const first = child.name.split(" ")[0];
+  const h = today.data?.healthy;
+  const options = LIMITS.includes(saved) ? LIMITS : [...LIMITS, saved].sort((a, b) => a - b);
+
+  const save = async (value) => {
+    const v = Number(value) || 0;
+    const cur = child.healthyUse || {};
+    setLimit(v); setBusy(true); setMsg(null);
+    const r = await api.patch(`/children/${child._id}/settings`, { healthyUse: { dailyLimitMin: v, breakEveryMin: cur.breakEveryMin || 0, quietStart: cur.quietStart || "", quietEnd: cur.quietEnd || "" } });
+    setBusy(false);
+    if (!r.success) { setLimit(saved); setMsg({ ok: false, text: r.message }); return; }
+    setMsg({ ok: true, text: v ? T("savedOn", "Saved. {{name}} can learn for {{t}} a day.", { name: first, t: fmtDuration(v) }) : T("savedOff", "Saved. There is no daily limit now.") });
+    today.reload();
+    onChanged?.();
+  };
+  const giveMore = async () => {
+    setBusy(true); setMsg(null);
+    const r = await api.post(`/children/${child._id}/screen-time/extra`, { minutes: 15 });
+    setBusy(false);
+    setMsg(r.success ? { ok: true, text: T("moreDone", "{{name}} has 15 more minutes today.", { name: first }) } : { ok: false, text: r.message });
+    if (r.success) today.reload();
+  };
+
+  const used = h?.todayMinutes ?? null;
+  const allowed = limit ? (h?.dailyLimitMin === limit ? h.allowedMin : limit) : 0;
+  const share = allowed && used != null ? Math.min(1, used / allowed) : 0;
+  return (
+    <section className={`${s.card} ${s.limitCard}`} aria-labelledby="p-limit-h">
+      <div className={s.cardHead}><h2 id="p-limit-h">{T("title", "Daily screen time")}</h2></div>
+      <p className={`${s.muted} ${s.small}`} style={{ marginTop: 0 }}>
+        {T("why", "Pick how long {{name}} can learn each day. When the time is up, {{name}} sees a friendly “see you tomorrow” screen on lessons, games, the AI Teacher, Shorts and Together.", { name: first })}
+      </p>
+      <div className={s.limitRow}>
+        <label className={s.field}>{T("limit", "Daily limit")}
+          <select className={s.select} value={limit} onChange={(e) => save(e.target.value)} disabled={busy}>
+            {options.map((m) => <option key={m} value={m}>{m ? fmtDuration(m) : T("off", "Off")}</option>)}
+          </select>
+        </label>
+        <div className={s.limitToday} role="status" aria-live="polite">
+          <span className={s.limitLabel}>{T("today", "Today")}</span>
+          <strong>
+            {used == null ? "…" : allowed ? T("usedOf", "{{used}} of {{allowed}}", { used: fmtDuration(used), allowed: fmtDuration(allowed) }) : fmtDuration(used)}
+          </strong>
+          {allowed > 0 && <span className={s.limitBar} aria-hidden="true"><span style={{ transform: `scaleX(${share})` }} className={share >= 1 ? s.limitFull : undefined} /></span>}
+          {h?.extraMin > 0 && limit > 0 && <span className={`${s.muted} ${s.small}`}>{T("extra", "Includes {{t}} extra today", { t: fmtDuration(h.extraMin) })}</span>}
+        </div>
+      </div>
+      {limit > 0 && (
+        <div className={s.row} style={{ marginTop: 12 }}>
+          {h?.limitReached && <span className={s.limitUp}>{T("up", "Time is up for today.")}</span>}
+          <Button variant={h?.limitReached ? "primary" : "soft"} size="sm" onClick={giveMore} disabled={busy}>{T("more", "15 more minutes today")}</Button>
+        </div>
+      )}
+      {msg && <p className={msg.ok ? s.ok : s.error} role="status" style={{ marginTop: 8 }}>{msg.text}</p>}
+    </section>
+  );
+}
+
 // PAR-042: optional, gentle. Applied on the child's devices when they are signed in.
+// (The daily limit itself is set in the "Daily screen time" card above.)
 function HealthyUse({ api, child, onChanged }) {
   const { t } = useTranslation();
   const T = (k, d, o) => t(`parent.healthy.${k}`, { defaultValue: d, ...o });
   const h = child.healthyUse || {};
-  const [form, setForm] = useState({ dailyLimitMin: h.dailyLimitMin || 0, quietStart: h.quietStart || "", quietEnd: h.quietEnd || "", breakEveryMin: h.breakEveryMin || 0 });
+  const [form, setForm] = useState({ quietStart: h.quietStart || "", quietEnd: h.quietEnd || "", breakEveryMin: h.breakEveryMin || 0 });
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
   const quietOn = Boolean(form.quietStart || form.quietEnd);
@@ -128,7 +202,7 @@ function HealthyUse({ api, child, onChanged }) {
   const save = async (e) => {
     e.preventDefault();
     setBusy(true); setMsg(null);
-    const r = await api.patch(`/children/${child._id}/settings`, { healthyUse: { ...form, dailyLimitMin: Number(form.dailyLimitMin) || 0, breakEveryMin: Number(form.breakEveryMin) || 0 } });
+    const r = await api.patch(`/children/${child._id}/settings`, { healthyUse: { ...form, dailyLimitMin: child.healthyUse?.dailyLimitMin || 0, breakEveryMin: Number(form.breakEveryMin) || 0 } });
     setBusy(false);
     setMsg(r.success ? { ok: true, text: T("saved", "Saved. {{name}} will see it next time they open Learnigo.", { name: child.name.split(" ")[0] }) } : { ok: false, text: r.message });
     if (r.success) onChanged?.();
@@ -139,12 +213,6 @@ function HealthyUse({ api, child, onChanged }) {
       <div className={s.cardHead}><h2 id="p-healthy-h">{T("title", "Healthy use")}</h2></div>
       <p className={`${s.muted} ${s.small}`} style={{ marginTop: 0 }}>{T("why", "All optional. When a limit is reached your child sees a friendly “time for a break” screen, never a punishment.")}</p>
       <div className={s.formGrid}>
-        <label className={s.field}>{T("limit", "Daily time limit")}
-          <select className={s.select} value={form.dailyLimitMin} onChange={set("dailyLimitMin")}>
-            <option value={0}>{T("noLimit", "No limit")}</option>
-            {[15, 20, 30, 45, 60, 90, 120].map((m) => <option key={m} value={m}>{fmtDuration(m)}</option>)}
-          </select>
-        </label>
         <label className={s.field}>{T("break", "Break reminder")}
           <select className={s.select} value={form.breakEveryMin} onChange={set("breakEveryMin")}>
             <option value={0}>{T("off", "Off")}</option>

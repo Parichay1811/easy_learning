@@ -14,4 +14,7 @@ const schema = new mongoose.Schema({
   invitedByTutorId: { type: mongoose.Schema.Types.ObjectId, ref: 'Tutor', default: null },
 }, { timestamps: true })
 
+// A parent's own dashboard looks up the schools that listed their email (utils/parentLinks.js).
+schema.index({ email: 1, status: 1 })
+
 module.exports = adminDb.model('Parent', schema)

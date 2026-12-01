@@ -168,6 +168,51 @@ test('settings: first-run setup, weekly goal and healthy use reach the learner',
   assert.equal(lone.body.linked, false)
 })
 
+test('daily screen-time limit: the parent sees today\'s minutes and gives 15 more minutes today', async () => {
+  const UTC = { 'x-timezone': 'UTC' }
+  const base = `/api/parent/children/${ids.mira}/screen-time`
+  // Mira has 25 minutes today and a 20-minute limit (the settings test): the time is up.
+  const t0 = await app.call('GET', `${base}/today`, { token: P.mum, headers: UTC })
+  assert.equal(t0.status, 200)
+  assert.equal(t0.body.healthy.todayMinutes, 25)
+  assert.equal(t0.body.healthy.dailyLimitMin, 20)
+  assert.equal(t0.body.healthy.limitReached, true)
+  assert.equal(t0.body.healthy.today, today)
+  assert.equal((await app.call('POST', `${base}/extra`, { token: P.mum, headers: UTC, body: { minutes: 7 } })).status, 400)
+  assert.equal((await app.call('POST', `${base}/extra`, { token: P.stranger, headers: UTC, body: { minutes: 15 } })).status, 404)
+
+  // 15 more minutes: 35 allowed, 10 left, and the learner is not held back any more.
+  const more = await app.call('POST', `${base}/extra`, { token: P.mum, headers: UTC, body: { minutes: 15 } })
+  assert.equal(more.status, 200)
+  assert.equal(more.body.healthy.extraMin, 15)
+  assert.equal(more.body.healthy.allowedMin, 35)
+  assert.equal(more.body.healthy.minutesLeft, 10)
+  assert.equal(more.body.healthy.limitReached, false)
+  const fam = await app.call('GET', '/api/dashboard/family', { token: ids.miraToken, headers: UTC })
+  assert.equal(fam.body.healthy.limitReached, false)
+  assert.equal(fam.body.healthy.extraMin, 15)
+  // Given again, it adds up; changing the other settings keeps it.
+  assert.equal((await app.call('POST', `${base}/extra`, { token: P.mum, headers: UTC, body: { minutes: 15 } })).body.healthy.extraMin, 30)
+  await app.call('PATCH', `/api/parent/children/${ids.mira}/settings`, { token: P.mum, body: { healthyUse: { dailyLimitMin: 20, quietStart: '00:00', quietEnd: '00:01', breakEveryMin: 20 } } })
+  assert.equal((await app.call('GET', `${base}/today`, { token: P.mum, headers: UTC })).body.healthy.extraMin, 30)
+  assert.ok((await app.db.main.collection('auditevents').findOne({ action: 'learner.extra_time' })), 'audited')
+
+  // Extra time is for that day only.
+  await app.db.main.collection('children').updateMany({ email: ids.miraEmail }, { $set: { 'healthyUse.extraDate': '2020-01-01' } })
+  const nextDay = await app.call('GET', '/api/dashboard/family', { token: ids.miraToken, headers: UTC })
+  assert.equal(nextDay.body.healthy.extraMin, 0)
+  assert.equal(nextDay.body.healthy.limitReached, true)
+
+  // No limit: nothing to add to, and nothing holds the learner back.
+  await app.call('PATCH', `/api/parent/children/${ids.mira}/settings`, { token: P.mum, body: { healthyUse: { dailyLimitMin: 0, quietStart: '00:00', quietEnd: '00:01', breakEveryMin: 15 } } })
+  const none = await app.call('POST', `${base}/extra`, { token: P.mum, headers: UTC, body: { minutes: 15 } })
+  assert.equal(none.status, 409)
+  assert.equal(none.body.code, 'NO_LIMIT')
+  assert.equal((await app.call('GET', '/api/dashboard/family', { token: ids.miraToken, headers: UTC })).body.healthy.limitReached, false)
+  // Back to the settings the other tests expect.
+  await app.call('PATCH', `/api/parent/children/${ids.mira}/settings`, { token: P.mum, body: { healthyUse: { dailyLimitMin: 20, quietStart: '00:00', quietEnd: '00:01', breakEveryMin: 15 } } })
+})
+
 test('cheers: sent by a parent, shown to the child once, voice note only for that child', async () => {
   assert.equal((await app.call('POST', `/api/parent/children/${ids.mira}/cheers`, { token: P.mum, body: { sticker: 'nope' } })).status, 400)
   const voice = Buffer.from('fake-opus-bytes').toString('base64')
@@ -245,13 +290,21 @@ test('every new child endpoint refuses an unverified link and another parent\'s 
   assert.equal((await app.call('POST', `/api/parent/children/${ids.pending}/cheers`, { token: P.stranger, body: { sticker: 'star' } })).status, 403)
 })
 
-test('report: Family Plus only; share links are read-only, 7 days, revocable and audited', async () => {
-  // Gran is on the free plan: a friendly 402, not an error page.
+test('report: free for the last 90 days, older history and the year are Family Plus; share links are read-only, 7 days, revocable and audited', async () => {
+  // Gran is on the free plan: the last 90 days are hers (the Pricing page's "Progress overview
+  // (last 90 days)"), with no way to buy more in the app; older history is a friendly 402.
   const row = oid()
   await app.db.main.collection('children').insertOne({ _id: row, parentId: ids.gran, name: 'Tia', age: 8, email: 'tia@kids.test', linkStatus: 'verified', verifiedBy: 'child_code' })
-  const locked = await app.call('GET', `/api/parent/children/${row}/report`, { token: P.gran })
+  const dayOffset = (n) => { const d = new Date(`${today}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
+  assert.equal((await app.call('GET', `/api/parent/children/${row}/report`, { token: P.gran })).status, 200)
+  assert.equal((await app.call('GET', `/api/parent/children/${row}/report?from=${dayOffset(-89)}&to=${today}`, { token: P.gran })).status, 200, 'the "Last 3 months" preset')
+  const freeShare = await app.call('POST', `/api/parent/children/${row}/report-shares`, { token: P.gran, body: { from: dayOffset(-29), to: today } })
+  assert.equal(freeShare.status, 201)
+  const locked = await app.call('GET', `/api/parent/children/${row}/report?from=${dayOffset(-120)}&to=${today}`, { token: P.gran })
   assert.equal(locked.status, 402)
   assert.equal(locked.body.code, 'MODULE_LOCKED')
+  assert.equal((await app.call('POST', `/api/parent/children/${row}/report-shares`, { token: P.gran, body: { from: dayOffset(-200), to: today } })).body.code, 'MODULE_LOCKED')
+  assert.equal((await app.call('GET', `/api/parent/children/${row}/analytics/year`, { token: P.gran })).body.code, 'MODULE_LOCKED')
 
   const rep = await app.call('GET', `/api/parent/children/${ids.mira}/report?from=${today}&to=${today}`, { token: P.mum })
   assert.equal(rep.status, 200)

@@ -20,6 +20,9 @@ const markVerified = (child, by) => {
 
 const getChildren = async (req, res) => {
   try {
+    // A school may have added this parent since they signed in (a session lasts for weeks):
+    // link the children it listed now (utils/parentLinks.js; at most once a minute).
+    await require('../utils/parentLinks').linkSchoolChildrenNow(req.parent)
     const children = await Child.find({ parentId: req.parent.id }).sort({ createdAt: -1 })
     res.json({ success: true, children })
   } catch (err) {

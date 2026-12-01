@@ -95,18 +95,40 @@ function strictestHealthy(rows) {
   return out
 }
 
+// Extra minutes a grown-up gave for `today` (the rows are kept the same; the largest wins).
+const extraToday = (rows, today) => rows.reduce((m, r) => (r.healthyUse?.extraDate === today ? Math.max(m, r.healthyUse.extraMin || 0) : m), 0)
+
+// Today's learning minutes come from the same daily rollups as every chart (answers,
+// rounds, the AI Teacher, rounds together), counted on the learner's own local date.
 async function healthyState(email, rows, tz = 'UTC', now = new Date()) {
   const rules = strictestHealthy(rows)
   const today = q.todayIn(tz)
   const [day] = await q.fetchDays([email], today, today)
   const todayMinutes = Math.round((day?.minutes || 0) * 10) / 10
   const nowMin = localMinutesNow(tz, now)
+  const extraMin = rules.dailyLimitMin > 0 ? extraToday(rows, today) : 0
+  const allowedMin = rules.dailyLimitMin > 0 ? rules.dailyLimitMin + extraMin : 0
   return {
     ...rules,
+    today,
     todayMinutes,
-    limitReached: rules.dailyLimitMin > 0 && todayMinutes >= rules.dailyLimitMin,
+    extraMin,
+    allowedMin,
+    minutesLeft: allowedMin ? Math.max(0, Math.round((allowedMin - todayMinutes) * 10) / 10) : null,
+    limitReached: allowedMin > 0 && todayMinutes >= allowedMin,
     quietNow: inWindow(nowMin, toMin(rules.quietStart), toMin(rules.quietEnd)),
   }
+}
+
+// "15 more minutes today": added to what was already given today (at most 4 hours), on
+// every verified row of the learner so all their grown-ups see the same.
+const MAX_EXTRA_MIN = 240
+async function giveExtraTime(email, minutes, tz = 'UTC') {
+  const today = q.todayIn(tz)
+  const rows = await verifiedRows(email)
+  const next = Math.min(MAX_EXTRA_MIN, extraToday(rows, today) + minutes)
+  await Child.updateMany({ email: String(email).toLowerCase(), linkStatus: 'verified' }, { $set: { 'healthyUse.extraDate': today, 'healthyUse.extraMin': next } })
+  return healthyState(email, await verifiedRows(email), tz)
 }
 
 // Validation of the settings a parent may send.
@@ -166,5 +188,5 @@ function cleanSettings(body = {}) {
 
 module.exports = {
   CONSENT_VERSION, LEARNER_FIELDS, ownChild, requireOwnChild, verifiedRows, syncLearnerSettings, learnerSettingsFrom,
-  weekOf, goalProgress, strictestHealthy, healthyState, cleanSettings, inWindow, toMin, TOGETHER_KEYS,
+  weekOf, goalProgress, strictestHealthy, healthyState, giveExtraTime, cleanSettings, inWindow, toMin, TOGETHER_KEYS,
 }

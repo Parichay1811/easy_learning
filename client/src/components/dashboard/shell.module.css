@@ -231,7 +231,9 @@
 .collapseBtn:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--d-line); }
 
 /* ── Top bar ─────────────────────────────────────────────────────────── */
-.column { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
+/* As tall as its page (not just the window), so the sticky top bar and sub-tabs stay at
+   the top however far the page scrolls; at least the window's height on short pages. */
+.column { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-self: flex-start; min-height: 100%; }
 .topbar {
   position: sticky;
   top: 0;

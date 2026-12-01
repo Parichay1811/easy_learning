@@ -179,15 +179,19 @@ your dashboard.
 people. Everybody wins here: nobody is ever shown as last.
 
 - **Your player card.** A nickname made of two friendly words ("Brave Fox"), a picture you
-  choose from a set, and your **friend code**. Friends see your first name, your nickname
-  and your picture. Never your email, surname, school or a photo.
+  choose from a set, and **My code** ("Share this code with your friend to play together").
+  Friends see your first name, your nickname and your picture. Never your email, surname,
+  school or a photo.
 - **Friends.** Tell a friend your 6-character code, or type theirs, or pick someone from
   your own class. You both have to say yes. If you are under 13 and a grown-up is linked
   to your account, they say yes too. There is no search for other children.
 - **Cheers.** You talk with a sticker and a ready-made line ("Great comeback!"), a few a
   day. There is no chat, no free text, no voice notes and no photos.
 - **Play with a friend.** Pick a friend, a world and a kind of round. You both get the
-  same questions and play whenever it suits you. There is no clock.
+  same questions and play whenever it suits you. There is no clock. The friend who starts a
+  round picks it: if your friend has already picked one for you, it comes first (Play), and
+  what you would have picked goes to them as "would like … next". Worlds without questions
+  for a round yet are greyed out.
   - A **buddy round** adds your stars together: "Together you earned 7 stars!"
   - A **friendly match** shows you side by side. The higher score gets a ribbon, the other
     gets "Brave challenger", a draw gives you both the ribbon, and you both keep every star.
@@ -204,7 +208,8 @@ people. Everybody wins here: nobody is ever shown as last.
 - **Prizes.** Ribbons, trophies and awards stay on your prize shelf. Nothing is taken away.
 
 Whatever is waiting for you (a round a friend has played, a new award) is the first thing
-on the page, and on Home there is a shortcut straight to it.
+on the page, and on Home there is a shortcut straight to it. A new friend request, or a
+round a friend picked for you, also shows once as a small note on any page.
 
 ### 2.7 Shorts
 
@@ -272,7 +277,20 @@ someone new (off unless you switch it on), and Shorts. When two grown-ups choose
 differently, the more careful choice applies. Quiet hours and the daily limit from the
 Activity tab apply to Together and Shorts as well.
 
-### 3.4 Chatting with the Super Admin
+### 3.4 Screen time, reports and school
+
+- **Daily screen time** (first on the **Activity** tab): Off, 15, 30, 45, 60, 90 or
+  120 minutes a day, today's minutes against it, and **15 more minutes today**. When the
+  time is up your child sees a friendly "That's enough screen time for today" screen on
+  lessons, games, the AI Teacher, Shorts and Together, until the next day.
+- **Reports**: a report (to print or share as a read-only link) for any period in the
+  last 90 days is free. Older history and the Year in Learnigo are Family Plus: **Ask us
+  about Family Plus** opens the Support chat.
+- **School**: the school, class and teachers come first, then tests, results and notices.
+  When a school adds you as a parent you get a notification and the child appears.
+- **Switch account** in the top bar signs out and opens the parent sign-in page.
+
+### 3.5 Chatting with the Super Admin
 
 The **Chat with Us** section is a private, threaded chat with the Super Admin for account
 questions or issues — the same pattern Admins use (see §4.6). Unread messages show a badge
@@ -330,7 +348,7 @@ Once approved, the sidebar gives you:
 | **Batches** | Create class groups (Name, Academic Year/Term, max students, description); manage each batch's student roster, whole-batch teachers, and per-subject teacher/schedule assignments (see §4.4) |
 | **Subjects** | Define the named subjects your organization teaches, for batch scheduling purposes (English, Maths, and Science are created for you automatically when you register) |
 | **Students** | Add and edit students (Name, Email, Age, Grade/Class, Status) |
-| **Parents** | Add parent/guardian records for your organization's students and link them (with consent tracking) — separate from the standalone Parent portal in §3 |
+| **Parents** | Add a parent with their email and choose their children (or give the parent's email when you add a student; the same email with another child links a parent you already have). A parent already on Learnigo is connected at once and notified; anyone else gets an invitation email and is connected when they sign in. The table shows each parent's children and Connected / Invited / Not connected |
 | **Question Review** | Approve or reject question sets your Teachers upload, and edit individual questions (see §4.5) |
 | **Reports** | Search a Tutor or Student by name, then open their performance view for detailed learning stats |
 | **Messages** | A direct chat with the Super Admin (see §4.6) |
