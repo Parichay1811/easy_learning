@@ -190,6 +190,88 @@ export function messageArgs(message, skillName = (id, name) => name, own = null)
   return [`learn.feedback.${message.key}`, { ...params, defaultValue: message.text || "" }];
 }
 
+// ── Open speaking questions in a Warrior round ──
+// A speaking question marked "practice only" (graded: false) has no strict
+// check. Warrior has a result to beat, so where the question still has one
+// clear answer ("Say the word in parts: cup", "Make the sound a dog makes:
+// woof", "Name things that keep you safe") the Warrior round marks it,
+// kindly: hearing the answer (or, for a list, one of its words) anywhere in
+// what was said is enough. A truly open question ("Tell me what you think"),
+// a letter sound ("/s/") or letters said one by one ("c-a-t") cannot be
+// heard reliably by speech recognition: it is not marked, and it is left out
+// of the Warrior result (utils/warrior.js warriorResult).
+
+const plainWords = (v) => String(v ?? "").toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "")
+  .replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).filter(Boolean);
+
+/**
+ * How a Warrior round marks an open speaking question, or null when it cannot:
+ *   { answers: ["water"] }                 one answer (a word said in parts counts too)
+ *   { answers: [...], anyOf: ["helmet", …] } a list or a description: one of its words is enough
+ */
+export function warriorSpeech(question) {
+  if (!question || question.interaction !== "mic_record" || question.graded !== false) return null;
+  const answer = typeof question.correct_answer === "string" ? question.correct_answer.trim() : "";
+  if (!answer || /^(open|anything)\b/i.test(answer)) return null;
+  // A letter sound ("/s/") or letters one by one ("c-a-t"): speech recognition cannot hear them reliably.
+  if (/^\/.*\/$/.test(answer) || /^\p{L}([-\s]\p{L})+$/u.test(answer)) return null;
+  const keywords = (Array.isArray(question.speech_scoring?.expected_keywords) ? question.speech_scoring.expected_keywords : [])
+    .filter((k) => typeof k === "string" && plainWords(k).length);
+  const list = /[,;]/.test(answer) || plainWords(answer.replace(/-/g, "")).length > 2;
+  // "wa-ter" and "tooth-brush" are one word said in parts.
+  const answers = [...new Set([answer.replace(/-/g, ""), ...(list ? [] : spokenAnswers(question).map((a) => a.replace(/-/g, "")))])]
+    .filter((a) => plainWords(a).length && !/^\//.test(a));
+  if (list) return keywords.length ? { answers, anyOf: keywords } : null;
+  return answers.length ? { answers } : null;
+}
+
+// One word heard as another close one: the same, the same start (moo / mooo,
+// homework / homeworks), or one letter different in a word of four or more.
+function closeWord(heard, want) {
+  if (heard === want) return true;
+  if (want.length >= 3 && (heard.startsWith(want) || (heard.length >= 4 && want.startsWith(heard)))) return true;
+  if (want.length < 4 || Math.abs(heard.length - want.length) > 1) return false;
+  let i = 0;
+  let j = 0;
+  let edits = 0;
+  while (i < heard.length && j < want.length) {
+    if (heard[i] === want[j]) { i += 1; j += 1; continue; }
+    edits += 1;
+    if (edits > 1) return false;
+    if (heard.length > want.length) i += 1;
+    else if (heard.length < want.length) j += 1;
+    else { i += 1; j += 1; }
+  }
+  return edits + (heard.length - i) + (want.length - j) <= 1;
+}
+
+/**
+ * Did the learner say it? `said` is what speech recognition heard (a string
+ * or { transcript, alternatives }). True when one of the answers is in there
+ * (its words in order, or run together: "tooth brush" for "toothbrush"), or
+ * for a list, one of its words.
+ */
+export function heardWarriorAnswer(spec, said) {
+  if (!spec) return false;
+  const texts = typeof said === "string" ? [said]
+    : [said?.transcript, ...(Array.isArray(said?.alternatives) ? said.alternatives : [])].filter((x) => typeof x === "string");
+  return texts.some((text) => {
+    const heard = plainWords(text);
+    if (!heard.length) return false;
+    const together = heard.join("");
+    const has = (phrase) => {
+      const want = plainWords(phrase);
+      if (!want.length) return false;
+      if (want.join("").length >= 4 && together.includes(want.join(""))) return true;
+      for (let i = 0; i + want.length <= heard.length; i += 1) {
+        if (want.every((w, k) => closeWord(heard[i + k], w))) return true;
+      }
+      return false;
+    };
+    return spec.answers.some(has) || (spec.anyOf || []).some(has);
+  });
+}
+
 /** True when audio_text is a hidden stimulus (hearing it is the task), not text shown on the card. */
 export function isHiddenAudio(question) {
   const a = lower(question?.audio_text);

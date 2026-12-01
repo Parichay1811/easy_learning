@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { FaVolumeUp, FaMusic, FaCheck } from "react-icons/fa";
 import "@fontsource/lexend/400.css";
 import "@fontsource/opendyslexic/400.css";
-import { PREF_FIELDS, PRESETS, DEFAULT_PREFS, sanitizePrefs } from "../../utils/learnerPrefs";
+import { PREF_FIELDS, PRESETS, DEFAULT_PREFS, sanitizePrefs, chosen } from "../../utils/learnerPrefs";
 import { narrate } from "../../utils/narrator";
 import { previewSound } from "../../utils/sounds";
 import { getSpeechLang } from "../../utils/speechLang";
@@ -37,8 +37,13 @@ export function SupportsForm({ value, onChange, presets = true, preview = true, 
   const { t, i18n } = useTranslation();
   const uid = useId();
   const prefs = sanitizePrefs(value);
-  // onChange(next, patch): the whole new object, and just what changed.
-  const set = (patch) => { if (!disabled) onChange?.(sanitizePrefs({ ...prefs, ...patch }), patch); };
+  // onChange(next, patch): the whole new object, and just what changed. A
+  // Warrior clock picked here is a choice the round then keeps (learnerPrefs.js `timerSet`).
+  const set = (patch) => {
+    if (disabled) return;
+    const p = chosen(patch);
+    onChange?.(sanitizePrefs({ ...prefs, ...p }), p);
+  };
 
   const togglePreset = (name) => {
     if (presetOn(prefs, name)) {

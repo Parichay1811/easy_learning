@@ -130,6 +130,12 @@ change:
   - *Done when* it is an optional "beat your best" mode with no clock unless
     the learner turns one on, a pass mark that scales with round length, and
     no Warrior switch in challenges or discoveries.
+  - *Changed (product decision, tester's report, December 2026):* Warrior
+    rounds have the Normal clock by default; "More time" and "No clock" stay,
+    and a choice the learner or a grown-up makes is kept (`timerSet`). A
+    question whose clock runs out closes as "Time's up": no star, the right
+    answer shown, Next. The learning engine still never counts a timed-out or
+    a Warrior answer against a skill. Speed bonuses stay gone.
 - [x] **G-006 (S) The two badge systems contradict each other.**
   - `ACHIEVEMENTS` in `dashboardController.js` still awards streak and XP
     badges, while the growth rules say never.

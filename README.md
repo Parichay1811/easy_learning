@@ -88,10 +88,17 @@ Every module is played in **rounds of exactly 10 questions**, and each module ha
 - **Practice** — untimed, no pass/fail — just play and earn 1 star per correct answer.
 - **Warrior** — "beat your own best": the round is graded **Passed** (60% or more correct:
   6 of 10) and compared with your own best for that module (kept on the device), never with
-  other people. There is no clock unless the learner turns one on (Comfort settings → Warrior
-  clock), and the clock never costs a star: when it runs out the question stays open and the
-  clock says "take your time". There are no speed bonuses, and mini challenges are never
-  Warrior rounds.
+  other people. Every question has a clock (Listen and Read 30 s, Speak 45 s, Write 60 s). It
+  waits while the teacher reads, while the page is hidden and while a settings sheet is open,
+  and the learner can pause it. When it runs out, the question closes as **Time's up**: no
+  star, the right answer is shown, and the learner presses **Next**. The clock in the round's
+  top bar (or Comfort settings → Warrior clock) offers **Normal**, **More time** (double) and
+  **No clock**; a choice the learner or their grown-up makes is kept. There are no speed
+  bonuses, and mini challenges are never Warrior rounds.
+- **Speaking in Warrior** — spoken answers are marked, kindly: a question with one clear answer
+  counts when that answer is heard anywhere in what was said. A truly open question ("Tell me
+  what you think") is thanked and left out of the Warrior result (it is out of the questions
+  that were scored, so it never counts against the learner).
 
 When you finish the 10th question, a **Round Complete** screen shows your result and saves
 it to your dashboard automatically.

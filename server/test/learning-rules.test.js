@@ -301,7 +301,11 @@ test('escalation and status messages match what happens next', () => {
   assert.match(open.text, /isn't scored/)
   assert.doesNotMatch(open.text, /practice|no wrong answer/i)
   assert.equal(chooseMessage({ status: 'ungraded', mode: 'warrior' }, { lastKey: 'warriorNotScored' }).key, 'warriorOpen', 'two open questions in a row: not the same words')
-  assert.equal(chooseMessage({ status: 'correct', graded: false, mode: 'warrior' }).key, 'warriorNotScored', 'an item that is never marked')
+  // A practice-only speaking item with one clear answer is marked by the Warrior round itself
+  // (client QuestionCard/support.js warriorSpeech): its verdict gets plain words, never "not scored".
+  assert.equal(chooseMessage({ status: 'correct', graded: false, mode: 'warrior' }).key, 'rightAnswer', 'marked by the Warrior round')
+  assert.ok(['notYet', 'lookAgain', 'keepGoing'].includes(chooseMessage({ status: 'incorrect', graded: false, mode: 'warrior' }).key))
+  assert.equal(chooseMessage({ status: 'correct', graded: false, mode: 'practice' }).key, 'practiceOnly', 'Practice never marks it')
   assert.equal(chooseMessage({ status: 'uncertain', reason: 'no_speech', mode: 'warrior' }).key, 'noSpeech', 'not heard is still "not heard"')
   for (const k of ['warriorNotScored', 'warriorOpen']) assert.doesNotMatch(MESSAGES[k], /practice|no wrong answer/i, k)
   const close = ctxFor({ attempts: 2 }, 'close', T0)

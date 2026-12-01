@@ -1,6 +1,8 @@
 // Warrior mode is "beat your own best" (docs/learning/GAME-ROADMAP.md G-005):
-// no clock unless the learner turns one on, a clock that never costs a star,
-// a pass mark that scales with the round, and the learner's own best to beat.
+// the Normal clock unless the learner chose More time or No clock (a question
+// whose clock runs out closes as "Time's up": no star, the answer shown), no
+// speed bonus, a pass mark that scales with the round, and the learner's own
+// best to beat.
 
 // The share of a round's questions to get right to pass (6 of 10).
 export const PASS_SHARE = 0.6;

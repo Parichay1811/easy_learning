@@ -19,10 +19,12 @@ import { pickCorrect, pickWrong, preloadFeedback } from "../../utils/feedbackLin
 import { useAuth } from "../../context/AuthContext";
 import { usePrefs } from "../settings/usePrefs";
 import { afterSplash } from "../Entry/splashSignal";
+import { holdClock } from "../settings/comfortEvents";
 import { langOfKey } from "../journey/words";
 import PictureMaths from "./PictureMaths";
 import {
   findSmallSum, spokenAnswers, buildChoices, micProblem, nextStrategy, supportStepShown, messageArgs, isHiddenAudio, seedOf, scriptOf, isFirstTry,
+  warriorSpeech, heardWarriorAnswer,
 } from "./support";
 import styles from "./QuestionCard.module.css";
 
@@ -102,6 +104,17 @@ function LegacyCard({ question, onAnswered, onNext, isLast, locked }) {
   const hasMcq = Array.isArray(question.options) && question.answer;
   const [result, setResult] = useState(null);
 
+  // The Warrior clock ran out first: "Time's up" (no star), the answer, then Next.
+  const [wasLocked, setWasLocked] = useState(locked);
+  if (locked !== wasLocked) {
+    setWasLocked(locked);
+    if (locked && !result) setResult("timeup");
+  }
+  useEffect(() => {
+    if (result !== "timeup") return;
+    onAnswered({ status: "incorrect", correct: false, timeTaken: 0, userAnswer: "", firstTry: false, hintsUsed: 0, timedOut: true, open: !hasMcq });
+  }, [result]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const choose = (opt) => {
     const correct = opt === question.answer;
     setResult(correct ? "correct" : "wrong");
@@ -135,7 +148,8 @@ function LegacyCard({ question, onAnswered, onNext, isLast, locked }) {
       <AnimatePresence>
         {result && (
           <ResultSheet tone={result === "correct" ? "good" : "soft"} mood={result === "correct" ? "cheer" : "think"} action={<NextButton onNext={onNext} isLast={isLast} />}>
-            {result === "wrong" && <p className={styles.revealText}>{t("questionCard.correctAnswer", { answer: question.answer })}</p>}
+            {result === "timeup" && <p className={styles.sheetTitle}>{t("warriorTimer.timeUp", { defaultValue: "Time's up!" })}</p>}
+            {(result === "wrong" || (result === "timeup" && hasMcq)) && <p className={styles.revealText}>{t("questionCard.correctAnswer", { answer: question.answer })}</p>}
           </ResultSheet>
         )}
       </AnimatePresence>
@@ -158,6 +172,15 @@ function misconceptionFor(question, answer) {
   return hit && typeof hit[1] === "string" ? hit[1] : undefined;
 }
 
+// A strict sentence ("Fix the sentence") typed with everything right but the
+// full stop at the end: { correct_answer: "I wash my hands." } + "I wash my hands".
+function onlyFullStopMissing(question, answer) {
+  if (typeof answer !== "string") return false;
+  const typed = answer.trim();
+  return [question?.correct_answer, ...(Array.isArray(question?.accepted_answers) ? question.accepted_answers : [])]
+    .some((a) => typeof a === "string" && a.trim().endsWith(".") && a.trim().slice(0, -1).trim() === typed);
+}
+
 // "So close": what to look at, by the checker's reason. `own(key)`: is this
 // key in the site's language (a newer hint falls back to an older one there).
 function closeText(t, reason, own = () => true) {
@@ -166,6 +189,11 @@ function closeText(t, reason, own = () => true) {
     case "unit": return t("questionCard.close.unit", "So close! Add the unit and try again.");
     case "capitals": return t("questionCard.close.capitals", "So close! Check the capital letters and try again.");
     case "punctuation": return t("questionCard.close.punctuation", "So close! Check the punctuation and try again.");
+    // Only the full stop at the end is missing ("I wash my hands" for "I wash my hands."): say so plainly.
+    case "full_stop":
+      return own("questionCard.close.fullStop")
+        ? t("questionCard.close.fullStop", "So close! The capital letters are right. Add the full stop at the end and try again.")
+        : t("questionCard.close.punctuation", "So close! Check the punctuation and try again.");
     // Both at once ("i wash my hands" for "I wash my hands."): one hint that names both.
     case "capitals_punctuation":
       return own("questionCard.close.capitalsPunctuation")
@@ -206,6 +234,11 @@ function micText(t, reason) {
   }
 }
 
+// What a Warrior round says about an open answer it does not mark (the server's
+// learn.feedback.warriorNotScored, and the card's own line when there is no reply).
+const WARRIOR_NOT_SCORED = "Thanks for sharing your idea. This one isn't scored, so it doesn't change your Warrior result.";
+const WARRIOR_NOT_SCORED_UI = "This one isn't scored, so it doesn't change your Warrior result.";
+
 const OFFER_TEXT = {
   pictures: ["questionCard.offer.pictures", "Would you like to see it with pictures?"],
   guided: ["questionCard.offer.guided", "Shall we do it together, one step at a time?"],
@@ -225,6 +258,11 @@ const OFFER_TEXT = {
  *    never counted; what happened is said kindly, with Say it again / Type it /
  *    Choose instead;
  *  - ungraded (open speaking or writing practice): a warm thank-you, no right or wrong.
+ *    In a Warrior round (`mode`) an open speaking question with one clear
+ *    answer is marked after all, kindly (support.js warriorSpeech); a truly
+ *    open one is thanked and said to be left out of the Warrior result;
+ *  - timeup (`locked`: the Warrior clock ran out first): "Time's up", no star,
+ *    the right answer shown, then Next.
  * Calls onAnswered(outcome) once per question:
  *   { status, correct, timeTaken, userAnswer, firstTry, hintsUsed (help the learner asked for),
  *     supportStep (the item's support.step), supportShown, misconception, uncertain, reason,
@@ -233,11 +271,13 @@ const OFFER_TEXT = {
  * A widget reports those tries as onSubmit(answer, { misses }); a right answer
  * with misses on the way is still right, but not a first try.
  * then the Next button calls onNext. `locked` (the Warrior clock ran out)
- * freezes the card. `learn` is the server's reply for this answer (message,
+ * closes the question as "Time's up" (reported once, `timedOut: true`; an open
+ * question that Warrior does not mark stays out of the result: `open`).
+ * `mode`: "practice" | "warrior" (the round's mode). `learn` is the server's reply for this answer (message,
  * levelChange). `choicePool` holds other answers in the round (for "choose instead").
  * `oneTry` (the placement check-in): the answer is shown after one miss.
  */
-export default function QuestionCard({ question, subject, module, onAnswered, onNext, isLast = false, locked = false, learn = null, choicePool = [], oneTry = false }) {
+export default function QuestionCard({ question, subject, module, onAnswered, onNext, isLast = false, locked = false, learn = null, choicePool = [], oneTry = false, mode = "practice" }) {
   const { t, i18n } = useTranslation();
   const speech = useSpeech(subject);
   const reduce = useCalmMotion();
@@ -252,12 +292,12 @@ export default function QuestionCard({ question, subject, module, onAnswered, on
   // when a card opens, a few KB, so the first answer already has its lines.
   useEffect(() => { preloadFeedback(uiLang); }, [uiLang]);
   const script = useMemo(() => scriptOf(question), [question]);
-  const [phase, setPhase] = useState("open"); // open | correct | close | incorrect | revealed | uncertain | ungraded
+  const [phase, setPhase] = useState("open"); // open | correct | close | incorrect | revealed | uncertain | ungraded | timeup
   // The companion reacts to what just happened: a small happy hop for a right answer,
   // a gentle, kind look for a miss (rate-limited and never mocking: companion/brain.js).
   useEffect(() => {
     if (phase === "correct" || phase === "ungraded") companion.signal("success");
-    else if (phase === "incorrect" || phase === "close" || phase === "revealed") companion.signal("support");
+    else if (phase === "incorrect" || phase === "close" || phase === "revealed" || phase === "timeup") companion.signal("support");
   }, [phase]);
   const [misses, setMisses] = useState(0);
   const [closes, setCloses] = useState(0);
@@ -299,9 +339,12 @@ export default function QuestionCard({ question, subject, module, onAnswered, on
   );
   const hiddenAudio = isHiddenAudio(question);
   const isMic = question.interaction === "mic_record";
-  const openPractice = question.graded === false;
+  const warrior = mode === "warrior";
+  // A Warrior round marks an open speaking question that has one clear answer (support.js).
+  const warriorCheck = useMemo(() => (warrior ? warriorSpeech(question) : null), [warrior, question]);
+  const openPractice = question.graded === false && !warriorCheck;
   const altAnswers = useMemo(() => spokenAnswers(question), [question]);
-  const choices = useMemo(() => (isMic && !openPractice ? buildChoices(question, choicePool, seedOf(question.id)) : null), [isMic, openPractice, question, choicePool]);
+  const choices = useMemo(() => (isMic && question.graded !== false ? buildChoices(question, choicePool, seedOf(question.id)) : null), [isMic, question, choicePool]);
   const strategy = question.support?.strategy || "words";
   // Reading the text IS the exercise in an English reading round: the passage is read aloud only on request.
   const readingTask = subject === "english" && module === "read";
@@ -369,8 +412,12 @@ export default function QuestionCard({ question, subject, module, onAnswered, on
   const report = (status, extra = {}) => {
     if (reported) return;
     setReported(true);
+    onAnswered(outcomeOf(status, extra));
+  };
+  // The outcome sent to the round (onAnswered), as described above.
+  const outcomeOf = (status, extra = {}) => {
     const j = judgedRef.current || {};
-    onAnswered({
+    return {
       status,
       correct: Boolean(extra.correct),
       timeTaken: (performance.now() - startRef.current) / 1000,
@@ -385,10 +432,38 @@ export default function QuestionCard({ question, subject, module, onAnswered, on
       misconception: j.misconception || misconceptionFor(question, extra.userAnswer),
       uncertain: status === "uncertain",
       // An open question (nothing to mark), however it was answered: a Warrior round does not score it.
-      open: j.status === "ungraded",
+      open: extra.open ?? j.status === "ungraded",
       reason: REASONS[j.reason || extra.reason],
-    });
+      ...(extra.timedOut ? { timedOut: true } : {}),
+    };
   };
+
+  // The Warrior clock ran out before the question was finished: it closes as
+  // "Time's up" (no star, the right answer shown) and waits for Next. A truly
+  // open question stays out of the Warrior result, as it would have anyway.
+  const [wasLocked, setWasLocked] = useState(locked);
+  if (locked !== wasLocked) {
+    setWasLocked(locked);
+    if (locked && !reported) {
+      setPhase("timeup");
+      setReported(true);
+    }
+  }
+  const timeUpSent = useRef(false);
+  useEffect(() => {
+    if (phase !== "timeup" || timeUpSent.current) return;
+    timeUpSent.current = true;
+    sfx.notify();
+    onAnswered(outcomeOf("incorrect", { correct: false, timedOut: true, open: openPractice, userAnswer: "" }));
+  }, [phase]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The Warrior clock waits while the microphone could not hear the learner
+  // (nothing is their fault there): it goes on once they answer another way.
+  useEffect(() => {
+    if (phase !== "uncertain") return undefined;
+    holdClock("microphone", true);
+    return () => holdClock("microphone", false);
+  }, [phase]);
 
   // say(text) speaks the card's own words (hints, worked example, feedback
   // from the question) in the card's language; sayUi(text) speaks the site's
@@ -428,6 +503,10 @@ export default function QuestionCard({ question, subject, module, onAnswered, on
       if (prob) return prob;
     }
     let j;
+    if (warriorCheck && (typeof answer === "string" || answer?.transcript != null)) {
+      // Warrior, an open speaking question with one clear answer: heard anywhere in what was said.
+      return heardWarriorAnswer(warriorCheck, answer) ? { status: "correct", correct: true } : { status: "incorrect", correct: false };
+    }
     try {
       j = checkAnswer(alt ? altQuestion : question, answer) || {};
     } catch {
@@ -476,7 +555,7 @@ export default function QuestionCard({ question, subject, module, onAnswered, on
         return;
       case "close": {
         sfx.notify();
-        setCloseReason(j.reason || "spelling");
+        setCloseReason(j.reason === "punctuation" && onlyFullStopMissing(question, userAnswer) ? "full_stop" : j.reason || "spelling");
         const c = closes + 1;
         setCloses(c);
         if (c >= 3) {
@@ -573,7 +652,11 @@ export default function QuestionCard({ question, subject, module, onAnswered, on
   // The server's personalised message, translated (contract §2), or null.
   // Is this key in the site's own language? (English always is: its words are the defaults.)
   const ownWords = (key) => uiLang === "en" || langOfKey(i18n, key) === uiLang;
-  const serverArgs = useMemo(() => messageArgs(learn?.message, (id, name) => t(`skills.${id}`, name), ownWords), [learn, t, uiLang]); // eslint-disable-line react-hooks/exhaustive-deps
+  // In a Warrior round an open answer is never "just for practice" (an older server may still say so).
+  const learnMessage = warrior && ["practiceOnly", "sharedIdea"].includes(learn?.message?.key)
+    ? { ...learn.message, key: "warriorNotScored", text: WARRIOR_NOT_SCORED }
+    : learn?.message;
+  const serverArgs = useMemo(() => messageArgs(learnMessage, (id, name) => t(`skills.${id}`, name), ownWords), [learnMessage?.key, learn, t, uiLang]); // eslint-disable-line react-hooks/exhaustive-deps
   const serverMessage = serverArgs ? t(serverArgs[0], serverArgs[1]) : null;
   // An untranslated message is the server's English words: said in English, never in another voice.
   const serverLang = serverArgs ? langOfKey(i18n, serverArgs[0]) : uiLang;
@@ -622,7 +705,14 @@ export default function QuestionCard({ question, subject, module, onAnswered, on
         [t("questionCard.answerWas", { defaultValue: "The answer is {{answer}}.", answer: formatAnswer(question.correct_answer) }), "ui"],
       ];
       case "uncertain": return [[micText(t, micReason)[0], "ui"]];
-      case "ungraded": return [serverMessage ? [serverMessage, "server"] : [t("questionCard.thanksSharing", "Thank you for sharing that. Lovely speaking!"), "ui"]];
+      case "ungraded": return [
+        serverMessage ? [serverMessage, "server"] : [t("questionCard.thanksSharing", "Thank you for sharing that. Lovely speaking!"), "ui"],
+        [warrior && !serverMessage ? t("questionCard.warriorNotScored", WARRIOR_NOT_SCORED_UI) : "", "ui"],
+      ];
+      case "timeup": return [
+        [t("warriorTimer.timeUp", { defaultValue: "Time's up!" }), "ui"],
+        [openPractice ? "" : t("questionCard.answerWas", { defaultValue: "The answer is {{answer}}.", answer: formatAnswer(question.correct_answer) }), "ui"],
+      ];
       default: return [];
     }
   }
@@ -633,7 +723,7 @@ export default function QuestionCard({ question, subject, module, onAnswered, on
     if (phase === "open") return undefined;
     const key = `${phase}-${misses}-${closes}`;
     if (spokenRef.current === key) return undefined;
-    const finished = phase === "correct" || phase === "revealed" || phase === "ungraded";
+    const finished = phase === "correct" || phase === "revealed" || phase === "ungraded" || phase === "timeup";
     const speakNow = () => {
       if (spokenRef.current === key) return;
       spokenRef.current = key;
@@ -658,7 +748,7 @@ export default function QuestionCard({ question, subject, module, onAnswered, on
     || (question.options || []).some((o) => String(o).length > 40);
   const widgetPhase = phase === "correct" || phase === "ungraded" ? "correct" : phase === "incorrect" || phase === "close" || phase === "revealed" ? "wrong" : null;
   // When the clock runs out, the right answer is shown on the tiles too.
-  const feedback = { result: widgetPhase, revealed: phase === "revealed" || (locked && phase !== "correct") };
+  const feedback = { result: widgetPhase, revealed: phase === "revealed" || phase === "timeup" };
   const isSpeaking = (text) => speaking.length > 2 && String(text || "").includes(speaking);
 
   const showHintBtn = !resolved && (hintsShown < hints.length || (question.worked_example && !showWorked && (hints.length === 0 || hintsShown >= hints.length)));
@@ -676,11 +766,14 @@ export default function QuestionCard({ question, subject, module, onAnswered, on
       <FaRedo aria-hidden="true" /> {t("questionCard.tryAgain")}
     </button>
   );
-  if (locked && phase !== "correct" && !reported) {
+  if (phase === "timeup") {
+    // The Warrior clock ran out: no star, the right answer, and Next when the learner is ready.
     sheet = (
-      <ResultSheet key="timeup" tone="soft" mood="think">
+      <ResultSheet key="timeup" tone="soft" mood="think" action={<NextButton onNext={onNext} isLast={isLast} />}>
         <p className={styles.sheetTitle}>{t("warriorTimer.timeUp", { defaultValue: "Time's up!" })}</p>
-        <p className={styles.revealText}>{t("questionCard.correctAnswer", { answer: formatAnswer(question.correct_answer) })}</p>
+        {openPractice
+          ? <p className={styles.note}>{t("questionCard.warriorNotScored", WARRIOR_NOT_SCORED_UI)}</p>
+          : <p className={styles.revealText}>{t("questionCard.correctAnswer", { answer: formatAnswer(question.correct_answer) })}</p>}
       </ResultSheet>
     );
   } else if (phase === "correct") {
@@ -697,13 +790,21 @@ export default function QuestionCard({ question, subject, module, onAnswered, on
         {praise && (serverMessage || question.feedback?.correct) && (
           <p className={`${styles.note} ${isSpeaking(serverMessage || question.feedback.correct) ? styles.speaking : ""}`}>{serverMessage || question.feedback.correct}</p>
         )}
-        {(altMode || readInstead) && !serverMessage && <p className={styles.note}>{t("questionCard.notCounted", "Thanks for answering another way. This one is just for practice.")}</p>}
+        {(altMode || readInstead) && !serverMessage && (
+          <p className={styles.note}>
+            {warrior
+              ? t("questionCard.answeredAnotherWay", "Thanks for answering another way.")
+              : t("questionCard.notCounted", "Thanks for answering another way. This one is just for practice.")}
+          </p>
+        )}
       </ResultSheet>
     );
   } else if (phase === "ungraded") {
     sheet = (
       <ResultSheet key="ungraded" tone="good" mood="cheer" action={<NextButton onNext={onNext} isLast={isLast} />}>
         <p className={styles.correctText}>{serverMessage || t("questionCard.thanksSharing", "Thank you for sharing that. Lovely speaking!")}</p>
+        {/* Warrior: an open answer is left out of the result, and the learner is told so. */}
+        {warrior && !serverMessage && <p className={styles.note}>{t("questionCard.warriorNotScored", WARRIOR_NOT_SCORED_UI)}</p>}
         {heard && <p className={styles.heard}>{t("questionCard.youSaid", { defaultValue: "You said: “{{text}}”", text: heard })}</p>}
       </ResultSheet>
     );
@@ -796,7 +897,7 @@ export default function QuestionCard({ question, subject, module, onAnswered, on
       data-interaction={question.interaction}
       data-qid={question.id}
       data-long={longText ? "" : undefined}
-      data-result={locked && !reported ? "timeup" : phase === "revealed" ? "revealed" : phase}
+      data-result={phase}
       data-strategy={strategy}
     >
       <div className={styles.stimulus}>

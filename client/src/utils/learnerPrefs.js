@@ -35,8 +35,15 @@ export const PREF_FIELDS = [
   // The pointing hand and spoken "tap here" on each page (components/guide).
   { key: "guide", group: "focus", type: "bool", def: true },
   // Time and answering
-  // The Warrior clock: off unless the learner turns it on (docs/learning/GAME-ROADMAP.md G-005).
-  { key: "timer", group: "time", type: "choice", options: ["on", "relaxed", "off"], def: "off" },
+  // The Warrior clock: Normal unless the learner (or their grown-up) chose
+  // "More time" or "No clock". Practice never has a clock.
+  { key: "timer", group: "time", type: "choice", options: ["on", "relaxed", "off"], def: "on" },
+  // True once someone chose the Warrior clock on purpose (the clock menu, the
+  // Comfort settings sheet, a preset, a learning plan). Not shown in the sheet
+  // (no group). Settings saved before the clock was on by default carry
+  // "No clock" only because that was the default then, so without this mark
+  // they get the Normal clock (sanitize below); "More time" was always a choice.
+  { key: "timerSet", group: null, type: "bool", def: false },
   { key: "breakEvery", group: "time", type: "choice", options: [0, 10, 15, 20, 30], def: 0 },
   { key: "speakInstead", group: "time", type: "choice", options: ["ask", "type", "choose"], def: "ask" },
 ];
@@ -66,7 +73,22 @@ function sanitize(raw) {
     else if (f.type === "range" && typeof v === "number" && Number.isFinite(v)) out[f.key] = Math.min(f.max, Math.max(f.min, v));
     else if (f.type === "choice" && f.options.includes(v)) out[f.key] = v;
   }
+  // The Warrior clock nobody chose is the Normal one ("More time" is always a choice).
+  if (!out.timerSet) {
+    if (out.timer === "relaxed") out.timerSet = true;
+    else out.timer = "on";
+  }
   return out;
+}
+
+/**
+ * A change someone made on purpose: a new Warrior clock in it is their own
+ * choice from now on (the clock menu, the settings sheet, a preset, a plan).
+ *   setPrefs(chosen({ timer: "off" }))  -> { timer: "off", timerSet: true }
+ */
+export function chosen(patch) {
+  if (!patch || typeof patch !== "object" || !("timer" in patch) || "timerSet" in patch) return patch;
+  return { ...patch, timerSet: true };
 }
 
 // The navbar's old sound switch ("learnigo_sound" = "off") predates these
@@ -95,7 +117,7 @@ export const PREF_GROUPS = ["voice", "reading", "focus", "time", "sound"];
 
 /** True when a settings object differs from the defaults. */
 export function isCustomised(prefs = getPrefs()) {
-  return PREF_FIELDS.some((f) => prefs[f.key] !== f.def);
+  return PREF_FIELDS.some((f) => f.group && prefs[f.key] !== f.def);
 }
 
 /** Changes some settings, saves them and tells everyone listening. */
@@ -112,7 +134,7 @@ export function setPrefs(patch, { silent = false } = {}) {
 
 /** Applies a preset on top of the current settings. */
 export function applyPreset(name) {
-  return PRESETS[name] ? setPrefs(PRESETS[name]) : getPrefs();
+  return PRESETS[name] ? setPrefs(chosen(PRESETS[name])) : getPrefs();
 }
 
 export function resetPrefs() {

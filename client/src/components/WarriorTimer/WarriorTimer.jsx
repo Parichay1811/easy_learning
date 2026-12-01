@@ -30,8 +30,9 @@ function ticksAt(left) {
  * (it shows a small "listening" ear instead of ticking).
  * The learner's "Warrior clock" setting (more time / no clock) is applied by
  * useQuestionRound, which passes the longer `total` or shows no clock at all.
- * `timedOut`: the clock reached zero. It never costs a star: the question stays
- * open and the clock just says "take your time".
+ * `timedOut`: the clock reached zero. The question closes as "Time's up" (no
+ * star, the right answer shown, Next when the learner is ready: QuestionCard)
+ * and the clock says so.
  */
 export default function WarriorTimer({ total, left, running, paused, timedOut, onTogglePause, onOpenMenu, menuOpen = false, waiting = false, className = "" }) {
   const { t } = useTranslation();
@@ -47,8 +48,8 @@ export default function WarriorTimer({ total, left, running, paused, timedOut, o
     if (left <= 5) haptic("tick");
   }, [left, running]);
 
-  // The clock ran out: it stops at zero and says "take your time" (no alarm:
-  // the question stays open and nothing is lost).
+  // The clock ran out: it stops at zero and says "Time's up" (no alarm: the
+  // question card shows the answer and waits for Next).
 
   const frac = total > 0 ? Math.max(0, Math.min(1, left / total)) : 0;
   const phase = timedOut ? "out" : left <= 5 ? "last" : left <= 10 ? "warm" : "calm";
@@ -61,7 +62,7 @@ export default function WarriorTimer({ total, left, running, paused, timedOut, o
   const secondsLeft = t("warriorTimer.secondsLeft", { defaultValue: "{{n}} seconds left", n: left });
   const label = onOpenMenu
     ? `${t("prefs.fields.timer.label", { defaultValue: "Warrior clock" })}: ${timedOut
-      ? t("warriorTimer.takeYourTimeLong", { defaultValue: "The clock has stopped. Take your time." })
+      ? t("warriorTimer.timeUpLong", "Time's up. The answer is shown: press Next when you're ready.")
       : waiting && !paused
         ? t("warriorTimer.waiting", { defaultValue: "The clock waits while the teacher reads ({{n}} seconds)", n: left })
         : paused ? `${t("warriorTimer.paused", { defaultValue: "Paused" })}, ${secondsLeft}` : secondsLeft}`
@@ -100,12 +101,12 @@ export default function WarriorTimer({ total, left, running, paused, timedOut, o
       {ticking && left <= 5 && <span key={`glow-${left}`} className={styles.glow} aria-hidden="true" />}
       <span className={styles.state} aria-hidden="true">
         {timedOut
-          ? t("warriorTimer.takeYourTime", { defaultValue: "Take your time" })
+          ? t("warriorTimer.timeUpShort", "Time's up")
           : paused ? <><FaPlay /> {t("warriorTimer.paused", { defaultValue: "Paused" })}</>
             : waiting ? <><FaAssistiveListeningSystems /> {t("warriorTimer.listening", { defaultValue: "Listen first" })}</> : null}
       </span>
       <span className={styles.srOnly} aria-live="polite">
-        {timedOut ? t("warriorTimer.takeYourTimeLong", { defaultValue: "The clock has stopped. Take your time." }) : left === 10 || left === 5 ? t("warriorTimer.secondsLeft", { defaultValue: "{{n}} seconds left", n: left }) : ""}
+        {timedOut ? t("warriorTimer.timeUpLong", "Time's up. The answer is shown: press Next when you're ready.") : left === 10 || left === 5 ? t("warriorTimer.secondsLeft", { defaultValue: "{{n}} seconds left", n: left }) : ""}
       </span>
     </button>
   );
