@@ -699,7 +699,7 @@ export const GAMES = [
     title: 'Money Shop',
     icon: FaMoneyBillWave,
     color: 'yellow',
-    how: 'The apple costs 30c. Pick the coins that pay for it.',
+    how: 'The apple costs 30c. Pick coins that add up to exactly 30c — too much will not do.',
     engine: 'collect',
     dims: 'collect',
     domains: ['workingMemory', 'sequencing', 'independence'],

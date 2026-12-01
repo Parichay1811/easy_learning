@@ -71,6 +71,9 @@ export function collectEngine(game) {
   // hold-to-drop has filled (0..1).
   let zoneOver = null
   let zoneFill = 0
+  // Where things are laid out this turn, for coins added mid-turn (Money Shop).
+  let itemArea = null
+  let itemRadius = 0.09
 
   function buildTrial(index, level) {
     const s = getSettings()
@@ -214,6 +217,8 @@ export function collectEngine(game) {
       ? { minX: box.minX, maxX: box.maxX, minY: box.minY, maxY: Math.min(box.maxY, 0.66) }
       : box
     const radius = fitRadius(onScreen.length, spec.radius, itemBox)
+    itemArea = itemBox
+    itemRadius = radius
     const slots = layoutSlots(onScreen.length, itemBox, radius, api.rng)
     items = makeTargets(onScreen, slots, {
       radius,
@@ -335,15 +340,20 @@ export function collectEngine(game) {
     if (!getSettings().reducedMotion && at) api.particles.burst(at.x, at.y, colorOf(item.color))
 
     if (cfg.task === 'money') {
+      // A coin that would pay too much never gets here (tooMuch), so the sum
+      // only ever climbs towards the price.
       paidCents += item.item.attrs?.value || 0
       if (paidCents >= priceCents) {
-        // Overpaying is a real-world outcome, not a failure — record it and say so.
-        const exact = paidCents === priceCents
-        if (!exact) mistakes++
         finishTrial('money')
         return
       }
-      api.setPrompt({ main: `Pay ${fmtMoney(priceCents)}`, sub: `${fmtMoney(paidCents)} so far` })
+      const added = ensurePayable()
+      api.setPrompt({
+        main: `Pay ${fmtMoney(priceCents)}`,
+        sub: added
+          ? tPlay('money.moreCoins', '{{paid}} so far — here are some more coins', { paid: fmtMoney(paidCents) })
+          : `${fmtMoney(paidCents)} so far`,
+      })
       return
     }
 
@@ -356,6 +366,82 @@ export function collectEngine(game) {
       main: machine.trial.promptText,
       sub: `${collected.length} of ${need}`,
     })
+  }
+
+  /**
+   * Money Shop: a coin that would make the total more than the price. It is a
+   * wrong answer, and it now sounds and feels like one (the tester asked for
+   * exactly that): the site's soft "not quite" notes and a short buzz, the coin
+   * flashes, and the child hears how much is still needed. The coin is not
+   * taken, so the sum can still come out exact.
+   */
+  function tooMuch(item, now) {
+    mistakes++
+    api.sfx.notQuite()
+    api.haptic('notQuite')
+    item.wrongUntil = now + 600
+    const need = priceCents - paidCents
+    const main = tPlay('money.tooMuch', 'Too much!')
+    const sub = tPlay('money.needMore', 'You need {{amount}} more', { amount: fmtMoney(need) })
+    api.setPrompt({ main, sub })
+    void api.say(`${main} ${tPlay('money.needMore', 'You need {{amount}} more', { amount: sayMoney(need) })}.`, { main, sub })
+    machine.clock.after(450, () => selector?.unlock(item.id))
+  }
+
+  /**
+   * After a coin is taken, can the coins left still make the exact amount? If
+   * a child spent the small coins early they might not, and the turn could
+   * never end. Then the change needed is put out as new coins, and the child is
+   * told. Returns true when coins were added.
+   */
+  function ensurePayable() {
+    const need = priceCents - paidCents
+    if (need <= 0) return false
+    const left = items.filter((i) => !i.collected).map((i) => i.item.attrs?.value || 0)
+    if (canMake(left, need)) return false
+    const coins = getSet('money')
+      .filter((c) => (c.attrs?.value ?? 0) > 0 && c.attrs.value <= 200)
+      .sort((a, b) => b.attrs.value - a.attrs.value)
+    const add = []
+    let rest = need
+    for (const c of coins) {
+      while (rest >= c.attrs.value && add.length < 6) {
+        add.push(c)
+        rest -= c.attrs.value
+      }
+    }
+    if (!add.length) return false
+    const box = itemArea || { minX: 0.1, maxX: 0.9, minY: 0.15, maxY: 0.66 }
+    add.forEach((c, k) => {
+      const slot = freeSpot(box, itemRadius)
+      const [t] = makeTargets([{ ...c, id: `${c.id}-c${items.length}-${k}` }], [slot], {
+        radius: itemRadius,
+        spriteKind: 'text',
+        captions: true,
+      })
+      t.home = { x: t.x, y: t.y }
+      items.push(t)
+    })
+    api.sfx.appear(4)
+    return true
+  }
+
+  /** A spot in `box` clear of every coin still on screen (or the best of a few tries). */
+  function freeSpot(box, r) {
+    let best = null
+    for (let k = 0; k < 40; k++) {
+      const p = {
+        x: box.minX + r + api.rng() * Math.max(0.001, box.maxX - box.minX - 2 * r),
+        y: box.minY + r + api.rng() * Math.max(0.001, box.maxY - box.minY - 2 * r),
+      }
+      const gap = Math.min(
+        Infinity,
+        ...items.filter((i) => !i.collected).map((i) => Math.hypot(i.x - p.x, i.y - p.y))
+      )
+      if (!best || gap > best.gap) best = { p, gap }
+      if (gap >= r * 2.3) break
+    }
+    return best.p
   }
 
   /** One incorrect pick — neutral, reversible, and counted. */
@@ -491,7 +577,8 @@ export function collectEngine(game) {
       const item = res.selected
       const at = { x: item.x, y: item.y }
       void contactError(res.pointer, item, stageW, stageH)
-      if (isWanted(item)) accept(item, now, at)
+      if (cfg.task === 'money' && paidCents + (item.item.attrs?.value || 0) > priceCents) tooMuch(item, now)
+      else if (isWanted(item)) accept(item, now, at)
       else reject(item)
     },
 
@@ -540,6 +627,7 @@ export function collectEngine(game) {
             machine.prompt?.highlightTarget === true && isWanted(t) && !t.collected,
           pulse: p,
           correct: t.collected,
+          wrong: t.wrongUntil > now,
           dim: t.collected,
           ghost: heldGhost?.id === t.id,
           reducedMotion: s.reducedMotion,
@@ -581,6 +669,16 @@ export function collectEngine(game) {
   }
 
   return module
+}
+
+/** Can some of `values` add up to exactly `target`? (A handful of coins: a plain subset sum.) */
+export function canMake(values, target) {
+  const reach = new Set([0])
+  for (const v of values) {
+    for (const s of [...reach]) if (s + v <= target) reach.add(s + v)
+    if (reach.has(target)) return true
+  }
+  return reach.has(target)
 }
 
 /** Builds a payment that IS achievable from the coins on screen. */
