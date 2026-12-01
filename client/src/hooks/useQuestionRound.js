@@ -377,7 +377,6 @@ export function useQuestionRound({ module, subject, warriorSeconds: baseSeconds 
     // (the open ones are then left out of the result: utils/warrior.js warriorResult).
     const unmarkable = data.some((q) => q?.graded === false && !warriorSpeech(q));
     if (m === "warrior" && unmarkable && !challenge && status === "succeeded" && idx === 0 && !answered && !resumeOffer) {
-      dispatch(resetQuestions({ module, subject }));
       dispatch(fetchQuestions(argsFor(false)));
     }
   };
