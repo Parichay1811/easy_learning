@@ -32,6 +32,7 @@ import {
 import { resolveDifficulty } from '../core/adaptive'
 import { getSets, getSet, spokenName } from '../content'
 import { BINS } from '../content/packs'
+import { tPlay } from '../core/arText'
 
 export function collectEngine(game) {
   const cfg = {
@@ -66,6 +67,13 @@ export function collectEngine(game) {
   let lastPickAt = 0
   const trail = new Trail(16)
   let heldGhost = null
+  // Drag mode: the bin the carried thing is over, and how far its
+  // hold-to-drop has filled (0..1).
+  let zoneOver = null
+  let zoneFill = 0
+  // Where things are laid out this turn, for coins added mid-turn (Money Shop).
+  let itemArea = null
+  let itemRadius = 0.09
 
   function buildTrial(index, level) {
     const s = getSettings()
@@ -195,7 +203,11 @@ export function collectEngine(game) {
       }))
       listNames = ordered.map((b) => b.label)
       promptText = cfg.sortPrompt || 'Put each one where it belongs'
-      speakText = promptText
+      // Say how, not only what: the first turn spells out grab, carry, let go.
+      speakText =
+        index === 0
+          ? `${promptText}. Close your hand on a thing to pick it up. Carry it to the ${orList(listNames)}. Then open your hand to let it go.`
+          : promptText
     }
 
     if (!onScreen.length) return null
@@ -205,6 +217,8 @@ export function collectEngine(game) {
       ? { minX: box.minX, maxX: box.maxX, minY: box.minY, maxY: Math.min(box.maxY, 0.66) }
       : box
     const radius = fitRadius(onScreen.length, spec.radius, itemBox)
+    itemArea = itemBox
+    itemRadius = radius
     const slots = layoutSlots(onScreen.length, itemBox, radius, api.rng)
     items = makeTargets(onScreen, slots, {
       radius,
@@ -219,6 +233,8 @@ export function collectEngine(game) {
 
     selector = new DwellSelector({ dwellMs: spec.dwellMs })
     grabber = cfg.mode === 'drag' ? new GrabController({ mode: 'either' }) : null
+    zoneOver = null
+    zoneFill = 0
 
     return {
       targetId: cfg.task === 'count' ? wantItemId : wanted.join('+'),
@@ -233,6 +249,8 @@ export function collectEngine(game) {
       hasReveal: Boolean(reveal),
       reveal,
       showMs: clamp(1400 + wantCount * 700, 1600, 6000) * (s.extraTimeX || 1),
+      // The first sorting turn shows how to play before anything can be picked up.
+      showHowTo: cfg.mode === 'drag' && index === 0,
     }
   }
 
@@ -250,9 +268,32 @@ export function collectEngine(game) {
       })
       return
     }
+    if (cfg.mode === 'drag') {
+      const idle = dragIdlePrompt()
+      api.setPrompt(idle)
+      void api.say(trial.speakText, idle)
+      machine.clock.after(trial.showHowTo ? 5200 : 1000, () => machine.setPhase('respond'))
+      return
+    }
     api.setPrompt({ main: trial.promptText, sub: '' })
     void api.say(trial.speakText, { main: trial.promptText })
     machine.clock.after(1000, () => machine.setPhase('respond'))
+  }
+
+  /** Sorting, nothing in the hand: what to do next. */
+  function dragIdlePrompt() {
+    return {
+      main: machine?.trial?.promptText || cfg.sortPrompt || 'Put each one where it belongs',
+      sub: tPlay('sort.pickUp', 'Close your hand on one to pick it up'),
+    }
+  }
+
+  /** Sorting, something in the hand: where it could go, and how to let go. */
+  function dragHoldingPrompt(item) {
+    return {
+      main: tPlay('sort.whereGoes', 'Where does the {{thing}} go?', { thing: item.item.label.toLowerCase() }),
+      sub: tPlay('sort.letGo', '{{places}} — hold it there, or open your hand', { places: orList(listNames, true) }),
+    }
   }
 
   /** After the reveal the list is deliberately not re-shown. */
@@ -299,15 +340,20 @@ export function collectEngine(game) {
     if (!getSettings().reducedMotion && at) api.particles.burst(at.x, at.y, colorOf(item.color))
 
     if (cfg.task === 'money') {
+      // A coin that would pay too much never gets here (tooMuch), so the sum
+      // only ever climbs towards the price.
       paidCents += item.item.attrs?.value || 0
       if (paidCents >= priceCents) {
-        // Overpaying is a real-world outcome, not a failure — record it and say so.
-        const exact = paidCents === priceCents
-        if (!exact) mistakes++
         finishTrial('money')
         return
       }
-      api.setPrompt({ main: `Pay ${fmtMoney(priceCents)}`, sub: `${fmtMoney(paidCents)} so far` })
+      const added = ensurePayable()
+      api.setPrompt({
+        main: `Pay ${fmtMoney(priceCents)}`,
+        sub: added
+          ? tPlay('money.moreCoins', '{{paid}} so far — here are some more coins', { paid: fmtMoney(paidCents) })
+          : `${fmtMoney(paidCents)} so far`,
+      })
       return
     }
 
@@ -320,6 +366,82 @@ export function collectEngine(game) {
       main: machine.trial.promptText,
       sub: `${collected.length} of ${need}`,
     })
+  }
+
+  /**
+   * Money Shop: a coin that would make the total more than the price. It is a
+   * wrong answer, and it now sounds and feels like one (the tester asked for
+   * exactly that): the site's soft "not quite" notes and a short buzz, the coin
+   * flashes, and the child hears how much is still needed. The coin is not
+   * taken, so the sum can still come out exact.
+   */
+  function tooMuch(item, now) {
+    mistakes++
+    api.sfx.notQuite()
+    api.haptic('notQuite')
+    item.wrongUntil = now + 600
+    const need = priceCents - paidCents
+    const main = tPlay('money.tooMuch', 'Too much!')
+    const sub = tPlay('money.needMore', 'You need {{amount}} more', { amount: fmtMoney(need) })
+    api.setPrompt({ main, sub })
+    void api.say(`${main} ${tPlay('money.needMore', 'You need {{amount}} more', { amount: sayMoney(need) })}.`, { main, sub })
+    machine.clock.after(450, () => selector?.unlock(item.id))
+  }
+
+  /**
+   * After a coin is taken, can the coins left still make the exact amount? If
+   * a child spent the small coins early they might not, and the turn could
+   * never end. Then the change needed is put out as new coins, and the child is
+   * told. Returns true when coins were added.
+   */
+  function ensurePayable() {
+    const need = priceCents - paidCents
+    if (need <= 0) return false
+    const left = items.filter((i) => !i.collected).map((i) => i.item.attrs?.value || 0)
+    if (canMake(left, need)) return false
+    const coins = getSet('money')
+      .filter((c) => (c.attrs?.value ?? 0) > 0 && c.attrs.value <= 200)
+      .sort((a, b) => b.attrs.value - a.attrs.value)
+    const add = []
+    let rest = need
+    for (const c of coins) {
+      while (rest >= c.attrs.value && add.length < 6) {
+        add.push(c)
+        rest -= c.attrs.value
+      }
+    }
+    if (!add.length) return false
+    const box = itemArea || { minX: 0.1, maxX: 0.9, minY: 0.15, maxY: 0.66 }
+    add.forEach((c, k) => {
+      const slot = freeSpot(box, itemRadius)
+      const [t] = makeTargets([{ ...c, id: `${c.id}-c${items.length}-${k}` }], [slot], {
+        radius: itemRadius,
+        spriteKind: 'text',
+        captions: true,
+      })
+      t.home = { x: t.x, y: t.y }
+      items.push(t)
+    })
+    api.sfx.appear(4)
+    return true
+  }
+
+  /** A spot in `box` clear of every coin still on screen (or the best of a few tries). */
+  function freeSpot(box, r) {
+    let best = null
+    for (let k = 0; k < 40; k++) {
+      const p = {
+        x: box.minX + r + api.rng() * Math.max(0.001, box.maxX - box.minX - 2 * r),
+        y: box.minY + r + api.rng() * Math.max(0.001, box.maxY - box.minY - 2 * r),
+      }
+      const gap = Math.min(
+        Infinity,
+        ...items.filter((i) => !i.collected).map((i) => Math.hypot(i.x - p.x, i.y - p.y))
+      )
+      if (!best || gap > best.gap) best = { p, gap }
+      if (gap >= r * 2.3) break
+    }
+    return best.p
   }
 
   /** One incorrect pick — neutral, reversible, and counted. */
@@ -384,31 +506,46 @@ export function collectEngine(game) {
       machine.reach.step(hands[0] || null, now)
       if (machine.phase !== 'respond') return
 
-      // ── drag mode: pinch, move, release into a bin ──
+      // ── drag mode: grab, carry, let go into a bin ──
       if (grabber) {
         const live = items.filter((i) => !i.collected)
-        const res = grabber.step(live, hands, { stageW, stageH, now })
+        // Letting go is a decision, not a flicker: see core/grab.js.
+        const res = grabber.step(live, hands, { stageW, stageH, now, zones: bins })
         heldGhost = res.held || null
+        zoneOver = res.zone || null
+        zoneFill = res.zoneProgress || 0
         if (res.grabbed) {
           api.sfx.pop(2)
           api.haptic('hover')
+          const item = items.find((i) => i.id === res.grabbed.id)
+          if (item) api.setPrompt(dragHoldingPrompt(item))
         }
         if (res.dropped) {
           const item = items.find((i) => i.id === res.dropped.id)
           const pos = res.dropped.position || { x: item.x, y: item.y }
-          const bin = bins.find(
-            (b) =>
-              Math.abs(pos.x - b.x) <= b.w / 2 + 0.02 && Math.abs(pos.y - b.y) <= b.h / 2 + 0.02
-          )
+          const bin =
+            res.dropped.zone ||
+            bins.find((b) => Math.abs(pos.x - b.x) <= b.w / 2 + 0.02 && Math.abs(pos.y - b.y) <= b.h / 2 + 0.02)
           const rightBin = bin && bin.value === item.item.attrs?.[cfg.sortAttr]
+          zoneOver = null
+          zoneFill = 0
           if (rightBin) {
             accept(item, now, pos)
+            if (collected.length < wanted.length) api.setPrompt(dragIdlePrompt())
           } else if (!bin) {
-            // Let go in mid-air. Send it home: leaving it where it fell can bury
-            // it under a bin, out of both sight and reach, and the round could
-            // then never be finished.
+            // Put down away from every bin. Send it home: leaving it where it
+            // fell can bury it under a bin, out of both sight and reach, and the
+            // round could then never be finished.
             sendHome(item)
-            api.sfx.neutral()
+            if (res.dropped.reason === 'lost') {
+              api.setPrompt({
+                main: tPlay('sort.lostHand', 'I lost sight of your hand'),
+                sub: tPlay('sort.pickUpAgain', 'Pick it up again and carry it all the way'),
+              })
+            } else {
+              api.sfx.neutral()
+              api.setPrompt(dragIdlePrompt())
+            }
           } else {
             sendHome(item)
             mistakes++
@@ -440,7 +577,8 @@ export function collectEngine(game) {
       const item = res.selected
       const at = { x: item.x, y: item.y }
       void contactError(res.pointer, item, stageW, stageH)
-      if (isWanted(item)) accept(item, now, at)
+      if (cfg.task === 'money' && paidCents + (item.item.attrs?.value || 0) > priceCents) tooMuch(item, now)
+      else if (isWanted(item)) accept(item, now, at)
       else reject(item)
     },
 
@@ -475,11 +613,9 @@ export function collectEngine(game) {
       }
 
       for (const b of bins) {
-        const hovering =
-          heldGhost &&
-          Math.abs(heldGhost.position.x - b.x) <= b.w / 2 + 0.02 &&
-          Math.abs(heldGhost.position.y - b.y) <= b.h / 2 + 0.02
+        const hovering = Boolean(heldGhost && zoneOver?.id === b.id)
         drawZone(view, b, { active: hovering, highContrast: s.highContrast })
+        drawBinInside(view, b, hovering ? zoneFill : 0)
       }
 
       for (const t of items) {
@@ -491,12 +627,16 @@ export function collectEngine(game) {
             machine.prompt?.highlightTarget === true && isWanted(t) && !t.collected,
           pulse: p,
           correct: t.collected,
+          wrong: t.wrongUntil > now,
           dim: t.collected,
           ghost: heldGhost?.id === t.id,
           reducedMotion: s.reducedMotion,
           highContrast: s.highContrast,
         })
       }
+
+      // The first sorting turn: how to play, in three pictures.
+      if (machine.phase === 'prompt' && trial.showHowTo) drawHowToStrip(view, s)
 
       // Basket / running total — the child's external record of progress.
       drawBasket(view, {
@@ -531,6 +671,16 @@ export function collectEngine(game) {
   return module
 }
 
+/** Can some of `values` add up to exactly `target`? (A handful of coins: a plain subset sum.) */
+export function canMake(values, target) {
+  const reach = new Set([0])
+  for (const v of values) {
+    for (const s of [...reach]) if (s + v <= target) reach.add(s + v)
+    if (reach.has(target)) return true
+  }
+  return reach.has(target)
+}
+
 /** Builds a payment that IS achievable from the coins on screen. */
 function buildPayment(coins, howMany, rng) {
   const usable = coins.filter((c) => (c.attrs?.value ?? 0) > 0 && c.attrs.value <= 200)
@@ -551,6 +701,74 @@ const sayMoney = (cents) =>
   cents >= 100
     ? `${(cents / 100).toFixed(cents % 100 ? 2 : 0)} euro`
     : `${cents} cent${cents === 1 ? '' : 's'}`
+
+/** "fridge, freezer or cupboard" (lower case unless `keepCase`). */
+function orList(names, keepCase = false) {
+  const list = (names || []).map((n) => (keepCase ? n : String(n).toLowerCase()))
+  if (list.length <= 1) return list.join('')
+  return `${list.slice(0, -1).join(', ')} or ${list[list.length - 1]}`
+}
+
+/** A bin's picture, big in the middle, and the hold-to-drop filling from the bottom. */
+function drawBinInside(view, b, fill) {
+  const ctx = view.ctx
+  const x = view.px(b.x)
+  const y = view.py(b.y)
+  const w = view.px(b.w)
+  const h = view.py(b.h)
+  ctx.save()
+  if (fill > 0) {
+    ctx.fillStyle = 'rgba(56,212,119,0.35)'
+    roundRect(ctx, x - w / 2 + 3, y + h / 2 - h * fill, w - 6, h * fill - 3, Math.min(w, h) * 0.12)
+    ctx.fill()
+  }
+  if (b.emoji) {
+    const fs = Math.min(h * 0.42, w * 0.4)
+    ctx.font = `${fs}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(b.emoji, x, y + h * 0.12)
+  }
+  ctx.restore()
+}
+
+/** Grab it → carry it → let go: shown while the first sorting turn is introduced. */
+function drawHowToStrip(view, s) {
+  const ctx = view.ctx
+  const steps = [
+    ['✊', tPlay('sort.howGrab', 'Close your hand on it')],
+    ['➡️', tPlay('sort.howCarry', 'Carry it')],
+    ['🖐️', tPlay('sort.howLetGo', 'Open your hand over the right place')],
+  ]
+  const fs = Math.max(12, view.short * 0.03)
+  ctx.save()
+  ctx.font = `700 ${fs}px Fredoka, system-ui, sans-serif`
+  const widths = steps.map(([, t]) => ctx.measureText(t).width + fs * 3.2)
+  const gap = fs * 0.8
+  const total = widths.reduce((a, b2) => a + b2, 0) + gap * (steps.length - 1)
+  const scale = Math.min(1, (view.w * 0.94) / total)
+  let x = view.w / 2 - (total * scale) / 2
+  const y = view.h * 0.7
+  ctx.textBaseline = 'middle'
+  steps.forEach(([icon, text], i) => {
+    const w = widths[i] * scale
+    ctx.fillStyle = 'rgba(6,12,28,0.82)'
+    ctx.strokeStyle = 'rgba(255,255,255,0.3)'
+    ctx.lineWidth = 2
+    roundRect(ctx, x, y - fs * 1.2, w, fs * 2.4, fs)
+    ctx.fill()
+    ctx.stroke()
+    ctx.font = `${fs * 1.2 * scale}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`
+    ctx.textAlign = 'left'
+    ctx.fillText(icon, x + fs * 0.6 * scale, y)
+    ctx.font = `700 ${fs * scale}px Fredoka, system-ui, sans-serif`
+    ctx.fillStyle = '#fff'
+    ctx.fillText(text, x + fs * 2.3 * scale, y)
+    x += w + gap * scale
+  })
+  ctx.restore()
+  void s
+}
 
 function plural(label) {
   const l = String(label).toLowerCase()

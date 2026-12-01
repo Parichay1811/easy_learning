@@ -58,6 +58,17 @@ const DIMS = {
   collect: ['memorySpan', 'choices', 'targetSize', 'distractors'],
 }
 
+/**
+ * How to play a sorting game, in three pictures on the intro card (and in the
+ * game on the first turn): what to do with the hand, which a sentence about
+ * fridges and cupboards never said.
+ */
+const SORT_HOW_TO = [
+  { icon: '✊', text: 'Close your hand on a thing to pick it up.' },
+  { icon: '➡️', text: 'Carry it to the place where it belongs.' },
+  { icon: '🖐️', text: 'Open your hand to let it go — or just hold it there.' },
+]
+
 /** Builds a catalogue entry, filling in everything derivable. */
 function g(entry) {
   return {
@@ -100,7 +111,7 @@ export const GAMES = [
     title: 'Ball Pop',
     icon: GiBalloons,
     color: 'pink',
-    how: 'Balloons appear in your reach — pop each one before it floats away.',
+    how: 'Balloons float up from low down — pop each one before it floats away.',
     engine: 'pop',
     dims: 'motor',
     domains: ['reactionSpeed', 'reachAccuracy', 'visualDiscrimination'],
@@ -109,7 +120,10 @@ export const GAMES = [
     config: {
       spawns: 16,
       concurrent: 1,
-      lifetimeMs: 3200,
+      // Balloons start low and float up over their life: a moving target to
+      // catch, not a still one to touch.
+      lifetimeMs: 4200,
+      drift: 'up',
       sets: ['shapes'],
       spriteKind: 'shape',
     },
@@ -120,7 +134,7 @@ export const GAMES = [
     title: 'Whole-Body Number Hunt',
     icon: FaHashtag,
     color: 'orange',
-    how: 'Numbers appear high, low, left and right. Use your whole body to reach them.',
+    how: 'Three numbers appear high, low, left and right. Find them in counting order: 1, then 2, then 3…',
     engine: 'pop',
     dims: 'motor',
     domains: ['reachAccuracy', 'motorPlanning', 'readingSymbol'],
@@ -128,8 +142,12 @@ export const GAMES = [
     start: { eccentricity: 2 },
     config: {
       spawns: 14,
+      // Three numbers at once, found in counting order: a search with the
+      // whole body, not just a reach.
       concurrent: 1,
-      lifetimeMs: 4200,
+      order: 'count',
+      decoys: 2,
+      lifetimeMs: 7000,
       sets: ['digits'],
       spriteKind: 'text',
       wholeBody: true,
@@ -186,7 +204,7 @@ export const GAMES = [
     title: 'Reach Near & Far',
     icon: FaRulerHorizontal,
     color: 'green',
-    how: 'Some things are close, some are right at the edge of your reach.',
+    how: 'One close to you, then one at the edge of your reach. Stretch to the far ones and hold!',
     engine: 'pop',
     dims: 'motor',
     domains: ['reachAccuracy', 'motorPlanning'],
@@ -195,7 +213,11 @@ export const GAMES = [
     config: {
       spawns: 14,
       concurrent: 1,
-      lifetimeMs: 4500,
+      lifetimeMs: 5500,
+      // By turns: one close in, then one at the very edge of the reach that
+      // has to be stretched for and held.
+      nearFar: true,
+      farHoldMs: 600,
       sets: ['colors'],
       spriteKind: 'shape',
     },
@@ -253,6 +275,8 @@ export const GAMES = [
     config: {
       trials: 10,
       spriteKind: 'shape',
+      // Four to choose from at every level: one word, one right answer.
+      minChoices: 4,
       makeTrial: askByReading({ sets: ['shapes', 'colors'], spriteKind: 'shape' }),
     },
   }),
@@ -271,6 +295,7 @@ export const GAMES = [
     config: {
       trials: 12,
       captions: false,
+      minChoices: 4,
       makeTrial: askByListening({ sets: ['animals', 'food'], spriteKind: 'emoji' }),
     },
   }),
@@ -382,6 +407,9 @@ export const GAMES = [
       ruleSwitch: true,
       // A round plays one of these pairs, never the one it played last.
       variants: RULE_SWITCH_VARIANTS,
+      // Each rule, the new one included, is met with several pictures to leave.
+      minNoGoRate: 0.3,
+      minNoGoPerRule: 4,
     },
   }),
   g({
@@ -402,6 +430,10 @@ export const GAMES = [
       goTest: (i) => i.attrs?.safety === 'safe',
       goLabel: 'safe things',
       noGoLabel: 'unsafe things',
+      // About a third of the turns are unsafe things, at least six different
+      // ones a round: at level 1 it used to be two or three.
+      minNoGoRate: 0.35,
+      minNoGoPerRule: 6,
     },
   }),
   g({
@@ -411,6 +443,11 @@ export const GAMES = [
     icon: FaTrafficLight,
     color: 'red',
     how: 'Green light: wave your arms and march on the spot. Red light: freeze like a statue!',
+    howTo: [
+      { icon: '🟢', text: 'Green light: move! Wave your arms and march on the spot.' },
+      { icon: '🔴', text: 'Red light: freeze! Stand still like a statue until it turns green.' },
+      { icon: '🧍', text: 'Stand back so the camera can see you from your head to your middle.' },
+    ],
     engine: 'cue',
     dims: 'cue',
     domains: ['inhibition', 'sustainedAttention', 'motorPlanning'],
@@ -426,6 +463,11 @@ export const GAMES = [
     icon: FaChildren,
     color: 'orange',
     how: 'Green: walk on the spot. Amber: get ready to stop. Red: freeze like a statue — like a real crossing.',
+    howTo: [
+      { icon: '🟢', text: 'Green: walk on the spot and swing your arms.' },
+      { icon: '🟡', text: 'Amber: get ready to stop.' },
+      { icon: '🔴', text: 'Red: freeze like a statue until the light changes.' },
+    ],
     engine: 'cue',
     dims: 'cue',
     domains: ['inhibition', 'cognitiveFlexibility', 'sustainedAttention'],
@@ -493,6 +535,10 @@ export const GAMES = [
     config: {
       trials: 10,
       spriteKind: 'text',
+      // Real choices: at least three letters, and the wrong ones look a bit
+      // like the right one, so it takes remembering rather than spotting.
+      minChoices: 3,
+      minDistractors: 'related',
       makeTrial: askVanishing({ sets: ['lettersUpper'], spriteKind: 'text' }),
     },
   }),
@@ -516,12 +562,14 @@ export const GAMES = [
     title: 'Copy the Pattern',
     icon: FaPalette,
     color: 'orange',
-    how: 'Red, blue, yellow, red — watch the colour pattern, then repeat it.',
+    how: 'Squares light up in a shape, then go dark. Touch the same squares to copy the shape.',
     engine: 'sequence',
     dims: 'sequence',
     domains: ['workingMemory', 'sequencing', 'visualDiscrimination'],
     lifeSkill: 'literacy',
-    config: { trials: 6, mode: 'demo', layout: 'row', sets: ['colors'] },
+    // A shape on a board, copied in any order — where, not in what order —
+    // so it is a different game from Simon Reach.
+    config: { trials: 6, mode: 'grid' },
   }),
   g({
     id: 'repair-the-sequence',
@@ -555,7 +603,12 @@ export const GAMES = [
     title: "What's Missing?",
     icon: GiSchoolBag,
     color: 'yellow',
-    how: 'Look in the school bag, then say what went missing.',
+    how: 'Look in the school bag. One thing falls out — touch the thing that is missing.',
+    howTo: [
+      { icon: '🎒', text: 'Look at everything in the school bag, and remember it.' },
+      { icon: '❓', text: 'One thing falls out: a question mark shows where it was.' },
+      { icon: '👆', text: 'Touch the missing thing in the row at the bottom.' },
+    ],
     engine: 'tap',
     dims: 'memory',
     domains: ['workingMemory', 'visualDiscrimination'],
@@ -592,7 +645,7 @@ export const GAMES = [
     domains: ['readingSymbol', 'auditoryComprehension'],
     lifeSkill: 'literacy',
     featured: true,
-    config: { trials: 12, spriteKind: 'text', makeTrial: askPhonics() },
+    config: { trials: 12, spriteKind: 'text', minChoices: 3, makeTrial: askPhonics() },
   }),
   g({
     id: 'beginning-sound',
@@ -605,7 +658,7 @@ export const GAMES = [
     dims: 'discriminate',
     domains: ['readingSymbol', 'auditoryComprehension'],
     lifeSkill: 'literacy',
-    config: { trials: 10, captions: true, makeTrial: askBeginningSound({ sets: ['words'] }) },
+    config: { trials: 10, captions: true, minChoices: 3, makeTrial: askBeginningSound({ sets: ['words'] }) },
   }),
   g({
     id: 'word-builder',
@@ -632,7 +685,7 @@ export const GAMES = [
     dims: 'discriminate',
     domains: ['readingSymbol', 'visualDiscrimination'],
     lifeSkill: 'literacy',
-    config: { trials: 10, makeTrial: askWordPicture({ direction: 'wordToPicture' }) },
+    config: { trials: 10, minChoices: 3, makeTrial: askWordPicture({ direction: 'wordToPicture' }) },
   }),
   g({
     id: 'air-writing',
@@ -681,7 +734,7 @@ export const GAMES = [
     title: 'Money Shop',
     icon: FaMoneyBillWave,
     color: 'yellow',
-    how: 'The apple costs 30c. Pick the coins that pay for it.',
+    how: 'The apple costs 30c. Pick coins that add up to exactly 30c — too much will not do.',
     engine: 'collect',
     dims: 'collect',
     domains: ['workingMemory', 'sequencing', 'independence'],
@@ -904,7 +957,8 @@ export const GAMES = [
     title: 'Sort the Groceries',
     icon: FaSnowflake,
     color: 'blue',
-    how: 'Pinch to pick it up, then drop it in the fridge, freezer or cupboard.',
+    how: 'Pick up each food and put it where it is kept: the fridge, the freezer or the cupboard.',
+    howTo: SORT_HOW_TO,
     engine: 'collect',
     dims: 'collect',
     domains: ['sequencing', 'visualDiscrimination', 'independence'],
@@ -925,7 +979,8 @@ export const GAMES = [
     title: 'Laundry Sort',
     icon: GiWashingMachine,
     color: 'pink',
-    how: 'Lights in one basket, darks in the other.',
+    how: 'Pick up each piece of washing and put it in the right basket: lights in one, darks in the other.',
+    howTo: SORT_HOW_TO,
     engine: 'collect',
     dims: 'collect',
     domains: ['visualDiscrimination', 'independence'],
@@ -945,7 +1000,8 @@ export const GAMES = [
     title: 'Tidy the Room',
     icon: FaBroom,
     color: 'yellow',
-    how: 'Everything goes back to the room it belongs in.',
+    how: 'Pick up each thing and take it to the room it belongs in.',
+    howTo: SORT_HOW_TO,
     engine: 'collect',
     dims: 'collect',
     domains: ['sequencing', 'independence', 'visualDiscrimination'],

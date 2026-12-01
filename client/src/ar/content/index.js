@@ -118,6 +118,13 @@ export function similarity(a, b) {
 /**
  * Chooses wrong answers at a controlled level of confusability.
  *
+ * `'none'` is the easiest setting, and it still means wrong answers: the ones
+ * least like the answer. It used to mean *no* wrong answers at all, so at level
+ * 1 (and at prompt stages A and B, which shift the setting down) every touch
+ * game put the answer on screen by itself. A child could not choose wrongly,
+ * and a tester saw Phonics, Repair the Sequence and Vanishing Target "always
+ * right". How many options appear is the `choices` dimension's job, not this.
+ *
  * @param {object} cfg
  * @param {object} cfg.target the correct item
  * @param {Array<object>} cfg.pool candidate items (already includes the target)
@@ -127,7 +134,7 @@ export function similarity(a, b) {
  * @param {(item:object)=>boolean} [cfg.exclude] extra veto (e.g. same answer twice)
  */
 export function pickDistractors({ target, pool, count, kind = 'related', rng = Math.random, exclude }) {
-  if (count <= 0 || kind === 'none') return []
+  if (count <= 0) return []
   const candidates = pool.filter(
     (i) => i.id !== target.id && !exclude?.(i)
   )
@@ -136,19 +143,22 @@ export function pickDistractors({ target, pool, count, kind = 'related', rng = M
   const scored = candidates.map((i) => ({ item: i, s: similarity(target, i) }))
 
   const bands = {
+    // The easiest: nothing in common with the answer, so the choice is clear.
+    none: (s) => s < 0.12,
     unrelated: (s) => s < 0.2,
     related: (s) => s >= 0.15 && s < 0.55,
     similar: (s) => s >= 0.45 && s < 0.9,
     confusable: (s) => s >= 0.7,
   }
+  const band = bands[kind] || bands.related
 
-  const inBand = scored.filter((x) => bands[kind](x.s))
+  const inBand = scored.filter((x) => band(x.s))
   // Fall back outward from the requested band rather than returning too few
   // choices — a trial with one option teaches nothing.
-  const ordered =
-    kind === 'unrelated'
-      ? [...inBand, ...scored.filter((x) => !bands.unrelated(x.s)).sort((a, b) => a.s - b.s)]
-      : [...inBand, ...scored.filter((x) => !bands[kind](x.s)).sort((a, b) => b.s - a.s)]
+  const easy = kind === 'none' || kind === 'unrelated'
+  const ordered = easy
+    ? [...inBand, ...scored.filter((x) => !band(x.s)).sort((a, b) => a.s - b.s)]
+    : [...inBand, ...scored.filter((x) => !band(x.s)).sort((a, b) => b.s - a.s)]
 
   const chosen = []
   const used = new Set()
@@ -166,6 +176,20 @@ function shuffleBandThenRest(inBand, ordered, rng) {
   const band = shuffle(inBand, rng)
   const rest = ordered.filter((x) => !bandIds.has(x.item.id))
   return [...band, ...rest]
+}
+
+/** The distractor settings, easiest first (the `distractors` difficulty dimension). */
+export const DISTRACTOR_KINDS = ['none', 'unrelated', 'related', 'similar', 'confusable']
+
+/**
+ * The harder of a distractor setting and a game's floor for it — so a memory
+ * game can insist that its wrong answers are plausible ('related') even at the
+ * levels and prompt stages that would otherwise make them obviously wrong.
+ */
+export function atLeastAsHard(kind, floor) {
+  if (!floor) return kind
+  const i = Math.max(DISTRACTOR_KINDS.indexOf(kind), DISTRACTOR_KINDS.indexOf(floor))
+  return DISTRACTOR_KINDS[i] ?? kind
 }
 
 /**

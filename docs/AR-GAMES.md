@@ -33,7 +33,12 @@ Consequences you will see throughout the code:
 - there is **no buzzer and no points penalty**. Feedback has exactly three
   classes — correct, *almost* (right answer, imprecise or late), and a neutral
   "let's look again" reset. `playFeedback()` in `engines/base.js` is the only
-  place that decides, so a game cannot invent a fourth.
+  place that decides, so a game cannot invent a fourth. One deliberate,
+  tester-requested exception: in Money Shop a coin that would pay *too much*
+  is not taken, and plays the site's own soft "not quite" notes with a short
+  buzz (`sfx.notQuite`, the same two falling notes as `utils/sounds.js`
+  `wrong`), because there the choice is simply not allowed. It costs nothing,
+  and the turn carries on.
 - a response window that expires **while the child is resting on the correct
   answer** records `near`, not `omission`. They knew it; they were too slow.
 - the results screen headline is understanding and independence, not points.
@@ -137,6 +142,14 @@ directly and React only hears about coarse status changes.
   frame, so they are swapped by default (`handSwap`). The laterality games open
   with a three-second "raise your right hand" check that auto-corrects it, and
   a therapist can flip it in Settings → Body.
+- **Body sides** are not taken on trust from any convention. The pose model
+  names landmarks after the person's own sides; the tracker used to swap every
+  pair as if it shared the hand model's mirrored convention, which turned every
+  left/right posture check the wrong way round. Now `sidesNeedSwap()` in
+  `core/bodyChecks.js` decides from the body itself: facing the camera in the
+  mirrored stage, the child's left shoulder is the one further left. The pose
+  frame also carries the stage `aspect`, because the body checks measure in
+  square units (see §3, *Reading the body*).
 
 ### Phones and tablets (`core/vision.js`, `core/visionWorker.js`, `core/tracker.js`)
 
@@ -210,9 +223,9 @@ new activity without touching game code.
 | --- | --- | --- |
 | `tap` | Touch | Find & Touch, Read & Find, Listen & Find, Repair the Sequence, Vanishing Target, Phonics, Number Match, Big/Small, Above/Below, Safe or Not, Where Does It Go, Emotion, What Should I Do, Time of Day, Coins — 20 games |
 | `goNoGo` | Touch / Avoid | Pets Only, Rule Switch, Safe Hands |
-| `sequence` | Sequence | Simon Reach, Copy the Pattern, Word Builder, Sentence Order, handwashing / toothbrushing / dressing / morning routine / crossing the road |
+| `sequence` | Sequence | Simon Reach, Copy the Pattern (a shape on a 3 × 3 board, copied in any order — `mode: 'grid'`), Word Builder, Sentence Order, handwashing / toothbrushing / dressing / morning routine / crossing the road |
 | `rhythm` | Move on cue | Rhythm Reach |
-| `pop` | Reach | Ball Pop, Whole-Body Number Hunt, Reach Near & Far |
+| `pop` | Reach | Ball Pop (balloons float up — `drift`), Whole-Body Number Hunt (three numbers, found in counting order — `order: 'count'`), Reach Near & Far (near touches and far stretch-and-hold, by turns — `nearFar`) |
 | `trace` | Trace | Trace the Road, Air Writing, Shape Drawing, Finger Maze, Pinch & Write |
 | `bilateral` | Two hands | Two-Hand Catch, Cross the Middle |
 | `pose` | Imitate | Mirror Me, Copy My Gesture, My Space Bubble, Fast or Slow, Follow Two/Three Things |
@@ -221,6 +234,45 @@ new activity without touching game code.
 
 Plus `calibration` (Set Up My Space) and `mission` (My Whole Day, which chains
 seven real sub-games into one session).
+
+### Reading the body (`core/bodyChecks.js`)
+
+Mirror Me, Copy My Gesture, My Space Bubble, Follow Two/Three and the light
+games all read the body through one pure module, tested with made-up bodies
+(`bodyChecks.test.mjs`) because there is no camera in a test:
+
+- **square units**: x and y in stage space are each 0..1 of their own side, so
+  on a 16:9 picture a wrist held out sideways measured barely half as far out
+  as it was, and diagonal limbs measured at the wrong angle. Every measure is
+  taken with both axes in shorter-side units, so a laptop, a webcam and an
+  upright phone agree.
+- **only what is seen**: a joint below 0.5 visibility or outside the picture
+  is left out of a posture score, and with more than a third left out nothing
+  matches. `framing()` names what is missing ("Step back so I can see your
+  arms") and the engines stop the response clock (`TrialMachine.holdWindow`)
+  until it is back.
+- **forgiving, but not loose**: `MATCH` — 42° and 0.75 shoulder widths to zero,
+  0.66 to start holding a pose and 0.52 to keep holding it, and no single joint
+  below 0.15, so arms hanging at rest never pass as "one arm up". Every
+  gesture is checked to match itself on three camera shapes, with wobble and
+  different body proportions, and never to match arms at rest.
+- **actions** (`actionDone`): hands up by side, clap, touch head/tummy, arms
+  out, wave (a raised hand moving side to side), turn round (shoulders under
+  60 % of their facing width, or the face gone), stand (hips in the picture and
+  upright, knees below hips when seen — ankles are not needed).
+- **stillness** (`StillnessMeter`): for the freeze in the light games. The
+  older motion meter adds every frame-to-frame jump of every joint, so tracker
+  wobble on a perfectly still child read as moving and red never ended. This
+  compares average positions over half-windows and the spread about them, so
+  the wobble averages away and a real movement does not.
+
+### Grab and carry (`core/grab.js`)
+
+The sorting games pick a thing up with a closed hand and put it down with an
+open one. Letting go is a decision, not a flicker: only a hand that is clearly
+open for 220 ms lets go, a hand the tracker loses keeps the thing for 0.9 s,
+and holding it over a bin for 1.4 s puts it in (a filling shows it). The old
+controller dropped it on the first frame a moving fist did not read as closed.
 
 ### Adding a game
 
@@ -283,6 +335,21 @@ Stage G can never be awarded by the game.
 `distractors` shifts with the prompt stage as well as with its own dimension,
 which is what makes stage E meaningfully harder than stage D on identical
 content.
+
+`'none'`, the easiest distractor setting, means the *least similar* wrong
+answers — never no wrong answers. It used to mean none at all, so at level 1
+and at stages A–B every touch game showed the answer by itself on screen (the
+tester's "always right" and "giving the answer"). How many options there are
+is the `choices` dimension's job, and a game may set a floor on both:
+`minChoices` (Read & Find and Listen & Find always offer four; Phonics,
+Beginning Sound, Word & Picture and Vanishing Target three) and
+`minDistractors` (Vanishing Target's letters always look a little alike).
+
+A touch also has to be a fresh reach (`core/arrival.js`): targets appear away
+from where the hand is — in a wider part of the child's own reach when the
+level's spot is under it — a target that still lands under a resting hand is
+held until the hand comes away, and a hand that tracking loses and finds again
+in the same place is still that resting hand.
 
 There is now a **third** system sitting on top of these two — the visible
 five-level journey in §5. It leaves prompt fading completely alone, but it does
@@ -708,6 +775,12 @@ an air-gapped deployment.
 The AR layer is covered by three headless suites plus a browser pass (see the
 commit for the scripts):
 
+- `node --test` over every `*.test.mjs` in `client/src/ar/`: the questions
+  (`engines/asks.test.mjs`: never a lone answer, the game floors, Phonics
+  never offering two letters for one sound, scenarios dealt without repeats),
+  the body checks with made-up bodies, grab and carry with a flickering fist,
+  the light timings and placement, the go/no-go round plans, the arrival gate,
+  the grid board, the content rules and the findings
 - every `ask*` × 60 difficulty combinations → a well-formed trial (answer among
   the options, ≥2 options, something to read or hear)
 - all 69 catalogue entries mount and survive 3200 synthetic frames with a moving
@@ -733,8 +806,16 @@ commit for the scripts):
 - **No emotion detection from faces.** Facial movement is not a reliable measure
   of an internal state, so we never tell a child what they are feeling. Emotion
   work is scenario-based: the *situation* supplies the answer.
-- **`spin` in the instruction games** is verified by shoulder width narrowing —
-  a proxy, since a single camera cannot see a full turn.
+- **`spin` in the instruction games** is verified by shoulder width narrowing
+  to under 60 % of the facing width, or the face disappearing — a proxy, since
+  a single camera cannot see a full turn.
+- **The body-check thresholds are set from made-up bodies, not from children
+  in front of cameras.** They are tested to recognise every gesture made
+  properly (with wobble, on three camera shapes) and nothing at rest, and the
+  stillness limit is tested against a simulated tracker wobble, but the real
+  noise of a given phone in a given room is not known here. They want checking
+  with real sessions, and `postureScore` / `holdBreaks` in the telemetry are
+  where to look.
 - **Clean/dirty** ships as "does it need washing?", because clean and dirty are
   states a single picture cannot show, and an unanswerable question is worse
   than a differently-framed one.

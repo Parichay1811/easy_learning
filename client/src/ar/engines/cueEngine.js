@@ -25,10 +25,22 @@ import { POSE_BONES, HAND_BONES } from '../core/vision'
 import { TrialMachine, pointersFor, handsFor, makeTargets, pulse, Trail } from './base'
 import { resolveDifficulty } from '../core/adaptive'
 import { getSets } from '../content'
-import { greenMs, amberMs, greenGraceMs, lightWords, introMs, trafficLightBox } from './cueTiming'
+import { greenMs, amberMs, greenGraceMs, lightWords, introMs, trafficLightBox, redMaxMs } from './cueTiming'
+import { framing, FRAMING_TEXT, StillnessMeter } from '../core/bodyChecks.js'
+import { tPlay } from '../core/arText'
 
-/** Movement magnitude below this counts as frozen. */
+/** Movement magnitude below this counts as frozen (the skeleton turns green). */
 const FREEZE_LIMIT = 0.5
+/**
+ * The freeze itself is judged on StillnessMeter (core/bodyChecks.js), which
+ * does not count tracker wobble: frozen is under STILL_LIMIT shoulder widths
+ * per second. Even then one or two frames over the line are the tracker, not
+ * the child, so it takes MOVE_FRAMES frames in a row to count as moving.
+ */
+const STILL_LIMIT = 0.35
+const MOVE_FRAMES = 3
+/** The start of red is the child hearing "freeze" and stopping: not judged yet. */
+const RED_GRACE_MS = 700
 /** Above this, during a "move" phase, the child is genuinely moving. */
 const MOVING_MIN = 0.6
 
@@ -63,6 +75,9 @@ export function cueEngine(game) {
   let armed = false
   let armAt = 0
   let progress = 0
+  let movingFrames = 0
+  let lostTip = null
+  const stillness = new StillnessMeter(600)
   const trail = new Trail(14)
 
   function buildTrial(index, level) {
@@ -123,7 +138,9 @@ export function cueEngine(game) {
     bodyLost = false
     const x = s.extraTimeX || 1
     const holdMs = clamp((level.holdMs ?? 1600) * x, 800, 5000)
-    hold = new HoldTimer(holdMs)
+    // A wobble during the freeze costs a moment, not the whole hold.
+    hold = new HoldTimer(holdMs, { decay: 1 })
+    movingFrames = 0
     const green = greenMs({ index, roll: api.rng(), extraTimeX: x })
     return {
       targetId: 'freeze',
@@ -132,6 +149,7 @@ export function cueEngine(game) {
       holdMs,
       greenMs: green,
       amberMs: amberMs({ extraTimeX: x }),
+      redMaxMs: redMaxMs({ holdMs, extraTimeX: x }),
       greenGraceMs: greenGraceMs({ green, extraTimeX: x }),
       choiceCount: 1,
       promptText: words.intro.main,
@@ -330,18 +348,29 @@ export function cueEngine(game) {
 
       // ── Red Light / Green Light ──
       const mag = motion.step(frame.pose, now)
-      if (!frame.bodyPresent) {
+      const speed = stillness.step(frame.pose, now)
+      // Shoulders in the picture are enough to see moving and freezing. This
+      // used to want hips and wrists as well, so a child at a laptop was told
+      // to step back for the whole game and the light never changed.
+      const fr = framing(frame.pose, 'upper')
+      if (!fr.ok) {
         // The light waits for the child: time out of the picture is not time
         // spent on green, and it must not use the green up.
-        if (!bodyLost) {
+        if (!bodyLost || lostTip !== fr.tip) {
           bodyLost = true
-          api.setPrompt({ main: 'Step back so I can see you', sub: 'I need to see your arms and legs' })
+          lostTip = fr.tip
+          const text = FRAMING_TEXT[fr.tip] || FRAMING_TEXT.body
+          api.setPrompt({
+            main: tPlay(`framing.${fr.tip}.main`, text.main),
+            sub: tPlay(`framing.${fr.tip}.sub`, text.sub),
+          })
         }
         lightChangedAt += dt * 1000
         return
       }
       if (bodyLost) {
         bodyLost = false
+        lostTip = null
         showLightPrompt()
       }
 
@@ -367,10 +396,12 @@ export function cueEngine(game) {
 
       if (light !== 'red') return
 
-      // Red: judge the freeze.
+      // Red: judge the freeze, once they have had a moment to stop.
       freezeSamples.push(mag)
       if (freezeSamples.length > 300) freezeSamples.shift()
-      const still = mag < FREEZE_LIMIT
+      if (sinceChange < RED_GRACE_MS) return
+      movingFrames = speed >= STILL_LIMIT ? movingFrames + 1 : 0
+      const still = movingFrames < MOVE_FRAMES
       const r = hold.step(still, dt)
       progress = r.progress
       if (r.justBroke) {
@@ -406,6 +437,23 @@ export function cueEngine(game) {
           main: clean ? 'Perfect freeze!' : 'Good try — hold a bit longer next time.',
           sub: reallyMoved ? '' : words.didNotMove,
         })
+        return
+      }
+      // Red has an end. It used to last until the freeze was held, however
+      // long that took, so it was the only light that ever stayed long.
+      if (sinceChange > machine.trial.redMaxMs) {
+        const nearly = progress >= 0.5
+        machine.resolve({
+          accuracy: nearly ? OUTCOME.NEAR : OUTCOME.FALSE_ALARM,
+          chosenId: 'freeze',
+          target: { x: 0.5, y: 0.4, color: 'orange' },
+          note: 'red-ended-before-freeze-held',
+          extra: { holdBreaks: breaches },
+        })
+        api.setPrompt({
+          main: nearly ? 'Nearly a statue!' : 'Red means freeze!',
+          sub: tPlay('lights.freezeNextTime', 'Next red, stop straight away and stay still'),
+        })
       }
     },
 
@@ -418,6 +466,10 @@ export function cueEngine(game) {
       if (cfg.mode === 'lights') {
         drawTrafficLight(view, light, cfg.amber, p, s)
         if (light === 'red') drawFreezeMeter(view, progress, s)
+        // The first turn opens with how to play, as pictures, while it is said.
+        if (machine.index === 0 && light === 'off' && machine.phase === 'prompt') {
+          drawHowToCard(view, words.howTo, now, s, cfg.amber ? 'traffic' : 'redGreen')
+        }
       } else if (cfg.mode === 'calm') {
         drawCalmBand(view, motion?.value() ?? 0, progress)
       } else if (target) {
@@ -433,7 +485,7 @@ export function cueEngine(game) {
       }
 
       if (frame.pose && (cfg.mode !== 'wait')) {
-        const still = (motion?.value() ?? 0) < FREEZE_LIMIT
+        const still = cfg.mode === 'lights' ? stillness.value() < STILL_LIMIT : (motion?.value() ?? 0) < FREEZE_LIMIT
         drawSkeleton(view, frame.pose.lm, POSE_BONES, {
           color:
             light === 'red'
@@ -519,6 +571,70 @@ function drawTrafficLight(view, light, withAmber, p, s) {
     ctx.strokeStyle = 'rgba(0,0,0,0.4)'
     ctx.lineWidth = 2
     ctx.stroke()
+  })
+  ctx.restore()
+}
+
+/**
+ * How to play, as pictures: one row per light — the lamp, what it means in
+ * capitals, and a little figure doing it (arms waving for green, standing still
+ * for red). Shown on the left, clear of the light on the right.
+ */
+function drawHowToCard(view, rows, now, s, game) {
+  if (!rows?.length) return
+  const ctx = view.ctx
+  const colors = { red: PALETTE.red, amber: PALETTE.yellow, green: PALETTE.green }
+  const top = Math.max(view.h * 0.12, (view.safeTop || 0) + view.short * 0.03)
+  const rowH = Math.min(view.short * 0.16, (view.h * 0.8 - top) / rows.length)
+  if (rowH < view.short * 0.07) return
+  const fs = Math.max(11, rowH * 0.2)
+  const left = view.short * 0.03
+  const w = Math.min(view.w * 0.62, fs * 22)
+  ctx.save()
+  ctx.fillStyle = 'rgba(6,10,22,0.86)'
+  ctx.strokeStyle = 'rgba(255,255,255,0.28)'
+  ctx.lineWidth = 2
+  roundRect(ctx, left, top, w, rowH * rows.length + fs * 0.6, fs)
+  ctx.fill()
+  ctx.stroke()
+  rows.forEach((row, i) => {
+    const cy = top + fs * 0.3 + rowH * (i + 0.5)
+    const r = rowH * 0.28
+    const lx = left + r + fs * 0.8
+    ctx.beginPath()
+    ctx.arc(lx, cy, r, 0, Math.PI * 2)
+    ctx.fillStyle = colors[row.light]
+    ctx.fill()
+    // A stick figure: arms swinging for "move", still for "freeze".
+    const fx = lx + r + fs * 1.6
+    const moving = row.light === 'green' && !s.reducedMotion
+    const swing = moving ? Math.sin(now / 180) * 0.7 : 0
+    const k = r * 0.9
+    ctx.strokeStyle = '#fff'
+    ctx.lineWidth = Math.max(2, k * 0.14)
+    ctx.lineCap = 'round'
+    ctx.beginPath()
+    ctx.arc(fx, cy - k * 0.85, k * 0.22, 0, Math.PI * 2)
+    ctx.moveTo(fx, cy - k * 0.6)
+    ctx.lineTo(fx, cy + k * 0.2)
+    ctx.moveTo(fx, cy - k * 0.45)
+    ctx.lineTo(fx - k * 0.5, cy - k * 0.1 - swing * k * 0.6)
+    ctx.moveTo(fx, cy - k * 0.45)
+    ctx.lineTo(fx + k * 0.5, cy - k * 0.1 + swing * k * 0.6)
+    ctx.moveTo(fx, cy + k * 0.2)
+    ctx.lineTo(fx - k * 0.3 - (moving ? swing * k * 0.15 : 0), cy + k * 0.85)
+    ctx.moveTo(fx, cy + k * 0.2)
+    ctx.lineTo(fx + k * 0.3 + (moving ? swing * k * 0.15 : 0), cy + k * 0.85)
+    ctx.stroke()
+    const tx = fx + k * 0.9 + fs * 0.4
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'middle'
+    ctx.fillStyle = colors[row.light]
+    ctx.font = `800 ${fs * 1.05}px Fredoka, system-ui, sans-serif`
+    ctx.fillText(tPlay(`lights.${game}.${row.light}Title`, row.title), tx, cy - fs * 0.6)
+    ctx.fillStyle = '#fff'
+    ctx.font = `600 ${fs * 0.85}px Fredoka, system-ui, sans-serif`
+    ctx.fillText(tPlay(`lights.${game}.${row.light}Text`, row.text), tx, cy + fs * 0.6, left + w - tx - fs * 0.4)
   })
   ctx.restore()
 }

@@ -4,7 +4,9 @@
  * The rule used to be animals → vehicles every single round, so "the opposite
  * rule" was only ever one thing and a child who had played twice had learnt the
  * answer rather than the switching. A round now plays one of these pairs and
- * never the pair it played last (goNoGoPlan.pickVariant).
+ * never the pair it played last (goNoGoPlan.pickVariant). They are all six
+ * pairings of four groups — animals, vehicles, food and clothes — so a picture
+ * that is "touch it" in one round can be "leave it" in another.
  *
  * Each pair is two groups a young child tells apart at a glance, and the first
  * entry is the original pair. Kept in its own file, free of engine and icon
@@ -55,6 +57,22 @@ export const RULE_SWITCH_VARIANTS = [
     goCats: ['clothing'],
     goLabel: 'clothes',
     noGoLabel: 'animals',
+    only: plainPicture,
+  },
+  {
+    goSets: ['animals', 'food'],
+    noGoSets: ['animals', 'food'],
+    goCats: ['food'],
+    goLabel: 'food',
+    noGoLabel: 'animals',
+    only: plainPicture,
+  },
+  {
+    goSets: ['vehicles', 'clothing'],
+    noGoSets: ['vehicles', 'clothing'],
+    goCats: ['clothing'],
+    goLabel: 'clothes',
+    noGoLabel: 'vehicles',
     only: plainPicture,
   },
 ]

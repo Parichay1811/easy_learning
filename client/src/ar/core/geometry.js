@@ -334,3 +334,64 @@ export function layoutRow(n, box, y = 0.5, opts = {}) {
 
 /** A flat play-area limit, for radius fitting when the layout is a single row. */
 export const ROW_LIMIT = { minX: 0.05, maxX: 0.95, minY: 0.42, maxY: 0.58 }
+
+/**
+ * A `cols` × `rows` board of equal tiles, centred on the reach box and kept
+ * square on screen (`aspect` = stage width ÷ height), shrinking the tiles until
+ * the board fits inside `outer`. Tile centres are at least `gap` radii apart.
+ *
+ * @returns {{slots: Array<{x:number,y:number}>, radius:number}}
+ */
+export function layoutGrid(cols, rows, box, radius, { aspect = 4 / 3, gap = 2.45, outer } = {}) {
+  const lim = outer || { minX: 0.06, maxX: 0.94, minY: 0.12, maxY: 0.9 }
+  // One short-side unit, in each axis's own 0..1 units.
+  const ux = aspect >= 1 ? 1 / aspect : 1
+  const uy = aspect >= 1 ? 1 : aspect
+  let r = radius
+  const size = () => ({ w: (cols - 1) * gap * r * ux, h: (rows - 1) * gap * r * uy })
+  for (let i = 0; i < 40; i++) {
+    const { w, h } = size()
+    if (w + 2 * r * ux <= lim.maxX - lim.minX && h + 2 * r * uy <= lim.maxY - lim.minY) break
+    r *= 0.93
+  }
+  const { w, h } = size()
+  const cx = clamp((box.minX + box.maxX) / 2, lim.minX + r * ux + w / 2, lim.maxX - r * ux - w / 2)
+  const cy = clamp((box.minY + box.maxY) / 2, lim.minY + r * uy + h / 2, lim.maxY - r * uy - h / 2)
+  const slots = []
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      slots.push({
+        x: cols === 1 ? cx : cx - w / 2 + (w * col) / (cols - 1),
+        y: rows === 1 ? cy : cy - h / 2 + (h * row) / (rows - 1),
+      })
+    }
+  }
+  return { slots, radius: r }
+}
+
+/**
+ * A connected shape of `n` cells on a `cols` × `rows` board (cells numbered
+ * row by row), grown one neighbouring cell at a time from a random start — so
+ * it looks like a shape (a line, an L, a T, a square) rather than scattered dots.
+ */
+export function growShape(n, rng = Math.random, cols = 3, rows = 3) {
+  const total = cols * rows
+  const count = Math.max(1, Math.min(n, total))
+  const cells = [Math.floor(rng() * total)]
+  const neighbours = (c) => {
+    const r = Math.floor(c / cols)
+    const k = c % cols
+    const out = []
+    if (r > 0) out.push(c - cols)
+    if (r < rows - 1) out.push(c + cols)
+    if (k > 0) out.push(c - 1)
+    if (k < cols - 1) out.push(c + 1)
+    return out
+  }
+  while (cells.length < count) {
+    const frontier = []
+    for (const c of cells) for (const d of neighbours(c)) if (!cells.includes(d) && !frontier.includes(d)) frontier.push(d)
+    cells.push(frontier[Math.floor(rng() * frontier.length)])
+  }
+  return cells
+}
