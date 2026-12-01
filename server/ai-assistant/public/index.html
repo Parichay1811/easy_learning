@@ -15,7 +15,7 @@
   <script src="/ai-assistant/vendor/gsap/gsap.min.js" defer></script>
   <script src="/ai-assistant/vendor/gsap/Flip.min.js" defer></script>
 </head>
-<body data-mode="off" data-view="board">
+<body data-mode="off" data-view="board" data-lesson="true">
   <!-- The scene: the site's meadow and floating sparkles drift against the pointer. -->
   <div class="scene" aria-hidden="true">
     <div class="layer meadow" data-depth="0.12"></div>
@@ -58,6 +58,12 @@
           <span class="sticky" id="sticky" hidden>Concept Explainer</span>
           <!-- Where an answer came from (Wikipedia, open data), one tap away. -->
           <a class="source" id="source" target="_blank" rel="noopener noreferrer" hidden></a>
+          <!-- This session's boards: step back to an earlier one and forward again (app.js, lesson-memory.js). -->
+          <div class="board-nav" id="board-nav" role="group" aria-label="Boards from this lesson" hidden>
+            <button type="button" id="board-prev" aria-label="Earlier board" title="An earlier board"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+            <span id="board-pos" class="board-pos">Board 1 of 1</span>
+            <button type="button" id="board-next" aria-label="Next board" title="A later board" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+          </div>
           <!-- While an answer is on its way: the teacher sketches an idea on the board. -->
           <div class="thinking" id="thinking" aria-hidden="true">
             <svg class="th-art" viewBox="0 0 260 170">

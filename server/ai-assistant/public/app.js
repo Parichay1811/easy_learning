@@ -161,6 +161,9 @@ window.teacher = {
         results: test.results.map((x) => x.correct),
       },
       history: history.slice(-12),
+      // This session's boards: how many, and the earlier one on show (-1: the newest).
+      boards: { count: memory.count, looking: memory.looking, held: !!memory.held },
+      view,
     };
   },
 };
@@ -261,7 +264,9 @@ const resolve = (at, cs) =>
 // The article or data an answer used, credited on the board's corner and one
 // tap away (Wikipedia's CC BY-SA asks for the link and the licence).
 const SOURCE_LICENCE = { Wikipedia: "CC BY-SA", Wiktionary: "CC BY-SA", Wikidata: "CC0" };
+let shownSource = null; // the source on the board's corner now, put back after an earlier board
 function showSource(source) {
+  shownSource = source || null;
   const licence = source?.licence || SOURCE_LICENCE[source?.site];
   els.source.hidden = !source?.url;
   if (!source?.url) return els.source.removeAttribute("href");
@@ -275,7 +280,7 @@ function teach(plan) {
   // A menu view ("Key Concepts") borrows the board: what the lesson was doing
   // is kept, for "Lesson Board" to pick up again (backToLesson).
   if (plan.menu) {
-    memory.leave(run, { awaiting, sticky: els.sticky.hidden ? "" : els.sticky.textContent });
+    borrowBoard();
     setView(plan.menu);
   }
   aroundTheBoard(plan);
@@ -357,18 +362,21 @@ function streamEnded(plan) {
 }
 
 // Everything a plan draws goes through here. The lesson's own drawings are
-// remembered (lesson-memory.js); a menu view's are not. When the lesson draws
-// while a menu view has the board, the board is the lesson's again: what it
-// had comes back first, unless it starts a fresh board anyway.
+// remembered (lesson-memory.js), each fresh board as a board of the session;
+// a menu view's are not. When the lesson draws while something else has the
+// board, the board is the lesson's again: what it had comes back first,
+// unless it starts a fresh board anyway.
 const memory = createLessonMemory();
 function drawOn(r, op, at) {
   if (!r.plan.menu) {
     if (memory.away) {
       const was = memory.back();
+      markNewAnswer(false);
       if (op.op !== "clear") redrawLesson(was.ops);
       setView("board");
     }
-    memory.drew(op, at);
+    memory.drew(op, at, { title: r.plan.title || r.plan.watch || "", kind: r.plan.kind, source: r.plan.source });
+    if (op.op === "clear") showBoardNav();
   }
   board.add(op, at);
 }
@@ -378,11 +386,21 @@ function redrawLesson(ops) {
   board.add({ op: "clear" }, board.clock - 1);
   for (const [op, at] of ops) board.add(op, at);
 }
-// "Lesson Board" after a menu view: the lesson's board comes back, and the
-// lesson carries on from the sentence it had reached. With nothing asked yet
-// that is the welcome board.
+// Something else takes the board (a menu view, an earlier board): what the
+// lesson was doing is kept for "Lesson Board", and an answer asked before now
+// that is still on its way waits for it instead of drawing over (ask).
+let heldUpTo = 0; // answers to questions up to this askSeq wait while the board is borrowed
+function borrowBoard() {
+  heldUpTo = askSeq;
+  memory.leave(run, { awaiting, sticky: els.sticky.hidden ? "" : els.sticky.textContent, source: shownSource });
+}
+// "Lesson Board" after a menu view or an earlier board: the lesson's board
+// comes back, and the lesson carries on from the sentence it had reached. An
+// answer that arrived meanwhile is taught now, from its start. With nothing
+// asked yet that is the welcome board.
 function backToLesson() {
   const was = memory.back();
+  markNewAnswer(false);
   if (!was) return;
   if (run) {
     run.dead = true;
@@ -393,26 +411,103 @@ function backToLesson() {
   board.playing = true;
   redrawLesson(was.ops);
   setView("board");
+  showBoardNav();
   els.sticky.hidden = !was.sticky;
   if (was.sticky) els.sticky.textContent = was.sticky;
+  showSource(was.source);
   awaiting = was.awaiting;
   const old = was.run;
-  if (!old) return setMode("idle");
-  // The rest of an answer that was still streaming was dropped when the menu view opened.
-  old.plan.streaming = false;
+  // The answer to a question asked before the board was borrowed (or one that
+  // came during its "let me think"): it was waiting for the learner.
+  const next = was.held || (old?.plan.kind === "ack" ? old.next : null);
+  if (next) return teach(next);
+  // A question still on its way: the board shows the teacher thinking until
+  // its answer comes, and the lesson before it is not picked up again.
+  const pending = waitingFor !== 0 && waitingFor === askSeq;
+  if (!old) return setMode(pending ? "thinking" : "idle");
+  const resume = was.resume && !pending;
   const r = (run = {
     plan: old.plan, i: Math.min(was.i, old.plan.steps.length - 1), drawn: old.drawn, buffer: old.buffer, dur: old.dur,
-    cues: old.cues, stepClock: old.stepClock, finished: !was.resume, ctrl: new AbortController(),
+    cues: old.cues, stepClock: old.stepClock, finished: !resume, ctrl: new AbortController(),
   });
-  if (!was.resume) {
+  if (!resume) {
     showThinking(false);
-    setMode("idle");
+    setMode(pending ? "thinking" : "idle");
     // A test's answer was marked just as the menu view opened: on to its next question.
     if (test && old.finished && old.plan.kind === "answer") nextQuestion();
     return;
   }
   r.audio = r.plan.steps.map((st, k) => (k >= was.i ? voice.load(st.say, r.ctrl.signal).catch(() => null) : null));
   startStep(r, was.i, { redraw: false });
+}
+
+// Stepping through this session's boards (‹ and › on the board's corner). An
+// earlier board is drawn as it stood, quietly: the lesson pauses and carries
+// on where it was when the learner comes forward to the newest board again.
+const boardNav = { el: $("board-nav"), prev: $("board-prev"), next: $("board-next"), pos: $("board-pos") };
+function showBoardNav() {
+  const n = memory.count;
+  const at = memory.looking >= 0 ? memory.looking : n - 1;
+  // Only on the lesson's board (not over Key Concepts or an activity), once there is more than one.
+  boardNav.el.hidden = !(n > 1 && (view === "board" || view === "history"));
+  if (boardNav.el.hidden) return;
+  boardNav.pos.textContent = `Board ${at + 1} of ${n}`;
+  boardNav.prev.disabled = at <= 0;
+  boardNav.next.disabled = view !== "history";
+  boardNav.next.title = memory.held ? "Your new answer is ready" : "A later board";
+  boardNav.next.setAttribute("aria-label", memory.held ? "Next board: your new answer is ready" : "Next board");
+}
+function stepBoards(by) {
+  if (!ctx) return;
+  const n = memory.count;
+  const to = (memory.looking >= 0 ? memory.looking : n - 1) + by;
+  if (to < 0 || to >= n) return;
+  // The newest board is the lesson's own: it comes back and carries on.
+  if (to === n - 1) {
+    backToLesson();
+    els.status.textContent = `Board ${n} of ${n}`;
+  } else lookBack(to);
+  // The button pressed may be disabled now (the first board, the newest): the other one keeps the focus.
+  const focused = boardNav.el.contains(document.activeElement);
+  if (focused && document.activeElement.disabled) (boardNav.prev.disabled ? boardNav.next : boardNav.prev).focus();
+}
+function lookBack(i) {
+  if (!memory.away) borrowBoard();
+  const b = memory.look(i);
+  if (!b) return;
+  if (run) {
+    run.dead = true;
+    run.ctrl.abort();
+  }
+  voice.stop();
+  speechSynthesis.cancel();
+  board.playing = true;
+  redrawLesson(b.ops);
+  // Its answer options are only to look at: the keys and taps answer the question of now.
+  awaiting = null;
+  const label = STICKY[b.kind];
+  els.sticky.hidden = !label;
+  if (label) els.sticky.textContent = label;
+  showSource(b.source);
+  setView("history");
+  showBoardNav();
+  setMode("idle");
+  els.status.textContent = `Board ${i + 1} of ${memory.count}${b.title ? `: ${b.title}` : ""}`;
+}
+boardNav.prev.addEventListener("click", () => stepBoards(-1));
+boardNav.next.addEventListener("click", () => stepBoards(1));
+
+// An answer came while something else had the board: "Lesson Board" and ›
+// get a dot, and a screen reader hears that it is ready.
+function markNewAnswer(on) {
+  const row = menuItems.find((b) => b.dataset.go === "board");
+  row.classList.toggle("has-new", on);
+  boardNav.next.classList.toggle("has-new", on);
+  if (on) {
+    row.setAttribute("aria-label", "Lesson Board: your new answer is ready");
+    els.status.textContent = "Your answer is ready: press Lesson Board to see it.";
+  } else row.removeAttribute("aria-label");
+  showBoardNav();
 }
 
 async function startStep(r, i, { redraw = true } = {}) {
@@ -737,10 +832,16 @@ async function onUtterance(audio) {
 // said at once ("Ooh, the Mona Lisa. Let me think."), the 'plan' follows it,
 // and a spoken answer arrives sentence by sentence ('step', then 'end').
 // open: a lesson's id, picked from the topic suggestions: that lesson, as it is.
+// A question asked before a menu view or an earlier board took the board is
+// not dropped: its answer waits for "Lesson Board" (backToLesson), and the
+// "let me think" is not said over what the learner went to look at.
+let waitingFor = 0; // the question whose answer has not started to arrive yet
 async function ask(text, seq = ++askSeq, open = null) {
   if (prefix && Date.now() - prefixAt < 8000) text = `${prefix} ${text}`;
   prefix = null;
   setMode("thinking");
+  waitingFor = seq;
+  const waits = () => memory.away && seq <= heldUpTo;
   let res;
   try {
     res = await fetch("/api/ai-assistant/ask", {
@@ -761,17 +862,24 @@ async function ask(text, seq = ++askSeq, open = null) {
     });
     if (!res.ok || !res.body) throw new Error(`ask ${res.status}`);
   } catch {
-    if (seq === askSeq) say(NOT_HEARD);
+    if (waitingFor === seq) waitingFor = 0;
+    if (seq === askSeq && !waits()) say(NOT_HEARD);
     return;
   }
   let plan = null;
   const handle = (e) => {
     if (e.type === "ack") {
-      if (plan) return;
+      if (plan || waits()) return;
       fillerAt = Date.now();
       teach({ kind: "ack", steps: [{ say: e.say, draw: [] }] });
     } else if (e.type === "plan") {
       plan = e;
+      if (waitingFor === seq) waitingFor = 0;
+      if (waits()) {
+        // Something else has the board: the answer waits there (never a command or half a sentence).
+        if (e.kind !== "control" && e.kind !== "fragment" && memory.hold(e)) markNewAnswer(true);
+        return;
+      }
       if (e.kind === "control") return control(e.action, e.say);
       if (e.kind === "fragment") {
         prefix = e.prefix;
@@ -783,9 +891,11 @@ async function ask(text, seq = ++askSeq, open = null) {
     } else if (e.type === "step" && plan) {
       stepArrived(plan, e.step);
     } else if (e.type === "figure" && plan) {
-      // A picture made once the whole answer was known: onto the board now.
+      // A picture made once the whole answer was known: onto the board now
+      // (an answer still waiting for the learner draws it with its last sentence so far).
       if (run?.plan === plan && !run.dead)
         for (const op of e.draw) drawOn(run, op, board.clock);
+      else if (memory.held === plan) plan.steps.at(-1)?.draw.push(...e.draw);
     } else if (e.type === "end" && plan) {
       streamEnded(plan);
     }
@@ -798,7 +908,9 @@ async function ask(text, seq = ++askSeq, open = null) {
       const { value, done } = await reader.read();
       if (done) break;
       if (seq !== askSeq) {
+        // A newer question (or Stop): the rest of this answer is not coming.
         reader.cancel();
+        if (plan?.streaming) streamEnded(plan);
         return;
       }
       buf += decoder.decode(value, { stream: true });
@@ -812,11 +924,15 @@ async function ask(text, seq = ++askSeq, open = null) {
   } catch {
     /* the connection dropped: what arrived is used below */
   }
-  if (seq !== askSeq) return;
+  if (waitingFor === seq) waitingFor = 0;
+  if (seq !== askSeq) {
+    if (plan?.streaming) streamEnded(plan);
+    return;
+  }
   // A stream that ended early (the server failed, the network dropped) must
   // not leave the teacher thinking for ever or waiting for a next sentence.
   if (!plan) {
-    say(NOT_HEARD);
+    if (!waits()) say(NOT_HEARD);
     return;
   }
   if (plan.streaming) streamEnded(plan);
@@ -1142,7 +1258,6 @@ function openTopic(id, title) {
 // "Lesson Board" gives it back to the lesson (teach, backToLesson).
 function boardFrom(menu, title, rows) {
   if (!rows.length) return false;
-  askSeq++;
   start().then(() => {
     if (mode === "teaching") interrupt();
     teach({
@@ -1163,25 +1278,30 @@ const showBoard = () =>
 // its key concepts or its activity), or "Notes" while the notes card is open.
 // Where the board is always in view (tablets, upright screens: style.css) the
 // "Lesson Board" row shows only while something else has the board.
+// An earlier board ("history", stepped back to with ‹) is still the lesson
+// board: that row stays lit, and it shows, as the way back to the lesson now.
 let view = "board";
 const menuItems = [...document.querySelectorAll(".menu-item")];
 function lightMenu() {
-  const lit = notes.isOpen ? "notes" : view;
+  const lit = notes.isOpen ? "notes" : view === "history" ? "board" : view;
   for (const b of menuItems) {
     b.classList.toggle("active", b.dataset.go === lit);
     if (b.dataset.go === lit) b.setAttribute("aria-current", "true");
     else b.removeAttribute("aria-current");
   }
+  // The "Lesson Board" row may go as the lesson's board comes back (style.css):
+  // the focus moves to the next row.
+  const boardRow = menuItems.find((b) => b.dataset.go === "board");
+  const had = document.activeElement === boardRow;
+  document.body.dataset.lesson = String(view === "board" && !notes.isOpen);
+  if (had && !boardRow.getClientRects().length) menuItems.find((b) => b.getClientRects().length)?.focus();
 }
 function setView(v) {
   if (v === view) return;
-  // The "Lesson Board" row may go as the board comes back: the focus moves to the next row.
-  const boardRow = menuItems.find((b) => b.dataset.go === "board");
-  const had = document.activeElement === boardRow;
   view = v;
   document.body.dataset.view = v;
   lightMenu();
-  if (had && !boardRow.getClientRects().length) menuItems.find((b) => b.getClientRects().length)?.focus();
+  showBoardNav();
 }
 // With nothing on the board yet, the board says how to start.
 const PICK_FIRST = "Type a question or pick a topic first.";
@@ -1205,7 +1325,13 @@ const MENU = {
     (window.top || window).location.href = "/games";
   },
 };
-for (const b of menuItems) b.addEventListener("click", () => MENU[b.dataset.go]?.());
+// Choosing what the board shows closes the notes card, which would cover it
+// (on a phone, all of it); the notes are saved as they are typed.
+for (const b of menuItems)
+  b.addEventListener("click", () => {
+    if (b.dataset.go !== "notes") notes.close();
+    MENU[b.dataset.go]?.();
+  });
 
 // Notes: several per topic, kept in this browser only (notes-store.js); the
 // card lists this topic's, all of them by topic, and the one being written
@@ -1356,10 +1482,12 @@ els.mic.addEventListener("click", () => {
   els.mic.querySelector(".lbl").textContent = mic.muted ? "Mic off" : "Mic on";
   setMode(mode);
 });
-// Stop also drops an answer still on its way.
+// Stop also drops an answer still on its way, or one waiting for "Lesson Board".
 const stopAll = () => {
   if (!ctx) return;
   askSeq++;
+  waitingFor = 0;
+  if (memory.hold(null)) markNewAnswer(false);
   control("stop", "Okay.");
 };
 els.stop.addEventListener("click", stopAll);
@@ -1414,3 +1542,4 @@ async function health() {
 }
 health();
 setMode("off");
+lightMenu();

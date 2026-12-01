@@ -676,11 +676,22 @@ lesson open the list shows the topics like it, and a row to browse them all.
 
 **The lesson menu.** "Key Concepts" and "Experiments / Activities" borrow the
 board; "Lesson Board" gives it back: the lesson's board is redrawn as it
-stood (`public/lesson-memory.js` keeps the ops since its last clear) and the
-lesson carries on from the sentence it had reached, or the welcome board
-shows if nothing was asked yet. The lit row says what the board shows. Where
-the board is always in view (tablets, upright screens) the "Lesson Board" row
-appears only while something else has the board.
+stood (`public/lesson-memory.js` keeps the ops of each board since its clear)
+and the lesson carries on from the sentence it had reached, or the welcome
+board shows if nothing was asked yet. An answer to a question asked just
+before is not dropped when a menu view opens: it waits, with a "New" badge on
+"Lesson Board", and is taught from its start when the learner comes back.
+"Lesson Board" also closes the notes card. The lit row says what the board
+shows. Where the board is always in view (tablets, upright screens) the
+"Lesson Board" row appears only while something else has the board (a menu
+view, an earlier board, the notes card).
+
+**Earlier boards.** Once there are two, ‹ "Board 2 of 5" › on the board's
+bottom corner (on an upright phone, on its frame) steps through this
+session's boards (the last 20): an earlier one is drawn as it stood, quietly,
+its answer options only to look at, and the lesson carries on where it was
+when the learner comes forward to the newest again. A new question asked on
+an earlier board is answered on a new one.
 
 **Notes** (`public/notes-store.js`, `public/notes-panel.js`): several notes per
 topic, each with a name, and "All my notes" by topic with a button back to
