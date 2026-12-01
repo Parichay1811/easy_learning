@@ -4,11 +4,26 @@ const fam = require('../controllers/parentFamilyController')
 const ins = require('../controllers/parentInsightsController')
 const { requireOwnChild } = require('../services/parentFamily')
 const { requireModule } = require('../utils/entitlements')
+const q = require('../analytics/queries')
+const { validTz } = require('../analytics/record')
+
+// The free plan includes the last 90 days ("Progress overview (last 90 days)" on the
+// Pricing page, `analytics.basic`), so a report or share link for that window is free
+// for every family. Starting earlier is the full history, which is Family Plus.
+const FREE_REPORT_DAYS = 90
+const ISO = /^\d{4}-\d{2}-\d{2}$/
+const olderThanFree = (from, req) => {
+  if (!ISO.test(String(from || ''))) return false // no start date: the report's own recent default
+  const today = q.todayIn(validTz(req.get('x-timezone') || 'UTC'))
+  return String(from) < q.addDays(today, -(FREE_REPORT_DAYS - 1))
+}
 
 module.exports = function mountParentFamily(router) {
   const own = requireOwnChild()
-  // The report, its share links and the Year in Learnigo are Family Plus (`analytics.deep`, README §4).
+  // The Year in Learnigo, and reports reaching back further than the free 90 days, are
+  // Family Plus (`analytics.deep`, docs/todo/README.md §4).
   const deep = requireModule('analytics.deep')
+  const deepWhenOld = (pick) => (req, res, next) => (olderThanFree(pick(req), req) ? deep(req, res, next) : next())
 
   // Children and guardians (PAR-001, PAR-003; FND-011, FND-012, FND-013)
   router.post('/children/managed', fam.createManagedChild)
@@ -56,9 +71,9 @@ module.exports = function mountParentFamily(router) {
   router.get('/children/:id/activity.csv', own, ins.activityCsv)
 
   // Report and share links (PAR-071, PAR-072)
-  router.get('/children/:id/report', own, deep, ins.report)
+  router.get('/children/:id/report', own, deepWhenOld((req) => req.query.from), ins.report)
   router.get('/children/:id/report-shares', own, ins.listShares)
-  router.post('/children/:id/report-shares', own, deep, ins.createShare)
+  router.post('/children/:id/report-shares', own, deepWhenOld((req) => req.body?.from), ins.createShare)
   router.delete('/children/:id/report-shares/:shareId', own, ins.revokeShare)
 
   // Privacy centre (PAR-090, FND-071)

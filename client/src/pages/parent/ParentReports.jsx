@@ -21,7 +21,7 @@ function presets(t) {
 }
 
 // Reports and sharing (PAR-071, PAR-072) and the Year in Learnigo (PAR-080..082).
-export default function ParentReports({ api, child }) {
+export default function ParentReports({ api, child, go }) {
   const { t } = useTranslation();
   const T = (k, d, o) => t(`parent.rep.${k}`, { defaultValue: d, ...o });
   const P = presets(t);
@@ -56,9 +56,11 @@ export default function ParentReports({ api, child }) {
     <>
       <div className={s.pageHead}><div><h1>{T("title", "Reports")}</h1><p>{T("sub", "A report to keep, print or share, and {{name}}'s year in Learnigo.", { name: first })}</p></div></div>
 
+      {/* Reports for the last 90 days are free; the year's story and older history are Family Plus. */}
       {locked && (
-        <PlanLockCard module="analytics.deep" title={T("lockT", "Reports and the Year in Learnigo are part of Family Plus")}
-          text={T("lockD", "Print a beautiful report, share it with a tutor or grandparent, and watch the year's story together.")} ctaLabel={T("lockCta", "Ask us about Family Plus")} />
+        <PlanLockCard module="analytics.deep" title={T("lockYearT", "The Year in Learnigo is part of Family Plus")}
+          text={T("lockYearD", "Reports for the last 90 days are free for every family. The year's story and the whole history come with Family Plus: ask us and we will set it up.")}
+          ctaLabel={T("lockCta", "Ask us about Family Plus")} onUpgrade={go ? () => go("support") : undefined} />
       )}
 
       {lrn.data && (

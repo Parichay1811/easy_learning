@@ -245,13 +245,21 @@ test('every new child endpoint refuses an unverified link and another parent\'s 
   assert.equal((await app.call('POST', `/api/parent/children/${ids.pending}/cheers`, { token: P.stranger, body: { sticker: 'star' } })).status, 403)
 })
 
-test('report: Family Plus only; share links are read-only, 7 days, revocable and audited', async () => {
-  // Gran is on the free plan: a friendly 402, not an error page.
+test('report: free for the last 90 days, older history and the year are Family Plus; share links are read-only, 7 days, revocable and audited', async () => {
+  // Gran is on the free plan: the last 90 days are hers (the Pricing page's "Progress overview
+  // (last 90 days)"), with no way to buy more in the app; older history is a friendly 402.
   const row = oid()
   await app.db.main.collection('children').insertOne({ _id: row, parentId: ids.gran, name: 'Tia', age: 8, email: 'tia@kids.test', linkStatus: 'verified', verifiedBy: 'child_code' })
-  const locked = await app.call('GET', `/api/parent/children/${row}/report`, { token: P.gran })
+  const dayOffset = (n) => { const d = new Date(`${today}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
+  assert.equal((await app.call('GET', `/api/parent/children/${row}/report`, { token: P.gran })).status, 200)
+  assert.equal((await app.call('GET', `/api/parent/children/${row}/report?from=${dayOffset(-89)}&to=${today}`, { token: P.gran })).status, 200, 'the "Last 3 months" preset')
+  const freeShare = await app.call('POST', `/api/parent/children/${row}/report-shares`, { token: P.gran, body: { from: dayOffset(-29), to: today } })
+  assert.equal(freeShare.status, 201)
+  const locked = await app.call('GET', `/api/parent/children/${row}/report?from=${dayOffset(-120)}&to=${today}`, { token: P.gran })
   assert.equal(locked.status, 402)
   assert.equal(locked.body.code, 'MODULE_LOCKED')
+  assert.equal((await app.call('POST', `/api/parent/children/${row}/report-shares`, { token: P.gran, body: { from: dayOffset(-200), to: today } })).body.code, 'MODULE_LOCKED')
+  assert.equal((await app.call('GET', `/api/parent/children/${row}/analytics/year`, { token: P.gran })).body.code, 'MODULE_LOCKED')
 
   const rep = await app.call('GET', `/api/parent/children/${ids.mira}/report?from=${today}&to=${today}`, { token: P.mum })
   assert.equal(rep.status, 200)

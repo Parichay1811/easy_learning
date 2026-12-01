@@ -162,7 +162,7 @@ const ParentDashboard = () => {
   else if (tab === "activity") page = <ParentActivity api={api} child={child} onChanged={loadChildren} />;
   else if (tab === "together") page = <ParentTogether api={api} child={child} onChanged={loadChildren} />;
   else if (tab === "school") page = <ParentSchool api={api} child={child} />;
-  else if (tab === "reports") page = <ParentReports api={api} child={child} />;
+  else if (tab === "reports") page = <ParentReports api={api} child={child} go={go} />;
   else if (tab === "privacy") page = <ParentPrivacy api={api} child={child} onChanged={loadChildren} />;
 
   return (
