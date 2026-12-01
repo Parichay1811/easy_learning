@@ -36,7 +36,7 @@ const TeacherLogin = () => {
     navigate("/teacher-dashboard");
   };
 
-  const fail = (err) => {
+  const fail = (err, email) => {
     const cancelled = ["auth/popup-closed-by-user", "auth/cancelled-popup-request"];
     if (err.code === "NO_TEACHER_ACCOUNT" && hasInvites(err)) {
       // Good news, not a problem: a school is waiting for them.
@@ -45,7 +45,12 @@ const TeacherLogin = () => {
       setInvited(true);
     } else if (err.code === "NO_TEACHER_ACCOUNT") {
       setNoAccount(true);
-      setError(t("entry.teacher.noAccount", "We couldn't find a teacher account for this Google account. Ask your school to add you with this email, or start your own free workspace below."));
+      // Name the account that was tried: the usual cause is a personal Google
+      // account when the school added a work one. Google now always shows its
+      // account chooser, so "Continue with Google" again lets them pick another.
+      setError(email
+        ? t("entry.teacher.noAccountFor", { email, defaultValue: "We couldn't find a teacher account for {{email}}. Press Continue with Google again to pick the account your school added, ask your school to add this email, or start your own free workspace below." })
+        : t("entry.teacher.noAccount", "We couldn't find a teacher account for this Google account. Ask your school to add you with this email, or start your own free workspace below."));
     } else if (cancelled.includes(err.code)) {
       setError(t("login.googleCancelled", "Google sign-in was cancelled."));
     } else if (err.code === "auth/popup-blocked") {
@@ -60,8 +65,10 @@ const TeacherLogin = () => {
   const handleGoogle = async () => {
     setError("");
     setLoading(true);
+    let email = "";
     try {
       const result = await signInWithGoogle();
+      email = result.user?.email || "";
       setNoAccount(false);
       setInvited(false);
       const data = await teacherGoogleSignIn(await result.user.getIdToken());
@@ -71,7 +78,7 @@ const TeacherLogin = () => {
         setWorkspaces(data.workspaces);
       } else enter();
     } catch (err) {
-      fail(err);
+      fail(err, email);
     } finally {
       setLoading(false);
     }

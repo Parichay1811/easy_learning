@@ -16,6 +16,12 @@ const firebaseConfig = {
 export const firebaseConfigured = Boolean(firebaseConfig.apiKey);
 export const auth = firebaseConfigured ? getAuth(initializeApp(firebaseConfig)) : null;
 export const googleProvider = new GoogleAuthProvider();
+// Always show Google's account chooser. Without it Google quietly reuses the
+// account the browser is already signed in with, so a teacher whose school
+// added their work email, a parent with two accounts, or anyone signing in
+// again after logging out never gets to pick: the same (wrong) account comes
+// back every time.
+googleProvider.setCustomParameters({ prompt: "select_account" });
 
 export async function signInWithGoogle() {
   if (!auth) {
