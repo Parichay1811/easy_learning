@@ -6,7 +6,8 @@
 //   - the browser asks to save data (navigator.connection.saveData);
 //   - the device is weak: 4 GB of memory or less, or 4 processor cores or fewer.
 // "Full movement" in the comfort settings turns the last two off: the learner asked
-// for everything. A phone is NOT weak just because it is a phone.
+// for everything. A phone is NOT weak just because it is a phone: it gets the lighter
+// decoration instead (lightDecor below: still meadow, no blur, a resting puppy).
 //
 // In lite mode the decoration stops costing anything: no butterflies canvas, the puppy
 // is its still picture, the meadow is a still poster, glass blur is off, the AI orb and
@@ -58,18 +59,35 @@ export function phoneScreen() {
   try { return window.matchMedia(PHONE_QUERY).matches; } catch { return false; }
 }
 
+/**
+ * True when the decoration should be the light kind: lite mode, or a phone-sized
+ * touch screen (tester: "on mobile the UI is lagging a lot"). On a phone the meadow
+ * is its still picture (a full-screen film decoded and blended under every frame
+ * is a phone's biggest graphics cost), nothing blurs what is behind it (index.css)
+ * and the companion rests between breaths (companion/stage.js); the puppy, the
+ * butterflies and every page stay. "Full movement" in the comfort settings keeps
+ * everything moving on a phone too. A desktop is never affected.
+ */
+export function lightDecor(prefs = getPrefs()) {
+  if (liteMode(prefs)) return true;
+  return prefs.motion !== "full" && phoneScreen();
+}
+
 function subscribe(onChange) {
   const off = onPrefsChange(onChange);
-  let mql = null;
-  try {
-    mql = window.matchMedia(REDUCE_QUERY);
-    mql.addEventListener("change", onChange);
-  } catch { mql = null; /* no matchMedia: the settings alone decide */ }
+  const mqls = [];
+  for (const q of [REDUCE_QUERY, PHONE_QUERY]) {
+    try {
+      const mql = window.matchMedia(q);
+      mql.addEventListener("change", onChange);
+      mqls.push(mql);
+    } catch { /* no matchMedia: the settings alone decide */ }
+  }
   const conn = nav()?.connection;
   try { conn?.addEventListener?.("change", onChange); } catch { /* no Network Information API */ }
   return () => {
     off();
-    mql?.removeEventListener("change", onChange);
+    mqls.forEach((mql) => mql.removeEventListener("change", onChange));
     try { conn?.removeEventListener?.("change", onChange); } catch { /* nothing to remove */ }
   };
 }
@@ -96,6 +114,13 @@ export function applyLiteAttr(lite = snapshot()) {
 /** True in lite mode; re-renders when the settings, the device's motion setting or Save-Data change. */
 export function useLiteMode() {
   return useSyncExternalStore(subscribe, snapshot, serverSnapshot);
+}
+
+const lightSnapshot = () => lightDecor(getPrefs());
+
+/** lightDecor() as a hook: re-renders when it changes (a setting, or a window that became phone-sized). */
+export function useLightDecor() {
+  return useSyncExternalStore(subscribe, lightSnapshot, serverSnapshot);
 }
 
 export default useLiteMode;

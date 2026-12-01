@@ -573,3 +573,11 @@ make sure you reach the "Round Complete" screen rather than navigating away mid-
 **The page is in the wrong language**
 Use the language switcher in the navigation bar; your selection is saved per device, so
 you'll need to reset it again on a new device or browser.
+
+**Why is the meadow still on my phone?**
+On a phone-sized touch screen the decoration is lighter so the pages stay smooth: the
+meadow is a still picture (not a film), nothing behind a panel is blurred, decorative
+loops hold still and the puppy rests between breaths (it still reacts to everything you
+do). Comfort settings → Movement → **Full movement** brings everything back. A device
+that asks for less movement, saves data or has little memory gets the calmest version
+(still puppy, no butterflies) automatically.

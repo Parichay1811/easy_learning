@@ -5,7 +5,7 @@ import "@fontsource/lexend/600.css";
 import "@fontsource/opendyslexic/400.css";
 import "@fontsource/opendyslexic/700.css";
 import { reducedMotion } from "../../utils/learnerPrefs";
-import { applyLiteAttr, useLiteMode } from "../../utils/useLiteMode";
+import { applyLiteAttr, useLiteMode, useLightDecor } from "../../utils/useLiteMode";
 import { useAuth } from "../../context/AuthContext";
 import { usePrefs } from "./usePrefs";
 import { startPrefsSync } from "./prefsSync";
@@ -37,6 +37,7 @@ function useOsReducedMotion() {
  *
  * data-lite (utils/useLiteMode.js): less movement, fewer distractions, Save-Data or
  * a weak device. The decoration stands still and glass blur is off.
+ * data-light (lightDecor): lite, or a phone-sized touch screen: no glass blur (index.css).
  */
 export default function PrefsProvider({ children }) {
   const prefs = usePrefs();
@@ -44,6 +45,7 @@ export default function PrefsProvider({ children }) {
   const { user } = useAuth();
   const reduce = prefs.motion === "reduced" || (prefs.motion === "system" && osReduce);
   const lite = useLiteMode();
+  const light = useLightDecor();
 
   useEffect(() => {
     const el = document.documentElement;
@@ -55,9 +57,10 @@ export default function PrefsProvider({ children }) {
     attr("data-focus-mode", prefs.focusMode);
     attr("data-big-targets", prefs.bigTargets);
     applyLiteAttr(lite);
+    attr("data-light", light);
     el.style.setProperty("--lp-text-scale", String(prefs.textScale || 1));
     el.style.setProperty("--lp-target", prefs.bigTargets ? "56px" : "44px");
-  }, [prefs, osReduce, lite]);
+  }, [prefs, osReduce, lite, light]);
 
   // Only a learner's own sign-in syncs (parents and teachers edit the plan in their dashboards).
   const who = user?.email || user?.uid || null;
