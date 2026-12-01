@@ -32,3 +32,5 @@ export const tPoints = (key, fallback, vars) => t(`ar.points.${key}`, fallback, 
 export const tAdvice = (key, fallback, vars) => t(`ar.advice.${key}`, fallback, vars)
 export const tRecommend = (key, fallback, vars) => t(`ar.hub.recommend.${key}`, fallback, vars)
 export const tRecommendHelps = (key, fallback, vars) => t(`ar.recommend.${key}`, fallback, vars)
+/** In-game guidance a child sees and hears while playing (framing tips, hints, how to play). */
+export const tPlay = (key, fallback, vars) => t(`ar.play.${key}`, fallback, vars)

@@ -1,15 +1,20 @@
 /**
  * POSE — whole-body imitation, gestures, and instruction following.
  *
- *   Mirror Me              copy an arm posture shown by an avatar
- *   Copy My Gesture        wave / thumbs up / point / open palm
+ *   Mirror Me              copy a body position shown by an avatar
+ *   Copy My Gesture        wave / thumbs up / point / open palm / clap
  *   Personal Space Bubble  keep your body inside (or outside) a zone
  *   Follow Two / Three     hold a spoken instruction chain and carry it out
  *   Fast vs Slow           copy a movement *speed*, not a position
  *
- * Matching is on joint *angles* normalised by shoulder width, so it works
- * whatever the child's height, distance from the camera or position in frame —
- * a positional match would fail the moment they took a step sideways.
+ * Reading the body is done in core/bodyChecks.js, which is pure and tested
+ * with made-up bodies. It measures in square units (so a wide laptop camera
+ * and an upright phone agree), takes left and right from the body itself, and
+ * leaves out what the camera cannot see. This engine adds what a child needs
+ * on top: when part of them is out of the picture it says which part and how
+ * to fix it ("Step back so I can see your arms"), and the clock waits; when
+ * they are close it says which arm to move; and once they have the pose a
+ * small wobble does not throw it away.
  *
  * One thing this engine deliberately does not do: read emotion from a face.
  * Facial movement is not a reliable measure of an internal state, so emotion
@@ -17,16 +22,37 @@
  * answer.
  */
 import { OUTCOME } from '../core/telemetry'
-import { matchPosture, HoldTimer, MotionMeter } from '../core/interactions'
+import { HoldTimer, MotionMeter } from '../core/interactions'
+import {
+  matchPosture, postureHint, framing, landmarksFor, actionDone, actionNeeds, ActionMemory,
+  bodyOf, bodyCentre, MATCH, FRAMING_TEXT,
+} from '../core/bodyChecks.js'
 import { clamp, sample, shuffle, pick, aspectDist, layoutSlots, fitRadius } from '../core/geometry'
 import { getSettings, accommodate } from '../core/settings'
 import {
   drawSkeleton, drawZone, drawTarget, PALETTE, hexA, drawBanner,
 } from '../core/draw'
-import { POSE_BONES, HAND_BONES, POSE } from '../core/vision'
+import { POSE_BONES, HAND_BONES } from '../core/vision'
 import { TrialMachine, handsFor, pointersFor, pulse } from './base'
 import { resolveDifficulty } from '../core/adaptive'
 import { getSet, getSets, sameSetAs, isSwatch } from '../content'
+import { makeDeck } from './asks'
+import { tPlay } from '../core/arText'
+import { layoutAwayFrom } from '../core/arrival'
+
+/**
+ * Which gestures each game shows. Mirror Me is whole-arm body positions, Copy
+ * My Gesture the hand signals people use; they used to share one list in one
+ * fixed order, so the two games were the same round.
+ */
+const GESTURE_POOL = {
+  imitate: (g) => (g.cats || []).includes('arms'),
+  gesture: (g) => (g.cats || []).includes('hand'),
+}
+
+/** How long an action must be seen. A clap or a wave is a moment, a pose is held. */
+const ACTION_HOLD_MS = { clap: 120, wave: 200, spin: 200 }
+const DEFAULT_ACTION_HOLD_MS = 450
 
 export function poseEngine(game) {
   const cfg = {
@@ -44,6 +70,8 @@ export function poseEngine(game) {
   let motion = null
   let targetSpec = null // the posture to match
   let targetItem = null
+  let targetNeeds = null // landmarks the posture needs the camera to see
+  let holding = false // matched last frame (the hysteresis state)
   let zone = null
   let steps = [] // instruction chain
   let stepIndex = 0
@@ -53,6 +81,18 @@ export function poseEngine(game) {
   let speedSamples = []
   let instructionTargets = []
   let stepDoneAt = []
+  let framingTip = null // what is out of the picture right now, if anything
+  let framingSaidAt = -Infinity
+  let hintShownAt = -Infinity
+  let hintSaidAt = -Infinity
+  let bodyDot = null // where the bubble game thinks the child is
+  const memory = new ActionMemory()
+  const gestureDeck = makeDeck()
+  // Where the hands (or wrists) were last frame: "touch the star" targets are
+  // put somewhere else, so a hand resting at the child's side cannot tick off
+  // a touch step without a reach.
+  let lastPointers = []
+  let lastStage = null
 
   function buildTrial(index, level) {
     const s = getSettings()
@@ -66,14 +106,26 @@ export function poseEngine(game) {
     zone = null
     targetSpec = null
     targetItem = null
+    targetNeeds = null
+    holding = false
     instructionTargets = []
+    framingTip = null
+    hintShownAt = -Infinity
+    bodyDot = null
+    memory.reset()
 
     if (cfg.mode === 'imitate' || cfg.mode === 'gesture') {
-      const pool = getSet('gestures').filter((g) => g.posture)
+      const all = getSet('gestures').filter((g) => g.posture)
+      const mine = all.filter(GESTURE_POOL[cfg.mode] || (() => true))
+      const pool = mine.length ? mine : all
       if (!pool.length) return null
-      targetItem = pool[index % pool.length]
+      if (index === 0) gestureDeck.reset()
+      targetItem = gestureDeck.draw(pool, api.rng)
       targetSpec = targetItem.posture
-      hold = new HoldTimer(holdMs)
+      targetNeeds = landmarksFor(targetSpec)
+      // Progress drains no faster than it builds: a wobble out of the pose
+      // costs a moment, not the whole hold.
+      hold = new HoldTimer(holdMs, { decay: 1 })
       return {
         targetId: targetItem.id,
         radius: spec.radius,
@@ -81,6 +133,7 @@ export function poseEngine(game) {
         holdMs,
         choiceCount: 1,
         promptText: cfg.mode === 'gesture' ? `Show me: ${targetItem.label}` : `Copy this: ${targetItem.label}`,
+        promptSub: cfg.mode === 'gesture' ? 'Do what the figure is doing' : 'Make your arms match the figure',
         speakText: cfg.mode === 'gesture' ? `Show me ${targetItem.label}` : `Copy this position: ${targetItem.label}`,
         answerLabel: targetItem.label,
       }
@@ -100,7 +153,7 @@ export function poseEngine(game) {
         label: wantInside ? 'Stay inside' : 'Stay outside',
         wantInside,
       }
-      hold = new HoldTimer(holdMs * 1.6)
+      hold = new HoldTimer(holdMs * 1.6, { decay: 1 })
       return {
         targetId: wantInside ? 'inside' : 'outside',
         radius,
@@ -108,7 +161,10 @@ export function poseEngine(game) {
         holdMs: holdMs * 1.6,
         choiceCount: 1,
         promptText: wantInside ? 'Keep your body INSIDE the bubble' : 'Keep your body OUTSIDE the bubble',
-        speakText: wantInside ? 'Keep your body inside the bubble' : 'Move your body outside the bubble',
+        promptSub: wantInside ? 'Stand so the dot on your chest is in the circle' : 'Step to the side, out of the circle',
+        speakText: wantInside
+          ? 'Keep your body inside the bubble'
+          : 'Step to the side, so your body is outside the bubble',
         answerLabel: wantInside ? 'inside' : 'outside',
       }
     }
@@ -143,7 +199,14 @@ export function poseEngine(game) {
     // to mime along with, while a touch step forces a real reach.
     const wantTouch = Math.min(chainLength, 1 + (chainLength > 2 ? 1 : 0))
     const touchItems = sample(touchPool, wantTouch, api.rng)
-    const actionItems = sample(actions, chainLength - wantTouch, api.rng)
+    // Never two actions with the same check in one chain ("reach up to the
+    // sky" and "put both hands up" are the same movement).
+    const actionItems = []
+    for (const it of shuffle(actions, api.rng)) {
+      if (actionItems.length >= chainLength - wantTouch) break
+      if (actionItems.some((a) => a.attrs.check === it.attrs.check)) continue
+      actionItems.push(it)
+    }
 
     for (const it of touchItems) {
       // "Touch the red" is not a sentence; a colour needs its noun.
@@ -160,9 +223,14 @@ export function poseEngine(game) {
       api.rng
     )
     const all = shuffle([...touchItems, ...distractors], api.rng)
-    const box = api.reachBox(level.eccentricity ?? 1)
+    const ecc = level.eccentricity ?? 1
     const radius = fitRadius(all.length, spec.radius)
-    const slots = layoutSlots(all.length, box, radius, api.rng)
+    const slots = layoutAwayFrom(
+      (e) => layoutSlots(all.length, api.reachBox(e), radius, api.rng),
+      [ecc, Math.min(1, ecc + 0.3), 1],
+      lastPointers,
+      { stageW: lastStage?.stageW, stageH: lastStage?.stageH, clear: radius * 1.5 }
+    )
     instructionTargets = all.map((item, i) => ({
       id: item.id,
       item,
@@ -174,7 +242,7 @@ export function poseEngine(game) {
     }))
 
     const sentence = steps.map((st, i) => (i === 0 ? st.label : i === steps.length - 1 ? `then ${st.label}` : `${st.label}`)).join(', ')
-    hold = new HoldTimer(500)
+    hold = new HoldTimer(holdForStep(steps[0]), { decay: 1 })
 
     return {
       targetId: steps.map((s2) => s2.item.id).join('+'),
@@ -189,74 +257,57 @@ export function poseEngine(game) {
     }
   }
 
+  function holdForStep(step) {
+    if (!step || step.kind !== 'action') return DEFAULT_ACTION_HOLD_MS
+    return ACTION_HOLD_MS[step.check] ?? DEFAULT_ACTION_HOLD_MS
+  }
+
   function onPhase(phase, trial) {
     if (phase !== 'prompt' || !trial) return
-    api.setPrompt({ main: trial.promptText, sub: '' })
-    void api.say(trial.promptText, { main: trial.promptText, speak: trial.speakText })
+    api.setPrompt({ main: trial.promptText, sub: trial.promptSub || '' })
+    void api.say(trial.promptText, { main: trial.promptText, sub: trial.promptSub || '', speak: trial.speakText })
     // Instruction chains need the whole sentence heard before the child starts,
     // otherwise the task measures listening speed rather than memory.
     const wait = cfg.mode === 'instructions' ? 900 + trial.steps * 900 : 1100
     machine.clock.after(wait, () => machine.setPhase('respond'))
   }
 
-  /** Verifies one action step against the body. */
-  function checkAction(check, frame) {
-    const pose = frame.pose
-    const hands = frame.hands
-    if (!pose) return false
-    const lm = pose.lm
-    const sw = pose.shoulderWidth || 0.2
-    const above = (idx, ref) => lm[idx] && lm[ref] && lm[idx].y < lm[ref].y - sw * 0.15
+  /** What the camera has to see for this turn (or this step of a chain). */
+  function needNow() {
+    if (targetNeeds) return targetNeeds
+    if (cfg.mode === 'instructions') {
+      const step = steps[stepIndex]
+      return step?.kind === 'action' ? actionNeeds(step.check) : 'upper'
+    }
+    return 'upper'
+  }
 
-    switch (check) {
-      case 'raiseLeft':
-        return above(POSE.LEFT_WRIST, POSE.LEFT_SHOULDER)
-      case 'raiseRight':
-        return above(POSE.RIGHT_WRIST, POSE.RIGHT_SHOULDER)
-      case 'raiseBoth':
-        return above(POSE.LEFT_WRIST, POSE.LEFT_SHOULDER) && above(POSE.RIGHT_WRIST, POSE.RIGHT_SHOULDER)
-      case 'clap': {
-        if (hands.length === 2) {
-          return aspectDist(hands[0].palm, hands[1].palm, 1, 1) < hands[0].span * 1.4
-        }
-        const lw = lm[POSE.LEFT_WRIST]
-        const rw = lm[POSE.RIGHT_WRIST]
-        return lw && rw && Math.hypot(lw.x - rw.x, lw.y - rw.y) < sw * 0.4
-      }
-      case 'touchHead': {
-        const nose = lm[POSE.NOSE]
-        return [POSE.LEFT_WRIST, POSE.RIGHT_WRIST].some((w) => {
-          const p = lm[w]
-          return p && nose && Math.hypot(p.x - nose.x, p.y - nose.y) < sw * 0.7
-        })
-      }
-      case 'touchTummy': {
-        const hip = lm[POSE.LEFT_HIP] && lm[POSE.RIGHT_HIP] ? pose.hipMid : null
-        return [POSE.LEFT_WRIST, POSE.RIGHT_WRIST].some((w) => {
-          const p = lm[w]
-          return p && hip && Math.hypot(p.x - hip.x, p.y - hip.y) < sw * 0.75
-        })
-      }
-      case 'armsOut': {
-        const lw = lm[POSE.LEFT_WRIST]
-        const rw = lm[POSE.RIGHT_WRIST]
-        return lw && rw && Math.abs(lw.x - rw.x) > sw * 2.3 && Math.abs(lw.y - pose.shoulderMid.y) < sw * 0.6
-      }
-      case 'wave':
-        return hands.some((h) => h.gesture === 'open' && h.tip.y < pose.shoulderMid.y)
-      case 'spin':
-        // A real spin is hard to verify from a single camera; shoulders
-        // narrowing to under half their width is a solid proxy for turning.
-        return sw < 0.13
-      case 'stand':
-        return pose.visible > 0.7 && lm[POSE.LEFT_ANKLE]?.visibility > 0.4
-      default:
-        return false
+  /** The prompt to put back once the child is in the picture again. */
+  function currentPrompt() {
+    const t = machine.trial
+    if (cfg.mode === 'instructions' && stepIndex > 0 && steps[stepIndex]) {
+      return { main: `Now: ${capitalise(steps[stepIndex].label)}`, sub: `Step ${stepIndex + 1} of ${steps.length}` }
+    }
+    return { main: t.promptText, sub: t.promptSub || '' }
+  }
+
+  /** Tells the child what is out of the picture, at most every few seconds aloud. */
+  function showFraming(tip, now) {
+    const text = FRAMING_TEXT[tip] || FRAMING_TEXT.body
+    const main = tPlay(`framing.${tip}.main`, text.main)
+    const sub = tPlay(`framing.${tip}.sub`, text.sub)
+    if (framingTip !== tip) api.setPrompt({ main, sub })
+    framingTip = tip
+    if (now - framingSaidAt > 6000) {
+      framingSaidAt = now
+      void api.say(main, { main, sub })
     }
   }
 
   const module = {
     requires: 'both',
+    /** The countdown asks the child to stand back rather than show a hand. */
+    needsBody: true,
 
     difficultySnapshot() {
       const d = resolveDifficulty(game)
@@ -281,11 +332,26 @@ export function poseEngine(game) {
       const { frame, dt, now, stageW, stageH } = f
       const s = getSettings()
       machine.reach.step(handsFor(frame, s)[0] || null, now)
+      lastPointers = pointersFor(frame, s)
+      lastStage = { stageW, stageH }
+      // Watched from the moment the instruction starts, so a child who gets
+      // going before it has finished is not missed.
+      if (cfg.mode === 'instructions' && frame.pose) memory.step(bodyOf(frame.pose), now)
       if (machine.phase !== 'respond') return
 
-      if (!frame.pose) {
-        api.setPrompt({ main: 'Step back so I can see you', sub: 'I need to see your shoulders' })
+      // Is enough of the child in the picture for this turn? If not, say which
+      // part and how to fix it, and stop the clock until they have.
+      const fr = framing(frame.pose, needNow())
+      if (!fr.ok) {
+        machine.holdWindow(dt * 1000)
+        showFraming(fr.tip, now)
+        lastScore = 0
+        holding = false
         return
+      }
+      if (framingTip) {
+        framingTip = null
+        api.setPrompt(currentPrompt())
       }
 
       if (machine.window?.expired()) {
@@ -301,7 +367,10 @@ export function poseEngine(game) {
 
       // ── imitate / gesture ──
       if (targetSpec) {
-        const m = matchPosture(frame.pose, targetSpec, { threshold: 0.72 })
+        // Getting into the pose needs MATCH.enter; staying in it only
+        // MATCH.stay, so a wobble at the edge does not restart the hold.
+        const m = matchPosture(frame.pose, targetSpec, { threshold: holding ? MATCH.stay : MATCH.enter })
+        holding = m.matched
         lastScore = m.score
         bestScore = Math.max(bestScore, m.score)
         const { justCompleted } = hold.step(m.matched, dt)
@@ -314,15 +383,31 @@ export function poseEngine(game) {
             extra: { postureScore: round(bestScore, 3), holdBreaks: hold.breaks },
           })
           api.setPrompt({ main: 'That is it!', sub: targetItem.label })
+          return
+        }
+        // Close but not there: one thing to change, written, and now and then said.
+        if (!m.matched && m.score > 0.25 && now - hintShownAt > 2500) {
+          const hint = postureHint(m.perJoint)
+          if (hint) {
+            hintShownAt = now
+            const side = tPlay(`side.${hint.side}`, hint.side)
+            const text = tPlay(`hint.${hint.key}`, hint.template, { side })
+            api.setPrompt({ main: machine.trial.promptText, sub: text })
+            if (now - hintSaidAt > 7000) {
+              hintSaidAt = now
+              void api.say(text, { main: machine.trial.promptText, sub: text })
+            }
+          }
         }
         return
       }
 
       // ── personal space bubble ──
       if (zone) {
-        const centre = frame.pose.hipMid
-        const d = Math.hypot(centre.x - zone.x, (centre.y - zone.y) * (stageH / Math.min(stageW, stageH)))
-        const inside = d <= zone.radius
+        // The middle of the chest, in the same space the bubble is drawn in.
+        const centre = bodyCentre(frame.pose)
+        bodyDot = centre
+        const inside = Boolean(centre) && aspectDist(centre, zone, stageW, stageH) <= zone.radius
         const ok = zone.wantInside ? inside : !inside
         lastScore = ok ? 1 : 0
         bestScore = Math.max(bestScore, ok ? 1 : 0)
@@ -372,7 +457,7 @@ export function poseEngine(game) {
       if (!step) return
       let done = false
       if (step.kind === 'action') {
-        done = checkAction(step.check, frame)
+        done = actionDone(step.check, { pose: frame.pose, hands: frame.hands, memory })
       } else {
         const pointers = pointersFor(frame, s)
         const t = instructionTargets.find((x) => x.id === step.item.id)
@@ -398,7 +483,8 @@ export function poseEngine(game) {
       if (justCompleted) {
         stepDoneAt.push(Math.round(now))
         stepIndex++
-        hold.reset(500)
+        hold.reset(holdForStep(steps[stepIndex]))
+        memory.reset()
         api.sfx.collect(stepIndex)
         api.haptic('tap')
         if (stepIndex >= steps.length) {
@@ -414,10 +500,7 @@ export function poseEngine(game) {
           })
           api.setPrompt({ main: cleanRun ? 'All of them, in order!' : 'You did them all!', sub: '' })
         } else {
-          api.setPrompt({
-            main: `Now: ${capitalise(steps[stepIndex].label)}`,
-            sub: `Step ${stepIndex + 1} of ${steps.length}`,
-          })
+          api.setPrompt(currentPrompt())
         }
       }
     },
@@ -430,6 +513,20 @@ export function poseEngine(game) {
 
       if (zone) {
         drawZone(view, zone, { active: lastScore > 0.5, highContrast: s.highContrast })
+        // The point the game is judging, on the child's chest, so "inside" and
+        // "outside" are something they can see.
+        if (bodyDot && frame.pose) {
+          const ctx = view.ctx
+          ctx.save()
+          ctx.beginPath()
+          ctx.arc(view.px(bodyDot.x), view.py(bodyDot.y), view.pr(0.03), 0, Math.PI * 2)
+          ctx.fillStyle = lastScore > 0.5 ? PALETTE.green : PALETTE.yellow
+          ctx.fill()
+          ctx.lineWidth = 3
+          ctx.strokeStyle = 'rgba(3,7,18,0.8)'
+          ctx.stroke()
+          ctx.restore()
+        }
       }
 
       for (const t of instructionTargets) {
@@ -445,23 +542,27 @@ export function poseEngine(game) {
 
       // The model posture, drawn as a stick avatar beside the child.
       if (targetSpec && machine.phase !== 'feedback') {
-        drawPostureAvatar(view, targetSpec, targetItem, lastScore, p, s)
+        drawPostureAvatar(view, targetSpec, targetItem, holding ? 1 : lastScore, p, s)
       }
 
       if (wantSpeed) drawSpeedMeter(view, motion?.value() ?? 0, wantSpeed)
 
       // Match meter — the child can see themselves getting closer, which is the
       // difference between "copy this" being solvable and being a guess.
-      if (targetSpec || zone || wantSpeed) drawHoldMeter(view, hold?.elapsed ?? 0, hold?.holdMs ?? 1, lastScore)
+      if (targetSpec || zone || wantSpeed) drawHoldMeter(view, hold?.elapsed ?? 0, hold?.holdMs ?? 1, holding ? 1 : lastScore)
 
       if (frame.pose) {
         drawSkeleton(view, frame.pose.lm, POSE_BONES, {
-          color: lastScore > 0.72 ? hexA(PALETTE.green, 0.85) : 'rgba(255,255,255,0.5)',
+          color: holding || lastScore > MATCH.enter ? hexA(PALETTE.green, 0.85) : 'rgba(255,255,255,0.5)',
           joints: true,
           lineWidth: Math.max(3, view.short * 0.008),
         })
-      } else if (machine.phase === 'respond') {
-        drawBanner(view, 'Step back a little', { size: 0.06, y: 0.5, color: PALETTE.yellow })
+      }
+      if (framingTip && machine.phase === 'respond') {
+        const text = FRAMING_TEXT[framingTip] || FRAMING_TEXT.body
+        // Low on the picture: the instruction bar is at the top, and the
+        // child's head and shoulders are in the middle.
+        drawBanner(view, tPlay(`framing.${framingTip}.main`, text.main), { size: 0.055, y: 0.82, color: PALETTE.yellow })
       }
       if (s.showSkeleton) {
         for (const h of frame.hands) {

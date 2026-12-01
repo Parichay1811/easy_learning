@@ -217,24 +217,46 @@ export class TrialMachine {
       this.reach.reset(this.clock.now())
       const windowMs = this.trial?.windowMs ?? this.level?.windowMs ?? 0
       this.window = windowMs > 0 ? new Countdown(this.clock, windowMs) : null
+      this._guardExtra = 0
 
       // Safety net. Several games deliberately have no response window at all
       // (sorting, tracing, sequencing) because rushing a child is the opposite
       // of the point — but "no window" must not mean "can get stuck forever".
       // This is game time, so being paused never counts against it, and it is
       // long enough that no child working steadily will ever meet it.
-      const guardMs = windowMs > 0 ? windowMs + 4000 : this.cfg.maxRespondMs ?? 120000
-      this._guardId = this.clock.after(guardMs, () => {
-        this._guardId = null
-        if (this.phase !== 'respond' || this.ended) return
-        this.resolve({
-          accuracy: OUTCOME.OMISSION,
-          timedOut: true,
-          chosenId: null,
-          note: 'no-progress',
-        })
-      })
+      this._armGuard(windowMs > 0 ? windowMs + 4000 : this.cfg.maxRespondMs ?? 120000)
     }
+  }
+
+  _armGuard(ms) {
+    this._guardId = this.clock.after(ms, () => {
+      this._guardId = null
+      if (this.phase !== 'respond' || this.ended) return
+      // Time handed back by holdWindow() is waited out first.
+      if (this._guardExtra > 0) {
+        const extra = this._guardExtra
+        this._guardExtra = 0
+        this._armGuard(extra)
+        return
+      }
+      this.resolve({
+        accuracy: OUTCOME.OMISSION,
+        timedOut: true,
+        chosenId: null,
+        note: 'no-progress',
+      })
+    })
+  }
+
+  /**
+   * Gives the response window back `ms` of time the child could not play in —
+   * standing too close for the camera to see their arms, say — so it is not
+   * used up while they step back. Only during the response phase.
+   */
+  holdWindow(ms) {
+    if (this.phase !== 'respond' || !(ms > 0)) return
+    if (this.window) this.window.startedAt += ms
+    this._guardExtra = (this._guardExtra || 0) + ms
   }
 
   get phaseElapsed() {
