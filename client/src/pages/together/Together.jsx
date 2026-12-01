@@ -205,11 +205,17 @@ function NextUp({ data, w, t, guide, onPlay, onAward }) {
   if (!turn && !award) return null;
   if (turn) {
     const name = turn.with ? w.who(turn.with) : t("together.play.mystery", "Mystery Explorer");
+    // A friend's round may not be played by them yet (the one who starts it picks it, then
+    // plays when it suits them), so it says who picked it; a mystery round was played first.
+    const picked = turn.kind !== "mystery" && !turn.byMe;
+    const line = turn.byMe ? t("together.next.mine", { defaultValue: "Your round with {{name}} is ready. Your turn!", name })
+      : picked ? t("together.next.picked", { defaultValue: "{{name}} picked a round for you. Your turn!", name })
+        : t("together.next.turn", { defaultValue: "{{name}} has played. Your turn!", name });
     return (
       <M.section className={`${s.card} ${s.nextUp}`} initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} aria-label={t("together.next.label", "Waiting for you")}>
         <Avatar who={turn.with || { avatar: "star" }} size={52} />
-        <span className={s.nextText}><b>{t("together.next.turn", { defaultValue: "{{name}} has played. Your turn!", name })}</b><small>{w.subject(turn.subject)} · {w.module(turn.module)}</small></span>
-        <button type="button" className={s.cta} onClick={() => onPlay(turn)} data-sound="none" {...guide("together.turnTop", "{{name}} has played a round for you. Tap Play!", { order: 1, name })}><FaPlay aria-hidden="true" /> {t("together.play.go", "Play")}</button>
+        <span className={s.nextText}><b>{line}</b><small>{w.subject(turn.subject)} · {w.module(turn.module)}</small></span>
+        <button type="button" className={s.cta} onClick={() => onPlay(turn)} data-sound="none" {...(picked ? guide("together.pickedTop", "{{name}} picked a round for you. Tap Play!", { order: 1, name }) : guide("together.turnTop", "{{name}} has played a round for you. Tap Play!", { order: 1, name }))}><FaPlay aria-hidden="true" /> {t("together.play.go", "Play")}</button>
       </M.section>
     );
   }
