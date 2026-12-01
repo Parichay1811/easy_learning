@@ -23,6 +23,7 @@
 import { getVisionEngine, isConstrainedDevice, HAND, POSE } from './vision'
 import { makeStageTransform, clamp, aspectDist } from './geometry'
 import { PointFilter, Holder } from './filters'
+import { sidesNeedSwap, swapSides } from './bodyChecks.js'
 
 const HAND_KEYS = ['left', 'right']
 
@@ -104,6 +105,9 @@ export class ARTracker {
     this._detectSamples = []
     this._handState = { left: makeHandState(), right: makeHandState() }
     this._poseHolder = new Holder(320)
+    // Whether the pose landmarks need their left/right names swapped; decided
+    // from the body each frame, and kept when a frame cannot tell (side-on).
+    this._poseSwap = null
     this._boundLoop = this._loop.bind(this)
 
     // scheduling state
@@ -711,9 +715,15 @@ export class ARTracker {
       const s = T.toStage(p.x, p.y)
       return { x: s.x, y: s.y, z: p.z ?? 0, visibility: p.visibility ?? 1 }
     })
-    // Mirroring swaps which physical side each landmark index belongs to. Remap
-    // so `pose.lm[POSE.LEFT_WRIST]` really is the child's left wrist.
-    const remapped = this.opts.mirror ? mirrorPoseSides(pts) : pts
+    // `pose.lm[POSE.LEFT_WRIST]` must be the child's left wrist. The pose model
+    // names landmarks after the person's own sides, and mirroring the picture
+    // moves points, not names — yet this used to swap every pair as if the pose
+    // model shared the hand model's mirrored convention, so every left/right
+    // posture check was the wrong way round. Rather than trust either
+    // convention, the body decides: facing the camera in the mirrored stage,
+    // the child's left shoulder is the one further left (bodyChecks.js).
+    this._poseSwap = sidesNeedSwap(pts, this._poseSwap)
+    const remapped = this._poseSwap ? swapSides(pts) : pts
 
     const keyJoints = [
       POSE.LEFT_SHOULDER, POSE.RIGHT_SHOULDER, POSE.LEFT_HIP, POSE.RIGHT_HIP,
@@ -740,6 +750,9 @@ export class ARTracker {
         hipMid,
         shoulderMid,
         shoulderWidth,
+        // Stage width ÷ height: the body checks measure in square units, so a
+        // wide laptop picture and an upright phone give the same angles.
+        aspect: w && h ? w / h : 1,
         // Body midline in stage space — "cross the midline" games need this.
         midline: shoulderMid.x,
         t: now,
@@ -937,25 +950,4 @@ function classifyGesture({ flags, count }, pinching) {
   if (flags.thumb && count === 1) return 'thumbUp'
   if (flags.index && flags.middle && !flags.ring && !flags.pinky) return 'peace'
   return 'unknown'
-}
-
-/**
- * With a mirrored display, MediaPipe's LEFT_* indices land on the child's right
- * side of the screen. Swap the paired indices so downstream code can trust the
- * names.
- */
-const POSE_PAIRS = [
-  [1, 4], [2, 5], [3, 6], [7, 8], [9, 10],
-  [11, 12], [13, 14], [15, 16], [17, 18], [19, 20], [21, 22],
-  [23, 24], [25, 26], [27, 28], [29, 30], [31, 32],
-]
-
-function mirrorPoseSides(pts) {
-  const out = pts.slice()
-  for (const [a, b] of POSE_PAIRS) {
-    const tmp = out[a]
-    out[a] = out[b]
-    out[b] = tmp
-  }
-  return out
 }

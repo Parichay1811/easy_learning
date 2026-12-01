@@ -129,6 +129,20 @@ test('round: level-appropriate, translated, deterministic per seed, never exclud
   assert.deepEqual([empty.status, empty.body.items.length, empty.body.ceiling], [200, 0, null])
 })
 
+test('a Warrior round (scored=1) is made of questions that can be marked', async () => {
+  // Tester: Speak in Warrior said "this one is just for practice". A Warrior round asks for
+  // graded questions; an open one (T-RM-1-OPEN: correct answer "open") never fills it.
+  const ids = new Set()
+  for (const seed of ['w1', 'w2', 'w3', 'w4', 'w5']) {
+    const r = await app.call('GET', `/api/learn/round?subject=maths&module=read&size=10&seed=${seed}&scored=1`, { token: S.ana })
+    assert.equal(r.status, 200)
+    assert.ok(r.body.items.length > 0)
+    for (const it of r.body.items) { ids.add(it.id); assert.notEqual(it.graded, false, it.id) }
+  }
+  assert.ok(!ids.has('T-RM-1-OPEN'))
+  assert.equal((await app.call('GET', '/api/learn/round?subject=maths&module=read&scored=yes', { token: S.ana })).status, 200, 'yes/1/true are all "on"')
+})
+
 test('round respects school visibility exactly like the question endpoint', async () => {
   const sam = await app.call('GET', '/api/learn/round?subject=maths&module=read&seed=1', { token: S.sam })
   assert.deepEqual(sam.body.items.map((i) => i.id), ['T-ORG-1'], 'only their school\'s questions, at their level')

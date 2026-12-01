@@ -3,7 +3,10 @@
  *
  * One engine, six activities:
  *   Simon Reach          the game demonstrates an order, the child repeats it
- *   Copy the Pattern     a colour pattern is shown, then reproduced
+ *   Copy the Pattern     a shape lights up on a 3 × 3 board all at once, goes
+ *                        dark, and the child touches the same squares in any
+ *                        order: remembering *where*, not *in what order*. It
+ *                        used to be Simon Reach with colours — the same game.
  *   Word Builder         reach C-A-T in order
  *   Sentence Order       arrange "I / want / water"
  *   Life-skill routines  handwashing, dressing, morning routine, crossing the road
@@ -16,7 +19,9 @@
  */
 import { OUTCOME } from '../core/telemetry'
 import { DwellSelector } from '../core/interactions'
-import { layoutRow, layoutSlots, clamp, shuffle, sample, pick, fitRadius, ROW_LIMIT } from '../core/geometry'
+import {
+  layoutRow, layoutSlots, layoutGrid, growShape, clamp, shuffle, sample, pick, fitRadius, ROW_LIMIT,
+} from '../core/geometry'
 import { getSettings, accommodate } from '../core/settings'
 import {
   drawTarget, drawHandCursor, drawSkeleton, drawDemoHand, PALETTE, hexA, colorOf,
@@ -34,7 +39,8 @@ const STEP_COLORS = ['blue', 'green', 'orange', 'purple', 'teal', 'pink', 'yello
 /**
  * @param {object} game `game.config`:
  *   trials      number of sequences to complete (default 6)
- *   mode        'demo'      — the game shows the order first (Simon, Pattern)
+ *   mode        'demo'      — the game shows the order first (Simon)
+ *             | 'grid'      — a shape lights up on a board; copy it, any order
  *             | 'routine'   — a known life-skill order, never demonstrated
  *             | 'spell'     — letters of a word, in order
  *             | 'sentence'  — words of a sentence, in order
@@ -70,6 +76,10 @@ export function sequenceEngine(game) {
   let wrongFlashUntil = 0
   let stepLatencies = []
   let lastStepAt = 0
+  // 'grid' (Copy the Pattern): which tiles lit up, and whether they are showing.
+  let gridLit = new Set()
+  let gridShowing = false
+  let lastStage = { stageW: 4, stageH: 3 }
 
   function buildTrial(index, level) {
     const s = getSettings()
@@ -83,6 +93,8 @@ export function sequenceEngine(game) {
     let promptText = ''
     let speakText = ''
     let sequenceTitle = null
+
+    if (cfg.mode === 'grid') return buildGrid(level, spec)
 
     if (cfg.mode === 'routine') {
       const pool = (cfg.sequenceIds || Object.keys(SEQUENCES))
@@ -193,8 +205,78 @@ export function sequenceEngine(game) {
     }
   }
 
+  /**
+   * Copy the Pattern: a 3 × 3 board; a connected shape of 2-6 tiles (more as
+   * the memory span grows) lights up together, then goes dark.
+   */
+  function buildGrid(level, spec) {
+    const n = clamp((level.memorySpan ?? 2) + 1, 2, 6)
+    const cells = growShape(n, api.rng, 3, 3)
+    const box = api.reachBox(level.eccentricity ?? 1)
+    // Below the instruction bar (about the top fifth of a laptop picture) and
+    // above the progress rail.
+    const { slots, radius } = layoutGrid(3, 3, box, Math.min(spec.radius, 0.085), {
+      aspect: lastStage.stageW / lastStage.stageH,
+      outer: { minX: 0.06, maxX: 0.94, minY: 0.22, maxY: 0.84 },
+    })
+    const litColor = pick(['orange', 'pink', 'purple', 'teal', 'blue'], api.rng)
+    targets = slots.map((slot, i) => ({
+      id: `cell-${i}`,
+      item: { id: `cell-${i}`, label: '', cats: ['cell'], attrs: {} },
+      x: slot.x,
+      y: slot.y,
+      radius,
+      color: '#3b4663',
+      litColor,
+      sprite: { kind: 'shape', value: 'square' },
+      caption: null,
+    }))
+    gridLit = new Set(cells.map((c) => `cell-${c}`))
+    gridShowing = false
+    order = [...gridLit]
+    placed = []
+    cursor = 0
+    firstTryPerfect = true
+    wrongCount = 0
+    stepLatencies = []
+    lastStepAt = 0
+    selector = new DwellSelector({ dwellMs: spec.dwellMs })
+    demoIndex = -1
+    return {
+      targetId: order.join('+'),
+      radius,
+      windowMs: 0,
+      memorySpan: n,
+      steps: n,
+      choiceCount: targets.length,
+      promptText: 'Remember the shape!',
+      speakText: 'Watch the squares that light up, and remember the shape.',
+      sequenceTitle: null,
+      // Long enough to take the shape in: a little more for every square.
+      showMs: clamp(spec.showMs + n * 500, 2000, 6500),
+      grid: true,
+    }
+  }
+
   function onPhase(phase, trial) {
     if (phase !== 'prompt' || !trial) return
+    if (trial.grid) {
+      api.setPrompt({ main: trial.promptText, sub: 'Look at the squares that light up' })
+      void api.say(trial.promptText, { main: trial.promptText, sub: 'Look at the squares that light up', speak: trial.speakText })
+      machine.clock.after(700, () => {
+        gridShowing = true
+        api.sfx.appear(4)
+        machine.clock.after(trial.showMs, () => {
+          gridShowing = false
+          api.sfx.whoosh()
+          const main = 'Your turn! Touch the squares that lit up.'
+          api.setPrompt({ main, sub: `${order.length} squares, any order` })
+          void api.say(main, { main, sub: `${order.length} squares, any order` })
+          machine.clock.after(400, () => machine.setPhase('respond'))
+        })
+      })
+      return
+    }
     api.setPrompt({ main: trial.promptText, sub: trial.sequenceTitle || '' })
     void api.say(trial.promptText, {
       main: trial.promptText,
@@ -224,6 +306,46 @@ export function sequenceEngine(game) {
     } else {
       machine.clock.after(1100, () => machine.setPhase('respond'))
     }
+  }
+
+  /** Copy the Pattern: one touched tile, any order. */
+  function gridPick(chosen, res, now, stageW, stageH, s) {
+    if (gridLit.has(chosen.id) && !chosen.done) {
+      chosen.done = true
+      chosen.disabled = true
+      placed.push(chosen.id)
+      stepLatencies.push(Math.round(now - lastStepAt))
+      lastStepAt = now
+      cursor++
+      api.sfx.collect(cursor)
+      api.haptic('tap')
+      if (!s.reducedMotion) api.particles.spawn(8, { x: chosen.x, y: chosen.y, speed: 0.35, life: 0.5, size: 3.5, color: colorOf(chosen.litColor) })
+      if (cursor >= order.length) {
+        machine.resolve({
+          accuracy: firstTryPerfect ? OUTCOME.CORRECT : OUTCOME.INCORRECT,
+          feedbackAs: firstTryPerfect ? OUTCOME.CORRECT : OUTCOME.NEAR,
+          chosenId: placed.join('+'),
+          target: chosen,
+          contactError: contactError(res.pointer, chosen, stageW, stageH),
+          note: firstTryPerfect ? null : `${wrongCount} wrong square${wrongCount === 1 ? '' : 's'}`,
+          at: { x: chosen.x, y: chosen.y },
+          extra: { stepLatenciesMs: stepLatencies.join(','), wrongPicks: wrongCount },
+        })
+        api.setPrompt({ main: firstTryPerfect ? 'That is the shape!' : 'You found them all!', sub: '' })
+      } else {
+        api.setPrompt({ main: 'Your turn! Touch the squares that lit up.', sub: `${cursor} of ${order.length}` })
+      }
+      return
+    }
+    // Not part of the shape: gently, and the child carries on.
+    firstTryPerfect = false
+    wrongCount++
+    wrongFlashId = chosen.id
+    wrongFlashUntil = now + 500
+    api.sfx.neutral()
+    api.haptic('neutral')
+    api.setPrompt({ main: 'Not that one — look again.', sub: `${cursor} of ${order.length}` })
+    machine.clock.after(450, () => selector?.unlock(chosen.id))
   }
 
   const module = {
@@ -257,6 +379,7 @@ export function sequenceEngine(game) {
       demoPhase = (demoPhase + dt / 1.5) % 1
       machine.reach.step(hands[0] || null, now)
 
+      lastStage = { stageW, stageH }
       if (machine.phase !== 'respond') return
       if (!lastStepAt) lastStepAt = now
 
@@ -264,6 +387,10 @@ export function sequenceEngine(game) {
       if (!res.selected) return
 
       const chosen = res.selected
+      if (machine.trial.grid) {
+        gridPick(chosen, res, now, stageW, stageH, s)
+        return
+      }
       const expectedId = order[cursor]
 
       if (chosen.id === expectedId) {
@@ -333,6 +460,31 @@ export function sequenceEngine(game) {
       // external memory — essential for a working-memory task not to be a
       // working-memory *test*.
       drawRail(view, order.length, cursor, s)
+
+      if (machine.trial.grid) {
+        // The board: dark tiles; the shape lit while it is shown, found tiles
+        // ticked, and at prompt stages A-B the ones still to find glow faintly.
+        const hint = responding && machine.prompt?.highlightTarget === true
+        const reveal = machine.phase === 'feedback'
+        for (const t of targets) {
+          const lit = gridLit.has(t.id)
+          const on = (gridShowing && lit) || t.done || (reveal && lit)
+          drawTarget(view, { ...t, color: on ? t.litColor : t.color }, {
+            progress: responding ? selector.progressOf(t.id) : 0,
+            hover: responding && selector.hovered === t.id,
+            highlight: (gridShowing && lit) || (hint && lit && !t.done),
+            pulse: p,
+            correct: t.done,
+            wrong: t.id === wrongFlashId && now < wrongFlashUntil,
+            reducedMotion: s.reducedMotion,
+            highContrast: s.highContrast,
+          })
+        }
+        for (const h of frame.hands) {
+          drawHandCursor(view, h, { trail: h === frame.hands[0] ? trail.points : null, reducedMotion: s.reducedMotion })
+        }
+        return
+      }
 
       for (const t of targets) {
         const demoOn = demoIndex >= 0 && t.item?._order === demoIndex

@@ -157,6 +157,46 @@ test('strict capitals and full stops: the hint names what is really wrong', () =
   assert.deepEqual([checkAnswer(dotOnly, 'It is hot').status, checkAnswer(dotOnly, 'It is hot').reason], ['close', 'punctuation'])
 })
 
+test('a capital letter at the start never turns a right written answer wrong (tester: Write, capital letters)', () => {
+  // A phone puts a capital at the start of an answer (and a learner may too): only where the
+  // question is about capitals (case_sensitive, "Fix the sentence") does it matter.
+  const fs = require('fs')
+  const path = require('path')
+  const dir = path.join(__dirname, '..', 'data')
+  const upFirst = (a, lang) => a.charAt(0).toLocaleUpperCase(lang) + a.slice(1)
+  const misses = []
+  let checked = 0
+  for (const f of fs.readdirSync(dir).filter((x) => /_(write|read|listen)\.json$/.test(x))) {
+    const raw = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'))
+    for (const base of Array.isArray(raw) ? raw : raw.questions) {
+      if (base.graded === false) continue
+      for (const lang of ['en', ...Object.keys(base.translations || {})]) {
+        if (lang !== 'en' && /^EN-/.test(base.id)) continue
+        const q = applyQuestionTranslation(JSON.parse(JSON.stringify(base)), lang)
+        if (q.validation?.case_sensitive || !['typed_short', 'typed_long'].includes(q.interaction)) continue
+        for (const a of (q.accepted_answers || []).filter((x) => typeof x === 'string' && x.trim() && x !== 'open')) {
+          for (const typedIn of [upFirst(a, lang), a.toLocaleLowerCase(lang), a.toLocaleUpperCase(lang)]) {
+            checked += 1
+            if (!checkAnswer(q, typedIn).correct) misses.push(`${q.id} ${lang} "${typedIn}"`)
+          }
+        }
+      }
+    }
+  }
+  assert.ok(checked > 10000, `checked ${checked}`)
+  assert.deepEqual(misses, [])
+  // Turkish has two i's: the capital of i is İ, the capital of ı is I.
+  const inek = typed('inek', { method: 'text', spelling_strict: true }, { lang: 'tr' })
+  assert.equal(status(inek, 'İnek'), 'correct', 'a Turkish phone capitalises i as İ')
+  assert.equal(status(inek, 'INEK'), 'correct', 'another keyboard types I')
+  const ilik = typed('ılık', { method: 'text', spelling_strict: true }, { lang: 'tr' })
+  assert.equal(status(ilik, 'Ilık'), 'correct')
+  assert.equal(status(ilik, 'ilik'), 'incorrect', 'i and ı are still two letters in Turkish')
+  assert.equal(status(typed('Ice', { method: 'text' }), 'İCE'), 'correct')
+  // Where capitals are the point, they still count.
+  assert.equal(status(typed('I wash my hands.', { method: 'text', case_sensitive: true, punctuation_strict: true }), 'i wash my hands.'), 'close')
+})
+
 test('letter_bank: letters, word tiles and equation tiles', () => {
   const word = { interaction: 'letter_bank', options: ['c', 'a', 't'], correct_answer: 'cat', accepted_answers: ['cat'], validation: { method: 'text', tiles: true, spelling_strict: true } }
   assert.equal(status(word, ['c', 'a', 't']), 'correct')

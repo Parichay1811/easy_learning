@@ -2,15 +2,13 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import {
-  FaSeedling, FaListUl, FaBullseye, FaChartLine, FaPen, FaStar, FaLightbulb, FaCheck, FaTimes, FaPlay, FaRedo,
+  FaSeedling, FaListUl, FaBullseye, FaChartLine, FaStar, FaLightbulb, FaCheck, FaTimes, FaPlay, FaRedo,
 } from 'react-icons/fa'
 import Mascot from '../../components/Mascot/Mascot'
-import Sheet from '../../components/dashboard/Sheet'
-import Button from '../../components/dashboard/Button'
 import {
-  LevelBadge, LevelPicker, SkillList, NextUpCard, GoalList, WeeklyProgress,
-  SUBJECTS, SUBJECT_META, MAX_LEVEL, levelLabel, lockedText, practiseHref, skillName, sourceText, statusText, subjectName,
-  goalsForServer, shortDate, suggestionText, weeksFromAnswers, weeksFromRounds, tFresh, levelHowText,
+  LevelBadge, SkillList, NextUpCard, GoalList, WeeklyProgress,
+  SUBJECTS, SUBJECT_META, lockedText, practiseHref, skillName, sourceText, statusText, subjectName,
+  goalsForServer, shortDate, suggestionText, weeksFromAnswers, weeksFromRounds, levelHowText,
 } from '../../components/learning'
 import TabBar from './TabBar'
 import { useMedia } from './hooks'
@@ -29,38 +27,31 @@ function suggestionWords(t, sg) {
   return { subject: sg.subject ? subjectName(t, sg.subject) : '', text: suggestionText(t, sg), yes: answers[0], no: answers[1] }
 }
 
-// A level looks after itself: it starts from the learner's first answers and the
-// engine moves it up as they practise. The learner may still adjust it (their
-// choice is kept on purpose: docs/learning/RESEARCH.md §10). So the card says
-// how a level came about, and the button reads as what it is: an optional
-// adjust, not something the learner has to set.
-//  - A phone (`eachRow`): every row says it ("Set from your answers", "You
-//    chose this level"); the sentence under the list is not shown there.
+// A level looks after itself: Learnigo sets it from the learner's answers (the
+// warm-up, then steady practice moves it up) and a grown-up at home or a
+// teacher may set it in the learning plan. The learner sees it, and how it came
+// about, but does not change it here (the tester's report: "it should be
+// assigned automatically").
+//  - A phone (`eachRow`): every row says how ("Set from your answers", "Set by
+//    your teacher"); the sentence under the list is not shown there.
 //  - Wider screens: one sentence under the list says it for all three. (The
 //    card is exactly as tall as its three rows and two lines of words: a line
 //    more in a row would push that sentence out of sight.)
-function Levels({ profile, onChange, onAsk, eachRow = false }) {
+function Levels({ profile, eachRow = false }) {
   const { t, i18n } = useTranslation()
   return (
     <ul className={s.levelList}>
       {SUBJECTS.map((subj) => {
         const lv = profile?.levels?.[subj] || {}
         const meta = SUBJECT_META[subj]
+        const how = lv.locked ? lockedText(t, lv.lockedBy || lv.source) : lv.level != null ? levelHowText(t, i18n, lv.source) : ''
         return (
-          <li key={subj} className={s.levelRow} style={{ '--sk': meta.color, '--sk-soft': meta.soft, '--sk-ink': meta.ink }}>
+          <li key={subj} className={s.levelRow} style={{ '--sk': meta.color, '--sk-soft': meta.soft, '--sk-ink': meta.ink }} title={how || undefined}>
             <LevelBadge
               level={lv.level} subject={subj} showSubject locked={lv.locked} size="sm" className={s.badge}
               note={lv.locked ? sourceText(t, lv.lockedBy || lv.source, 'me') : statusText(t, lv.status, 'me')}
               how={eachRow && !lv.locked && lv.level != null ? levelHowText(t, i18n, lv.source) : ''}
             />
-            <button
-              type="button"
-              className={s.change}
-              onClick={() => (lv.locked ? onAsk(subj) : onChange(subj))}
-              aria-label={tFresh(t, i18n, 'studentDash.learning.adjustAria', 'Adjust my {{subject}} level', 'studentDash.learning.changeAria', { subject: subjectName(t, subj) })}
-            >
-              <FaPen aria-hidden="true" /> <span>{tFresh(t, i18n, 'studentDash.learning.adjust', 'Adjust', 'studentDash.learning.change')}</span>
-            </button>
           </li>
         )
       })}
@@ -186,14 +177,11 @@ function OverTime({ history }) {
  *   <LearningView learn={useLearnProfile()} readOnly={false} />
  */
 export default function LearningView({ learn, readOnly = false }) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const wide = useMedia('(orientation: landscape) and (min-width: 1200px) and (min-height: 560px)')
   const tablet = useMedia('(orientation: portrait) and (min-width: 700px) and (min-height: 900px)')
   const compact = !wide && !tablet
   const [part, setPart] = useState('me')
-  const [editing, setEditing] = useState(null) // { subject, locked }
-  const [pick, setPick] = useState(null)
-  const [sheetMsg, setSheetMsg] = useState('')
   const [busy, setBusy] = useState(false)
   const [said, setSaid] = useState('')
   const data = learn?.data
@@ -224,32 +212,6 @@ export default function LearningView({ learn, readOnly = false }) {
     )
   }
 
-  const openChange = (subject) => {
-    const lv = profile?.levels?.[subject] || {}
-    setEditing({ subject, locked: false })
-    setPick(lv.level ?? null)
-    setSheetMsg('')
-  }
-  const openLocked = (subject) => { setEditing({ subject, locked: true }); setSheetMsg('') }
-  const close = () => { setEditing(null); setSheetMsg('') }
-
-  const saveLevel = async () => {
-    if (!editing || pick == null) return
-    setBusy(true)
-    const r = await learn.save({ levels: { [editing.subject]: pick } })
-    setBusy(false)
-    if (r.ok) {
-      setSaid(t('studentDash.learning.levelSaved', { defaultValue: 'Your {{subject}} level is now {{level}}.', subject: subjectName(t, editing.subject), level: levelLabel(t, pick) }))
-      close()
-    } else if (r.status === 409) {
-      // A grown-up fixed this level in the meantime: say so kindly.
-      setEditing((e) => ({ ...e, locked: true }))
-      learn.reload()
-    } else {
-      setSheetMsg(t('studentDash.learning.saveError', "That didn't save. Please try again."))
-    }
-  }
-
   const answerSuggestion = async (sg, accept) => {
     setBusy(true)
     const r = await learn.answer(sg.id, accept)
@@ -266,14 +228,13 @@ export default function LearningView({ learn, readOnly = false }) {
   }
 
   const suggestions = (profile?.suggestions || []).filter((x) => x && x.id)
-  const lv = editing ? profile?.levels?.[editing.subject] || {} : null
 
   const levelsCard = (
     <section className={`${c.card} ${s.card} ${s.levelsCard}`} aria-labelledby="sd-ml-levels">
       <h3 id="sd-ml-levels" className={c.cardTitle}><FaSeedling aria-hidden="true" /> {t('studentDash.learning.levels', 'My levels')}</h3>
-      <Levels profile={profile} onChange={openChange} onAsk={openLocked} eachRow={compact} />
+      <Levels profile={profile} eachRow={compact} />
       <p className={s.levelHelp}>
-        {tFresh(t, i18n, 'studentDash.learning.levelAuto', 'Learnigo sets your level from your answers. You can adjust it whenever you like.', 'studentDash.learning.levelHelp')}
+        {t('studentDash.learning.levelAutoOnly', 'Learnigo sets your level from your answers and moves you up as you get things right. A grown-up or your teacher can change it.')}
       </p>
     </section>
   )
@@ -336,46 +297,6 @@ export default function LearningView({ learn, readOnly = false }) {
         </div>
       )}
       {said && <p className={s.said} aria-hidden="true">{said}</p>}
-
-      {editing && (
-        <Sheet
-          theme="light"
-          size="sm"
-          title={editing.locked
-            ? t('studentDash.learning.lockedTitle', { defaultValue: 'Your {{subject}} level', subject: subjectName(t, editing.subject) })
-            : tFresh(t, i18n, 'studentDash.learning.adjustTitle', 'Adjust my {{subject}} level', 'studentDash.learning.changeTitle', { subject: subjectName(t, editing.subject) })}
-          text={editing.locked ? undefined : tFresh(t, i18n, 'studentDash.learning.adjustText', 'A level is where you are in your learning, not your age. Learnigo sets it from your answers, so you never have to. If it feels too easy or too hard, pick the one that feels right; you can change it again any time.', 'studentDash.learning.changeText2')}
-          onClose={close}
-          footer={editing.locked ? (
-            <Button onClick={close}>{t('studentDash.learning.ok', 'Okay')}</Button>
-          ) : (
-            <>
-              <Button variant="ghost" onClick={close}>{t('studentDash.learning.cancel', 'Cancel')}</Button>
-              <Button onClick={saveLevel} disabled={busy || pick == null || pick === lv?.level}>{busy ? t('studentDash.learning.saving', 'Saving…') : t('studentDash.learning.save', 'Save')}</Button>
-            </>
-          )}
-        >
-          {editing.locked ? (
-            <div className={s.lockedNote}>
-              <LevelBadge level={lv?.level} subject={editing.subject} locked />
-              <p>{lockedText(t, lv?.lockedBy || lv?.source)}</p>
-            </div>
-          ) : (
-            <>
-              <LevelPicker
-                legend={t('studentDash.learning.pickLegend', { defaultValue: 'My {{subject}} level', subject: subjectName(t, editing.subject) })}
-                hideLegend
-                subject={editing.subject}
-                value={pick}
-                current={lv?.level}
-                max={lv?.ceiling ?? MAX_LEVEL}
-                onChange={setPick}
-              />
-              {sheetMsg && <p className={s.sheetError} role="alert">{sheetMsg}</p>}
-            </>
-          )}
-        </Sheet>
-      )}
     </div>
   )
 }

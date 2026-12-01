@@ -32,18 +32,20 @@
  */
 import { OUTCOME } from '../core/telemetry'
 import { DwellSelector } from '../core/interactions'
-import { ArrivalGate, layoutClearOf } from '../core/arrival'
+import { ArrivalGate, layoutAwayFrom } from '../core/arrival'
 import { layoutSlots, layoutRow, clamp, fitRadius, ROW_LIMIT } from '../core/geometry'
 import { getSettings, accommodate } from '../core/settings'
 import {
-  drawTarget, drawHandCursor, drawSkeleton, drawDemoHand,
+  drawTarget, drawHandCursor, drawSkeleton, drawDemoHand, roundRect, hexA, PALETTE,
 } from '../core/draw'
 import { HAND_BONES, POSE_BONES } from '../core/vision'
 import {
   TrialMachine, pointersFor, handsFor, makeTargets, pulse, Trail,
-  contactError, crossedMidline, RETRY_LINES, PRAISE_LINES,
+  contactError, crossedMidline, spriteFor, RETRY_LINES, PRAISE_LINES,
 } from './base'
 import { resolveDifficulty } from '../core/adaptive'
+import { speakPhoneme } from '../core/tts'
+import { atLeastAsHard } from '../content'
 
 /**
  * @param {object} game catalogue entry; `game.config` holds:
@@ -54,6 +56,10 @@ import { resolveDifficulty } from '../core/adaptive'
  *   captions       show the item name under each target
  *   retries        how many wrong touches before the trial closes (default 2)
  *   promptHoldMs   minimum time the instruction stays up before touches count
+ *   minChoices     never fewer options than this, whatever the level says
+ *                  (Read & Find and Listen & Find always offer four)
+ *   minDistractors the easiest distractor setting this game may use, e.g.
+ *                  'related' so a memory game's wrong answers are plausible
  */
 export function tapEngine(game) {
   const cfg = {
@@ -104,28 +110,32 @@ export function tapEngine(game) {
       prompt,
       rng: api.rng,
       api,
-      choices: level.choices ?? 3,
-      distractorKind: level.distractors ?? 'related',
+      choices: Math.max(level.choices ?? 3, cfg.minChoices ?? 0),
+      distractorKind: atLeastAsHard(level.distractors ?? 'related', cfg.minDistractors),
     })
     if (!trial) return null
 
     const options = trial.options || []
-    const box = api.reachBox(level.eccentricity ?? 1)
+    const ecc = level.eccentricity ?? 1
+    const box = api.reachBox(ecc)
     // Six large bubbles cannot share a screen without touching, and touching
     // bubbles make a selection ambiguous — so the radius gives way to the
     // choice count rather than the other way round.
     const isRow = (trial.layout || cfg.layout) === 'row'
     const radius = fitRadius(options.length, spec.radius, isRow ? ROW_LIMIT : undefined)
-    // A scatter is random anyway, so of the arrangements this level allows,
-    // prefer one that does not put a target under the child's hand. A row is
-    // fixed by design; the gate below covers that, and level 1's single spot.
+    // A scatter is random anyway, so put the targets somewhere the hand is
+    // not: in this level's envelope when it has room, otherwise in a wider part
+    // of the child's own reach (core/arrival.js). A still hand must never be
+    // sitting on the answer when it appears. A row is fixed by design; the
+    // gate below covers that.
     const slots = isRow
       ? layoutRow(options.length, box, trial.rowY ?? 0.5, { radius })
-      : layoutClearOf(() => layoutSlots(options.length, box, radius, api.rng), lastPointers, {
-          stageW: lastStage?.stageW,
-          stageH: lastStage?.stageH,
-          clear: radius * 1.5,
-        })
+      : layoutAwayFrom(
+          (e) => layoutSlots(options.length, api.reachBox(e), radius, api.rng),
+          [ecc, Math.min(1, ecc + 0.3), 1],
+          lastPointers,
+          { stageW: lastStage?.stageW, stageH: lastStage?.stageH, clear: radius * 1.5 }
+        )
 
     targets = makeTargets(options, slots, {
       radius,
@@ -172,7 +182,7 @@ export function tapEngine(game) {
       targetId: trial.targetId,
       radius,
       windowMs: spec.windowMs,
-      showMs: spec.showMs,
+      showMs: Math.round(spec.showMs * (trial.showScale || 1)),
       choiceCount: options.length,
       distractorCount: Math.max(0, options.length - 1),
       hasReveal: Boolean(trial.reveal),
@@ -196,14 +206,19 @@ export function tapEngine(game) {
         })
         return
       }
-      void api.say(trial.promptText, {
+      const said = api.say(trial.promptText, {
         main: trial.promptText,
         sub: trial.promptSub,
         speak: trial.speakText,
       })
-      // Some askers play their own audio (a phoneme rather than a word), and
-      // must play it *after* the sentence so the two do not overlap.
-      if (trial.onPrompt) machine.clock.after(520, () => trial.onPrompt())
+      // Some questions are a sound (a phoneme rather than a word). It is said
+      // once the sentence has finished: the narrator speaks one thing at a
+      // time, so starting it on a timer used to cut the sentence off.
+      if (trial.phoneme) {
+        Promise.resolve(said).then(() => {
+          if (machine && !machine.ended && machine.trial === trial) void speakPhoneme(trial.phoneme)
+        })
+      }
       machine.clock.after(cfg.promptHoldMs, () => machine.setPhase('respond'))
     }
   }
@@ -401,8 +416,13 @@ export function tapEngine(game) {
       const trial = machine.trial
       const stage = machine.prompt || {}
 
-      // Memory reveal: only the stimulus, centred and large.
-      if (revealItems) {
+      // A scene the question is about (What's Missing's school bag): drawn in
+      // full while the child looks, then with a gap where the missing thing was.
+      if (trial.scene) drawScene(view, trial.scene, { gap: !revealItems && machine.phase !== 'feedback', p, s })
+
+      // Memory reveal: only the stimulus, centred and large. (A scene shows
+      // its own items, above.)
+      if (revealItems && !trial.scene) {
         const box = api.reachBox(0.5)
         const slots = layoutRow(revealItems.length, box, 0.5)
         revealItems.forEach((item, i) => {
@@ -420,7 +440,7 @@ export function tapEngine(game) {
             { pulse: p, highlight: true, reducedMotion: s.reducedMotion, highContrast: s.highContrast }
           )
         })
-      } else {
+      } else if (!revealItems) {
         const responding = machine.phase === 'respond'
         const highlightAnswer =
           machine.phase !== 'feedback' &&
@@ -503,6 +523,91 @@ export function tapEngine(game) {
 const HELD_HINT_MS = 1500
 const HELD_HINT_AGAIN_MS = 8000
 const HELD_HINT = 'Take your hand away, then touch it.'
+
+/**
+ * The thing a question is about, drawn behind the choices. Only the school bag
+ * so far: its items in a bag-shaped panel near the top, every one while the
+ * child looks, and afterwards the same bag with a "?" in the gap — so "which one
+ * is missing?" is asked about a bag the child can see.
+ */
+function drawScene(view, scene, { gap, p, s }) {
+  if (scene.kind !== 'bag') return
+  const ctx = view.ctx
+  const items = scene.items || []
+  const left = view.w * 0.14
+  const right = view.w * 0.86
+  const w = right - left
+  const handleR = Math.min(w * 0.12, view.short * 0.07)
+  // Below the instruction bar, handle and all.
+  const top = Math.max(view.h * 0.14, (view.safeTop || 0) + view.short * 0.03) + handleR
+  const bottom = view.h * 0.68
+  if (bottom - top < view.short * 0.18) return
+  const h = bottom - top
+  const cols = items.length <= 4 ? items.length : Math.ceil(items.length / 2)
+  const rows = items.length <= 4 ? 1 : 2
+  const r = Math.min(view.short * 0.085, w / (cols * 2.5), (h * 0.78) / (rows * 2.7))
+
+  ctx.save()
+  // The bag: a body, a flap line and a handle, in a colour no option uses.
+  ctx.lineWidth = Math.max(4, view.short * 0.012)
+  ctx.strokeStyle = 'rgba(255,190,120,0.9)'
+  ctx.beginPath()
+  ctx.arc(left + w / 2, top + handleR * 0.2, handleR, Math.PI, 0)
+  ctx.stroke()
+  ctx.fillStyle = 'rgba(120,64,24,0.62)'
+  roundRect(ctx, left, top, w, h, view.short * 0.04)
+  ctx.fill()
+  ctx.stroke()
+  ctx.strokeStyle = 'rgba(255,190,120,0.45)'
+  ctx.beginPath()
+  ctx.moveTo(left + view.short * 0.03, top + h * 0.16)
+  ctx.lineTo(right - view.short * 0.03, top + h * 0.16)
+  ctx.stroke()
+  const fs = Math.max(12, view.short * 0.032)
+  ctx.font = `800 ${fs}px Fredoka, system-ui, sans-serif`
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'middle'
+  ctx.fillStyle = '#fff'
+  ctx.fillText(`🎒 ${scene.label || ''}`.trim(), left + fs * 0.7, top + h * 0.08)
+  ctx.restore()
+
+  const innerTop = top + h * 0.2
+  const innerH = h * 0.8
+  items.forEach((item, i) => {
+    const row = rows === 1 ? 0 : Math.floor(i / cols)
+    const inRow = rows === 1 ? items.length : row === 0 ? cols : items.length - cols
+    const col = rows === 1 ? i : i - row * cols
+    const cx = left + (w * (col + 0.5)) / inRow
+    const cy = innerTop + (innerH * (row + 0.5)) / rows
+    const t = {
+      id: `scene-${i}`,
+      x: cx / view.w,
+      y: cy / view.h,
+      radius: r / view.short,
+      color: PALETTE_FOR(i),
+      sprite: spriteFor(item, 'emoji'),
+      caption: item.label,
+    }
+    if (gap && i === scene.hole) {
+      // The gap: a dashed ring and a question mark where the missing thing sat.
+      ctx.save()
+      ctx.setLineDash([view.short * 0.012, view.short * 0.01])
+      ctx.lineWidth = Math.max(3, view.short * 0.008)
+      ctx.strokeStyle = hexA(PALETTE.yellow, 0.9)
+      ctx.beginPath()
+      ctx.arc(cx, cy, r * (1 + (s.reducedMotion ? 0 : p * 0.06)), 0, Math.PI * 2)
+      ctx.stroke()
+      ctx.font = `800 ${r * 1.1}px Fredoka, system-ui, sans-serif`
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillStyle = hexA(PALETTE.yellow, 0.95)
+      ctx.fillText('?', cx, cy)
+      ctx.restore()
+      return
+    }
+    drawTarget(view, t, { pulse: p, reducedMotion: s.reducedMotion, highContrast: s.highContrast })
+  })
+}
 
 const PALETTE_ORDER = ['blue', 'green', 'orange', 'purple', 'teal', 'pink']
 const PALETTE_FOR = (i) => PALETTE_ORDER[i % PALETTE_ORDER.length]

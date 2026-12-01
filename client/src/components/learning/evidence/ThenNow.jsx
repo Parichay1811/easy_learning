@@ -1,11 +1,11 @@
 import { useTranslation } from "react-i18next";
 import { FaInfoCircle } from "react-icons/fa";
-import { ChartCard, fmtPercent, fmtDate } from "../../dashboard";
+import { ChartCard, fmtPercent, fmtDate, localDay } from "../../dashboard";
 import { SUBJECT_META, subjectName, levelLabel } from "../levels";
 import { SMALL_N } from "./model";
 import c from "./evidence.module.css";
 
-const day = (at) => (at ? fmtDate(String(at).slice(0, 10), { style: "day" }) : "");
+const day = (at) => (at ? fmtDate(localDay(at), { style: "day" }) : "");
 
 function Line({ label, data, kind, t }) {
   if (!data) {

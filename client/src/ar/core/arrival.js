@@ -22,6 +22,12 @@
  * small or slow movement must still be able to play, and leaving a zone is the
  * smallest movement that is unmistakably a new reach.
  *
+ * A hand that tracking loses is not a hand that left. A still hand on a phone's
+ * light hand model drops out for a second now and then and comes back in the
+ * same place; that used to let the hold lapse, so a parked hand still won its
+ * turns, one dropout at a time. Now only a hand that comes back somewhere
+ * *else* has left.
+ *
  * Pure: no DOM, no clock of its own. `now` is game time, passed in.
  */
 import { aspectDist } from './geometry.js'
@@ -36,7 +42,8 @@ export class ArrivalGate {
    *   over a single dropped tracking frame, which would otherwise look exactly
    *   like the hand leaving.
    * @param {number} [opts.lostMs] with no hand in view at all for this long,
-   *   the hold lapses: whatever comes back into the picture is a new reach.
+   *   the hand is treated as gone: when one comes back *outside* the zone the
+   *   target is open at once. One that comes back inside it never left.
    */
   constructor(opts = {}) {
     this.zoneScale = opts.zoneScale ?? 1.3
@@ -87,22 +94,21 @@ export class ArrivalGate {
       if (!h) continue
       if (!seen) {
         // No hand in view. Not evidence that it left — tracking drops out — so
-        // only a long absence lets go.
+        // nothing is decided until a hand is seen again.
         h.clearSince = null
         if (h.lostSince == null) h.lostSince = now
-        if (now - h.lostSince >= this.lostMs) {
-          this.held.delete(t.id)
-          released.push(t.id)
-        }
         continue
       }
+      const wasGone = h.lostSince != null && now - h.lostSince >= this.lostMs
       h.lostSince = null
       if (this._inside(t, pointers, stageW, stageH)) {
+        // Back where it was resting (or never gone): still the same hand.
         h.clearSince = null
         continue
       }
       if (h.clearSince == null) h.clearSince = now
-      if (now - h.clearSince >= this.clearMs) {
+      // Gone a while and back somewhere else: it has already come away.
+      if (wasGone || now - h.clearSince >= this.clearMs) {
         this.held.delete(t.id)
         released.push(t.id)
       }
@@ -170,6 +176,40 @@ export function layoutClearOf(makeLayout, pointers, opts) {
     const gap = clearance(next, pointers, stageW, stageH)
     if (gap > bestGap) {
       best = next
+      bestGap = gap
+    }
+  }
+  return best
+}
+
+/**
+ * Targets appear away from where the hand already is, even at level 1.
+ *
+ * `layoutClearOf` only chooses among the level's own arrangements, and at level
+ * 1 those are all the same central spot — so a hand parked in the middle had
+ * every target appear under it, turn after turn, and only the hold stood
+ * between it and a round that played itself. Here, when the level's envelope
+ * has no spot clear of the hand, the next wider envelope is tried, and then the
+ * next. Every one of them is still inside the child's own measured reach
+ * (`eccs` are fractions of it), so a target never lands somewhere they cannot
+ * get to; it just lands somewhere they have to go.
+ *
+ * @param {(ecc:number) => Array<{x:number,y:number}>} makeLayoutAt the engine's
+ *   layout call for a given share of the reach envelope
+ * @param {number[]} eccs the shares to try, the level's own first
+ * @param {Array<{x:number,y:number}|null>} pointers where the hands are now
+ * @param {{stageW:number, stageH:number, clear:number, tries?:number}} opts
+ */
+export function layoutAwayFrom(makeLayoutAt, eccs, pointers, opts) {
+  const { stageW, stageH, clear } = opts
+  let best = null
+  let bestGap = -1
+  for (const ecc of eccs) {
+    const slots = layoutClearOf(() => makeLayoutAt(ecc), pointers, opts)
+    const gap = clearance(slots, pointers || [], stageW, stageH)
+    if (gap >= clear) return slots
+    if (gap > bestGap) {
+      best = slots
       bestGap = gap
     }
   }

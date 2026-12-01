@@ -216,27 +216,30 @@
   padding-bottom: 2px;
 }
 
-/* One grid for the year: a column per week, a narrow gap column between two
-   months (HistoryTab.jsx builds the columns), the month names in the first
-   row and Monday..Sunday below. Cells grow with the room there is, up to
-   --cell-max; when a year does not fit (a phone) the grid scrolls sideways. */
+/* One grid for the year, like LeetCode's calendar: a column per week, a
+   narrow gap column between two months (HistoryTab.jsx builds the columns),
+   Monday..Sunday in rows 1-7 and the month names under them in row 8. Square
+   days of one size; centred when the year fits, scrolling sideways inside the
+   card when it does not (a phone). */
 .heatGrid {
-  --cell-min: 11px;
-  --cell-max: 17px;
+  --cell: 12px;
   --gap: 3px;
-  --month-gap: 5px;
+  --month-gap: 7px;
   display: grid;
-  grid-template-rows: 16px;
-  grid-auto-rows: auto;
+  grid-template-rows: repeat(7, var(--cell)) 18px;
   gap: var(--gap);
-  width: 100%;
-  min-width: min-content;
-  justify-content: start;
+  width: max-content;
+  margin-inline: auto;
   padding: 2px;
+}
+@media (min-width: 1100px) and (min-height: 700px) {
+  .heatGrid { --cell: 14px; --month-gap: 8px; }
 }
 
 .month {
-  justify-self: center;
+  justify-self: start;
+  align-self: end;
+  padding-inline-start: 1px;
   color: var(--d-muted);
   font: 600 0.68rem/16px var(--d-font);
   letter-spacing: 0;
@@ -244,24 +247,23 @@
 }
 
 .cell, .swatch {
-  border-radius: 4px;
+  border-radius: 3px;
   background: var(--d-h0);
-  box-shadow: inset 0 0 0 1px rgba(31, 64, 120, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(31, 64, 120, 0.05);
 }
 .cell {
   display: block;
-  width: 100%;
-  min-width: 0;
-  aspect-ratio: 1;
+  width: var(--cell);
+  height: var(--cell);
   padding: 0;
   border: 0;
   cursor: pointer;
 }
 .swatch { display: inline-block; width: 11px; height: 11px; }
-.cell[data-l="1"], .swatch[data-l="1"] { background: var(--d-h1); }
-.cell[data-l="2"], .swatch[data-l="2"] { background: var(--d-h2); }
-.cell[data-l="3"], .swatch[data-l="3"] { background: var(--d-h3); }
-.cell[data-l="4"], .swatch[data-l="4"] { background: var(--d-h4); }
+.cell[data-l="1"], .swatch[data-l="1"] { background: var(--d-h1); box-shadow: none; }
+.cell[data-l="2"], .swatch[data-l="2"] { background: var(--d-h2); box-shadow: none; }
+.cell[data-l="3"], .swatch[data-l="3"] { background: var(--d-h3); box-shadow: none; }
+.cell[data-l="4"], .swatch[data-l="4"] { background: var(--d-h4); box-shadow: none; }
 /* Today: a ring, so "today" is easy to find (and to check against the date). */
 .cell[data-today] { box-shadow: inset 0 0 0 2px var(--d-ink); }
 .cell:hover { outline: 2px solid var(--d-ink); outline-offset: 1px; }
@@ -305,7 +307,7 @@
   .chartCard h3 { font-size: 0.95rem; }
   .heatFoot { font-size: 0.7rem; }
   .legend { display: none; }
-  .heatGrid { --cell-max: 11px; --gap: 2px; --month-gap: 4px; grid-template-rows: 14px; }
+  .heatGrid { --cell: 10px; --gap: 2px; --month-gap: 5px; grid-template-rows: repeat(7, var(--cell)) 14px; }
   .month { line-height: 14px; }
   .year { min-height: 34px; }
 }

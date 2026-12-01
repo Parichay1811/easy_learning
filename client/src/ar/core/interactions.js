@@ -15,7 +15,7 @@
  *    contact happened, so latency (cognitive) and movement time (motor) never
  *    get conflated.
  */
-import { aspectDist, clamp, pathEfficiency, angleAt } from './geometry'
+import { aspectDist, clamp, pathEfficiency } from './geometry'
 import { POSE } from './vision'
 
 /**
@@ -137,8 +137,15 @@ export class DwellSelector {
  * continuous progress and can be broken and restarted.
  */
 export class HoldTimer {
-  constructor(holdMs = 1500) {
+  /**
+   * @param {number} holdMs
+   * @param {{decay?: number}} [opts] how fast progress drains while outside, as
+   *   a multiple of how fast it builds (2 by default). The posture games use 1:
+   *   a child wobbling out of a pose for a moment should not lose much.
+   */
+  constructor(holdMs = 1500, opts = {}) {
     this.holdMs = holdMs
+    this.decay = opts.decay ?? 2
     this.elapsed = 0
     this.breaks = 0
     this.wasIn = false
@@ -161,7 +168,7 @@ export class HoldTimer {
         this.breaks++
         justBroke = true
       }
-      this.elapsed = Math.max(0, this.elapsed - dt * 1000 * 2)
+      this.elapsed = Math.max(0, this.elapsed - dt * 1000 * this.decay)
     }
     this.wasIn = isInside
     const progress = clamp(this.elapsed / Math.max(this.holdMs, 1), 0, 1)
@@ -172,77 +179,10 @@ export class HoldTimer {
 }
 
 /**
- * Grab + drag: pinch (or closed fist, for children who cannot oppose the thumb)
- * picks an object up, releasing drops it. Used by the sorting / tidying games.
+ * Grab + drag lives in grab.js: pure, and tested, because letting go has to be
+ * a decision rather than a flicker of the hand tracker.
  */
-export class GrabController {
-  constructor(opts = {}) {
-    this.grabRadiusScale = opts.grabRadiusScale ?? 1.3
-    this.mode = opts.mode ?? 'pinch' // 'pinch' | 'fist' | 'either'
-    this.held = null // { id, offsetX, offsetY, side, grabbedAt, path: [] }
-  }
-
-  isClosed(hand) {
-    if (!hand) return false
-    if (this.mode === 'pinch') return hand.pinching
-    if (this.mode === 'fist') return hand.gesture === 'fist'
-    return hand.pinching || hand.gesture === 'fist'
-  }
-
-  reset() {
-    this.held = null
-  }
-
-  /**
-   * @returns {{grabbed:object|null, dropped:object|null, held:object|null, position:{x,y}|null}}
-   */
-  step(items, hands, ctx) {
-    const { stageW, stageH, now } = ctx
-
-    if (this.held) {
-      const hand = hands.find((h) => h?.side === this.held.side) || hands[0]
-      if (!hand || !this.isClosed(hand)) {
-        const dropped = { ...this.held, releasedAt: now }
-        this.held = null
-        return { grabbed: null, dropped, held: null, position: dropped.position ?? null }
-      }
-      const position = {
-        x: clamp(hand.palm.x + this.held.offsetX, 0, 1),
-        y: clamp(hand.palm.y + this.held.offsetY, 0, 1),
-      }
-      this.held.position = position
-      this.held.path.push(position)
-      if (this.held.path.length > 400) this.held.path.shift()
-      return { grabbed: null, dropped: null, held: this.held, position }
-    }
-
-    for (const hand of hands) {
-      if (!this.isClosed(hand)) continue
-      let nearest = null
-      for (const item of items) {
-        if (!item || item.disabled) continue
-        const d = aspectDist(hand.palm, item, stageW, stageH)
-        const r = (item.radius ?? 0.09) * this.grabRadiusScale
-        if (d <= r && (!nearest || d < nearest.d)) nearest = { item, d }
-      }
-      if (nearest) {
-        this.held = {
-          id: nearest.item.id,
-          item: nearest.item,
-          side: hand.side,
-          offsetX: nearest.item.x - hand.palm.x,
-          offsetY: nearest.item.y - hand.palm.y,
-          grabbedAt: now,
-          position: { x: nearest.item.x, y: nearest.item.y },
-          path: [{ x: nearest.item.x, y: nearest.item.y }],
-        }
-        return { grabbed: this.held, dropped: null, held: this.held, position: this.held.position }
-      }
-    }
-
-    return { grabbed: null, dropped: null, held: null, position: null }
-  }
-}
+export { GrabController } from './grab.js'
 
 /**
  * Path tracing (Trace the Road, Air Writing, Shape Drawing, AR Maze).
@@ -442,57 +382,11 @@ export class ReachRecorder {
 }
 
 /**
- * Body-posture imitation (Mirror Me, Copy My Gesture, Fast vs Slow).
- * Compares joint *angles*, not positions, so it works regardless of the child's
- * height, distance from the camera or where they stand in the frame.
+ * Body-posture imitation (Mirror Me, Copy My Gesture) lives in bodyChecks.js,
+ * which is pure and tested with made-up bodies. Re-exported here so engines
+ * keep one place to import the interaction primitives from.
  */
-const POSTURE_JOINTS = [
-  ['leftElbow', POSE.LEFT_SHOULDER, POSE.LEFT_ELBOW, POSE.LEFT_WRIST],
-  ['rightElbow', POSE.RIGHT_SHOULDER, POSE.RIGHT_ELBOW, POSE.RIGHT_WRIST],
-  ['leftShoulder', POSE.LEFT_HIP, POSE.LEFT_SHOULDER, POSE.LEFT_ELBOW],
-  ['rightShoulder', POSE.RIGHT_HIP, POSE.RIGHT_SHOULDER, POSE.RIGHT_ELBOW],
-]
-
-export function posture(pose) {
-  if (!pose?.lm) return null
-  const out = {}
-  for (const [name, a, b, c] of POSTURE_JOINTS) {
-    out[name] = angleAt(pose.lm[a], pose.lm[b], pose.lm[c])
-  }
-  // Wrist height relative to the shoulder line, normalised by shoulder width —
-  // distinguishes "arms up" from "arms out" where elbow angle alone cannot.
-  const sw = pose.shoulderWidth || 0.2
-  out.leftWristRise = (pose.shoulderMid.y - pose.lm[POSE.LEFT_WRIST].y) / sw
-  out.rightWristRise = (pose.shoulderMid.y - pose.lm[POSE.RIGHT_WRIST].y) / sw
-  out.leftWristSpread = (pose.lm[POSE.LEFT_WRIST].x - pose.shoulderMid.x) / sw
-  out.rightWristSpread = (pose.lm[POSE.RIGHT_WRIST].x - pose.shoulderMid.x) / sw
-  return out
-}
-
-/**
- * @param {object} target a posture spec: joint name -> {value, tol} or number
- * @returns {{score:number, matched:boolean, perJoint:object}} score 0..1
- */
-export function matchPosture(pose, target, opts = {}) {
-  const cur = posture(pose)
-  if (!cur) return { score: 0, matched: false, perJoint: {} }
-  const threshold = opts.threshold ?? 0.72
-  const perJoint = {}
-  let total = 0
-  let n = 0
-  for (const [joint, spec] of Object.entries(target)) {
-    if (cur[joint] == null) continue
-    const want = typeof spec === 'number' ? spec : spec.value
-    const tol = typeof spec === 'number' ? (joint.includes('Rise') || joint.includes('Spread') ? 0.55 : 32) : spec.tol
-    const err = Math.abs(cur[joint] - want)
-    const s = clamp(1 - err / tol, 0, 1)
-    perJoint[joint] = { current: Math.round(cur[joint] * 10) / 10, want, score: Math.round(s * 100) / 100 }
-    total += s
-    n++
-  }
-  const score = n ? total / n : 0
-  return { score, matched: score >= threshold, perJoint }
-}
+export { posture, matchPosture } from './bodyChecks.js'
 
 /**
  * Movement magnitude over a sliding window — the Red Light / Green Light

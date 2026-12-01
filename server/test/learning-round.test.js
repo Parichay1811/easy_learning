@@ -252,6 +252,14 @@ test('guardian/teacher input is validated strictly', () => {
   assert.ok(adultUpdate({ diagnosis: 'dyslexia' }).errors.length, 'no diagnosis field exists')
 })
 
+test('a Warrior round keeps to markable questions when a round of them exists', () => {
+  const { scoredPool } = require('../services/learning/actions')
+  const pool = [...Array.from({ length: 10 }, (_, i) => ({ id: `g${i}`, graded: true })), { id: 'open1', graded: false }, { id: 'open2', graded: false }]
+  assert.deepEqual(scoredPool(pool, 10).map((q) => q.id), pool.slice(0, 10).map((q) => q.id))
+  assert.equal(scoredPool(pool, 11).length, pool.length, 'too few markable ones: the whole pool (a round is never short)')
+  assert.equal(scoredPool([], 10).length, 0)
+})
+
 test('server support settings mirror the client PREF_FIELDS exactly', async () => {
   const { PREF_FIELDS } = await import(path.join(__dirname, '..', '..', 'client', 'src', 'utils', 'learnerPrefs.js'))
   const client = PREF_FIELDS.map((f) => ({ key: f.key, type: f.type, ...(f.type === 'range' ? { min: f.min, max: f.max } : {}), ...(f.type === 'choice' ? { options: f.options } : {}) }))

@@ -121,8 +121,21 @@ html.embedded { --chrome: 215px; }
 .subject-text b { font-size: clamp(16px, 1.25vw, 19px); font-weight: 700; line-height: 1.2; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .chev { flex: none; width: 20px; height: 20px; fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.2s; }
 .subject-btn[aria-expanded='true'] .chev { transform: rotate(180deg); }
-.related { position: absolute; z-index: 20; left: 0; top: calc(100% + 6px); width: max(100%, min(340px, 100vw - 24px)); margin: 0; padding: 6px; list-style: none; border-radius: 18px; background: #fff; color: var(--text); box-shadow: 0 16px 40px rgba(10, 30, 15, 0.35); max-height: min(62vh, 540px); overflow-y: auto; overscroll-behavior: contain; }
+.related { position: absolute; z-index: 20; left: 0; top: calc(100% + 6px); width: max(100%, min(360px, 100vw - 24px)); display: flex; flex-direction: column; border-radius: 18px; background: #fff; color: var(--text); box-shadow: 0 16px 40px rgba(10, 30, 15, 0.35); max-height: min(66vh, 560px); max-height: min(66dvh, 560px); overflow: hidden; }
 .related[hidden] { display: none; }
+/* The search box stays on top; the rows under it scroll. 16px: a phone does not zoom in on it. */
+.pk-search { flex: none; display: flex; align-items: center; gap: 8px; margin: 8px 8px 4px; padding: 0 6px 0 12px; border: 2px solid #e3e9ff; border-radius: 999px; background: #f7f9ff; }
+.pk-search:focus-within { border-color: var(--brand); background: #fff; box-shadow: 0 0 0 3px rgba(108, 99, 255, 0.18); }
+.pk-search svg { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--text-soft); stroke-width: 2.4; stroke-linecap: round; }
+.pk-search input { flex: 1; min-width: 0; min-height: 42px; padding: 0; border: 0; outline: none; background: none; font: inherit; font-size: 16px; color: var(--text); }
+.pk-search input::placeholder { color: var(--text-faint); }
+.pk-list { flex: 1 1 auto; min-height: 0; margin: 0; padding: 2px 6px 6px; list-style: none; overflow-y: auto; overscroll-behavior: contain; }
+/* A subject's name over the topics found in it. */
+.related .pk-subject { display: flex; align-items: center; gap: 8px; margin-top: 6px; padding: 6px 8px 2px; font-size: 13.5px; font-weight: 700; color: var(--purple-2); border-top: 2px solid #eef0ff; }
+.related .pk-subject:first-child { margin-top: 0; border-top: 0; }
+.related .pk-subject .pk-icon { width: 28px; height: 28px; font-size: 16px; border-radius: 9px; }
+.pk-title b { color: var(--purple-2); font-weight: 700; }
+.related li button.pk-ask { display: flex; align-items: center; gap: 10px; min-height: 52px; font-weight: 600; color: var(--blue-2); }
 /* The open list is wider than the card and hangs over the board, which is a later panel
    (and, once the panels have slid in, a layer of its own): the rail comes forward for it. */
 .rail:has(.related:not([hidden])) { z-index: 7; }
@@ -143,7 +156,7 @@ html.embedded { --chrome: 215px; }
 .pk-title { min-width: 0; }
 .pk-ages { flex: none; font-size: 12px; font-weight: 600; color: var(--text-soft); white-space: nowrap; }
 .related li button.pk-back { font-weight: 700; color: var(--blue-2); }
-.related li:has(> .pk-back) { position: sticky; top: -6px; z-index: 1; margin: -6px -6px 0; padding: 6px 6px 2px; background: #fff; border-radius: 18px 18px 0 0; }
+.related li:has(> .pk-back) { position: sticky; top: -2px; z-index: 1; margin: -2px -6px 0; padding: 2px 6px; background: #fff; }
 .related :focus-visible, .notes :focus-visible { outline-color: #1971c2; }
 
 /* The lesson menu: a white card of rows, the current one tinted. */
@@ -182,6 +195,21 @@ html.embedded { --chrome: 215px; }
 .source::after { content: ' ↗'; }
 .source:hover, .source:focus-visible { background: rgba(13, 21, 48, 0.9); color: #fff; }
 .source[hidden] { display: none; }
+
+/* This session's boards, on the board's other corner: ‹ Board 2 of 5 ›. A dot on ›
+   (and on "Lesson Board") says a new answer is waiting there. */
+.board-nav { position: absolute; z-index: 4; left: 12px; bottom: 10px; display: flex; align-items: center; gap: 4px; padding: 3px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.28); background: rgba(13, 21, 48, 0.78); color: #dfe7ff; }
+.board-nav[hidden] { display: none; }
+.board-nav button { position: relative; flex: none; width: 34px; height: 34px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; cursor: pointer; background: rgba(255, 255, 255, 0.12); color: #fff; }
+.board-nav button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.26); }
+.board-nav button:disabled { opacity: 0.35; cursor: default; }
+.board-nav svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.board-pos { padding: 0 4px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.board-nav button.has-new::after { content: ''; position: absolute; top: 1px; right: 1px; width: 10px; height: 10px; border-radius: 50%; background: #ff9d3b; box-shadow: 0 0 0 2px #fff; }
+.menu-item.has-new { position: relative; }
+.menu-item.has-new::after { content: 'New'; position: absolute; top: 50%; right: 8px; transform: translateY(-50%); padding: 1px 7px 2px; border-radius: 999px; background: #f2760c; color: #fff; font-size: 11px; font-weight: 700; line-height: 1.3; }
+/* Fingers need bigger buttons. */
+@media (pointer: coarse) { .board-nav button { width: 40px; height: 40px; } }
 
 /* The robot on the start screen; its mouth follows the voice. */
 .orb-slot { position: relative; display: grid; place-items: center; }
@@ -235,6 +263,10 @@ html.embedded { --chrome: 215px; }
 .note-open b, .note-open small { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .note-open b { font-size: 15px; font-weight: 600; }
 .note-open small { font-size: 12.5px; color: var(--text-soft); }
+.note-open small.note-blank { font-style: italic; color: var(--text-faint); }
+.notes-switch { display: flex; flex-direction: column; gap: 6px; margin-bottom: 4px; }
+.notes select { width: 100%; min-height: 44px; padding: 8px 12px; border: 2px solid #e3e9ff; border-radius: 12px; background: #f8faff; font: inherit; font-size: 16px; color: var(--text); cursor: pointer; }
+.notes select:focus { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(108, 99, 255, 0.18); outline: none; }
 .notes-icon.note-del { background: #fff1f0; color: var(--red-2); }
 .notes-icon.note-del:hover { background: #ffdcd9; }
 .notes-group + .notes-group { margin-top: 14px; }
@@ -256,6 +288,8 @@ html.embedded { --chrome: 215px; }
 .notes-undo button { flex: none; min-height: 36px; padding: 4px 16px; border: 0; border-radius: 999px; cursor: pointer; background: var(--orange-edge); color: #fff; font-weight: 700; }
 .notes-foot { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding-bottom: 4px; }
 .notes-foot .card-btn { align-self: auto; }
+/* A narrow card: New note, Delete and Done still fit on one row. */
+@media (max-width: 480px) { .notes-foot { gap: 8px; } .notes-foot .card-btn { padding: 9px 16px; font-size: 15px; } }
 .notes-hint { flex: none; margin: 0; font-size: 12.5px; font-weight: 500; color: var(--text-faint); text-align: center; }
 /* A short screen (a phone on its side): the note being written leaves room for Done under it. */
 @media (max-height: 520px) {
@@ -314,9 +348,10 @@ body:not(.started) .stage { opacity: 0; pointer-events: none; }
 
 /* Tablets, and any upright screen: the menu becomes a row of pills above the
    board, so the board has the whole width. The board is always in view here,
-   so no "Lesson Board" pill while it shows the lesson; when the key concepts
-   or an activity have the board (body[data-view], app.js) the pill is the way
-   back, added after the others so the one just tapped stays where it was.
+   so no "Lesson Board" pill while it shows the lesson; when the key concepts,
+   an activity, an earlier board or the notes card have it (body[data-lesson],
+   app.js) the pill is the way back, added after the others so the one just
+   tapped stays where it was.
    The pills wrap onto a second row when narrow. */
 @media (max-width: 1100px) and (min-height: 521px), (orientation: portrait) {
   .stage { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "rail" "board"; }
@@ -324,7 +359,7 @@ body:not(.started) .stage { opacity: 0; pointer-events: none; }
   .subject { flex: none; width: clamp(200px, 28vw, 270px); }
   .menu { display: flex; flex-wrap: wrap; align-content: center; gap: 4px 6px; padding: 6px; overflow: visible; flex: 1; }
   .menu li:first-child { order: 1; }
-  body[data-view='board'] .menu li:first-child { display: none; }
+  body[data-lesson='true'] .menu li:first-child { display: none; }
   .menu li + li .menu-item { margin-top: 0; }
   .menu-item { white-space: nowrap; padding: 7px 12px; }
 }
@@ -354,6 +389,9 @@ body:not(.started) .stage { opacity: 0; pointer-events: none; }
   .holo { border-width: 7px; border-radius: 14px; }
   .sticky { top: 6px; right: 8px; font-size: 11px; padding: 3px 8px 4px; }
   .source { right: 6px; bottom: 5px; font-size: 11px; padding: 2px 9px; }
+  .board-nav { left: 6px; bottom: 5px; padding: 2px; }
+  .board-nav button { width: 30px; height: 30px; }
+  .board-pos { font-size: 11px; }
   .dock { gap: 8px; }
   .ask { padding: 3px 3px 3px 12px; border-width: 2px; gap: 8px; }
   .ask .spark { width: 18px; height: 18px; }
@@ -399,6 +437,8 @@ body:not(.started) .stage { opacity: 0; pointer-events: none; }
   .sticky { top: -14px; right: 6px; max-width: none; white-space: nowrap; font-size: 12px; padding: 4px 10px 5px; }
   .sticky::before { top: -6px; width: 26px; height: 10px; }
   .source { right: 10px; bottom: -11px; font-size: 11.5px; background: rgba(13, 21, 48, 0.92); }
+  /* On the frame's bottom edge, like the source, clear of the lesson. */
+  .board-nav { left: 8px; bottom: -16px; background: rgba(13, 21, 48, 0.94); }
 
   /* The rest of the lesson menu (concepts, notes, activities, games) as tiles. */
   .menu { order: 3; flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 8px; }

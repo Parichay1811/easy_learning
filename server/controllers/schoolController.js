@@ -495,14 +495,8 @@ const listInvites = h(async (req, res) => {
   res.json({ success: true, parents: rows, counts, total: rows.length })
 })
 
-const inviteHtml = ({ school, children, link }) => `
-<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.6;color:#1f2937;max-width:520px">
-  <p>Hello,</p>
-  <p><strong>${esc(school)}</strong> uses Learnigo and invites you to follow ${children.length ? `<strong>${esc(children.join(', '))}</strong>'s` : "your child's"} learning.</p>
-  <p>Sign in with <strong>this email address</strong> and you are connected straight away. No code needed.</p>
-  <p><a href="${esc(link)}" style="display:inline-block;background:#3d9bff;color:#fff;padding:12px 20px;border-radius:12px;text-decoration:none;font-weight:bold">Open Learnigo</a></p>
-  <p style="color:#6b7280;font-size:14px">If you weren't expecting this, you can ignore this email.</p>
-</div>`
+// The invitation email itself lives with the rest of adding a parent (services/schoolParents.js).
+const { inviteHtml } = require('../services/schoolParents')
 
 // Send (or resend) invites: { parentIds } | { studentIds } | { all: true, onlyNew: true }.
 const sendInvites = h(async (req, res) => {

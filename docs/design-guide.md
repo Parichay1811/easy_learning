@@ -245,8 +245,10 @@ content).
 **Round system**: every module/game caps a round at exactly 10 questions (not infinite
 cycling). 1 star per correct answer. "Warrior mode" is "beat your own best": it passes at
 60% of the round (`client/src/utils/warrior.js` `warriorPassMark`), shows the learner's own
-best, has no clock unless the learner turns one on, and the clock never costs a star (no
-speed bonus; docs/learning/GAME-ROADMAP.md G-005). On the last question a `RoundComplete` overlay
+best, and has the Normal clock unless the learner chose More time or No clock
+(`utils/learnerPrefs.js` `timer` / `timerSet`). A question whose clock runs out closes as
+"Time's up": no star, the right answer shown, Next (QuestionCard `locked`). No speed bonus
+(docs/learning/GAME-ROADMAP.md G-005). On the last question a `RoundComplete` overlay
 (`client/src/components/RoundComplete/`) shows the result and calls `logRound`.
 
 **Session/round logging pattern used in every module component**: accumulate progress in

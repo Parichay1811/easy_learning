@@ -19,8 +19,10 @@
  *     is readable without knowing which scenario it came from.
  *
  * `kind` is one of 'social', 'emotion', 'safety', 'help' — the four the game
- * catalogue asks for by name. Five of each, so every game has a pool deep
- * enough that a session does not repeat itself.
+ * catalogue asks for by name. Ten each of social, safety and help, which is at
+ * least one round of What Should I Do? (10 turns), Stop, Think, Do and Ask For
+ * Help (8 each): askScenario deals them like cards, so none comes round twice
+ * in a round. With five, a ten-turn round had to ask every one twice.
  *
  * Language rules: short concrete sentences, present tense, no idioms, and no
  * apostrophes in labels (a child reading along stumbles on them, and TTS
@@ -94,6 +96,71 @@ export const SCENARIOS = {
       { id: 'bump-push-back', label: 'Push them back', emoji: '😡', correct: false, why: 'Pushing back can hurt them.' },
       { id: 'bump-shout', label: 'Shout at them', emoji: '📢', correct: false, why: 'Shouting is too big for a small bump.' },
       { id: 'bump-cry', label: 'Start crying', emoji: '😢', correct: false, why: 'A small bump does not need tears.' },
+    ],
+  },
+
+  'new-child': {
+    id: 'new-child',
+    kind: 'social',
+    prompt: 'A new child is standing on their own at break time. What should you do?',
+    emoji: '🧒',
+    options: [
+      { id: 'newchild-invite', label: 'Ask them to play with you', emoji: '🤝', correct: true, why: 'Being asked to play helps them feel welcome.' },
+      { id: 'newchild-ignore', label: 'Walk past them', emoji: '🚶', correct: false, why: 'Being left out feels lonely.' },
+      { id: 'newchild-stare', label: 'Stare at them', emoji: '👀', correct: false, why: 'Staring can make somebody feel shy.' },
+      { id: 'newchild-whisper', label: 'Whisper about them', emoji: '🤫', correct: false, why: 'Whispering about somebody is unkind.' },
+    ],
+  },
+
+  'broke-toy': {
+    id: 'broke-toy',
+    kind: 'social',
+    prompt: 'You broke a toy that belongs to your friend. What should you do?',
+    emoji: '🧸',
+    options: [
+      { id: 'broke-say-sorry', label: 'Tell them and say sorry', emoji: '🗣️', correct: true, why: 'Saying sorry is honest and kind.' },
+      { id: 'broke-hide-it', label: 'Hide the toy', emoji: '🙈', correct: false, why: 'Hiding it is not honest.' },
+      { id: 'broke-blame', label: 'Say somebody else did it', emoji: '👉', correct: false, why: 'Blaming somebody else is not fair.' },
+      { id: 'broke-run', label: 'Run away', emoji: '🏃', correct: false, why: 'Your friend still needs to know.' },
+    ],
+  },
+
+  'no-crayons': {
+    id: 'no-crayons',
+    kind: 'social',
+    prompt: 'Your friend has no crayons for drawing. What should you do?',
+    emoji: '🖍️',
+    options: [
+      { id: 'crayons-share', label: 'Share your crayons', emoji: '🤲', correct: true, why: 'Sharing means you can both draw.' },
+      { id: 'crayons-keep', label: 'Keep them all for you', emoji: '🙅', correct: false, why: 'Your friend would be left out.' },
+      { id: 'crayons-laugh', label: 'Laugh at them', emoji: '😂', correct: false, why: 'Laughing would make them sad.' },
+      { id: 'crayons-go-away', label: 'Tell them to go away', emoji: '👋', correct: false, why: 'That would hurt their feelings.' },
+    ],
+  },
+
+  'lunch-line': {
+    id: 'lunch-line',
+    kind: 'social',
+    prompt: 'Everybody is waiting in a line for lunch. What should you do?',
+    emoji: '🍽️',
+    options: [
+      { id: 'line-wait', label: 'Wait for your turn at the back', emoji: '⏳', correct: true, why: 'Waiting your turn is fair to everybody.' },
+      { id: 'line-push-in', label: 'Push in at the front', emoji: '🏃', correct: false, why: 'Pushing in is not fair, and it can hurt.' },
+      { id: 'line-shout', label: 'Shout that you are hungry', emoji: '📢', correct: false, why: 'Shouting does not make the line go faster.' },
+      { id: 'line-leave', label: 'Walk off and have no lunch', emoji: '🚶', correct: false, why: 'You need your lunch.' },
+    ],
+  },
+
+  'lost-a-game': {
+    id: 'lost-a-game',
+    kind: 'social',
+    prompt: 'You lost a game against your friend. What should you do?',
+    emoji: '🎲',
+    options: [
+      { id: 'game-well-done', label: 'Say well done to your friend', emoji: '👏', correct: true, why: 'Being a good sport keeps the game fun.' },
+      { id: 'game-throw', label: 'Throw the game on the floor', emoji: '💥', correct: false, why: 'Throwing things can break them.' },
+      { id: 'game-cheated', label: 'Say that they cheated', emoji: '😠', correct: false, why: 'That is not true and not kind.' },
+      { id: 'game-never-again', label: 'Say you will never play again', emoji: '🚪', correct: false, why: 'You can have another go next time.' },
     ],
   },
 
@@ -235,6 +302,71 @@ export const SCENARIOS = {
     ],
   },
 
+  'found-pills': {
+    id: 'found-pills',
+    kind: 'safety',
+    prompt: 'You find some pills on the floor. What should you do?',
+    emoji: '💊',
+    options: [
+      { id: 'pills-tell-adult', label: 'Leave them and tell an adult', emoji: '🗣️', correct: true, why: 'Medicine can make you very ill if you eat it.' },
+      { id: 'pills-taste', label: 'Taste one', emoji: '👅', correct: false, why: 'Never put medicine in your mouth unless an adult gives it to you.' },
+      { id: 'pills-pocket', label: 'Put them in your pocket', emoji: '👖', correct: false, why: 'Somebody else could find them and get ill.' },
+      { id: 'pills-bin', label: 'Throw them in the bin yourself', emoji: '🗑️', correct: false, why: 'An adult needs to know they were there.' },
+    ],
+  },
+
+  'ball-in-road': {
+    id: 'ball-in-road',
+    kind: 'safety',
+    prompt: 'Your ball rolls into the road. What should you do?',
+    emoji: '⚽',
+    options: [
+      { id: 'ball-ask-adult', label: 'Stop and ask an adult to get it', emoji: '🛑', correct: true, why: 'Cars on the road can hurt you.' },
+      { id: 'ball-run-after', label: 'Run into the road after it', emoji: '🏃', correct: false, why: 'A car might not be able to stop.' },
+      { id: 'ball-wait-quiet', label: 'Wait until it is quiet, then go', emoji: '⏳', correct: false, why: 'Even a quiet road is not safe for you on your own.' },
+      { id: 'ball-throw-shoe', label: 'Throw your shoe at it', emoji: '👟', correct: false, why: 'Your shoe could hit a car, and the ball stays there.' },
+    ],
+  },
+
+  'plug-socket': {
+    id: 'plug-socket',
+    kind: 'safety',
+    prompt: 'Your little brother pokes a fork at a plug socket. What should you do?',
+    emoji: '🔌',
+    options: [
+      { id: 'socket-tell-adult', label: 'Tell an adult straight away', emoji: '🗣️', correct: true, why: 'Electricity can badly hurt him.' },
+      { id: 'socket-pull-plug', label: 'Pull the plug out yourself', emoji: '✋', correct: false, why: 'Plugs and sockets can hurt you too.' },
+      { id: 'socket-watch', label: 'Watch to see what happens', emoji: '👀', correct: false, why: 'He could get hurt while you watch.' },
+      { id: 'socket-have-a-go', label: 'Have a go too', emoji: '🍴', correct: false, why: 'Never put anything into a socket.' },
+    ],
+  },
+
+  'found-lighter': {
+    id: 'found-lighter',
+    kind: 'safety',
+    prompt: 'You find a lighter on the table. What should you do?',
+    emoji: '🔥',
+    options: [
+      { id: 'lighter-tell-adult', label: 'Leave it and tell an adult', emoji: '🗣️', correct: true, why: 'A lighter makes fire, and fire burns.' },
+      { id: 'lighter-try-it', label: 'Try to make it work', emoji: '👆', correct: false, why: 'You could start a fire.' },
+      { id: 'lighter-hide', label: 'Hide it in your room', emoji: '🛏️', correct: false, why: 'It is still dangerous where it is hidden.' },
+      { id: 'lighter-show', label: 'Show it to your friends', emoji: '👫', correct: false, why: 'Playing with it is dangerous for everybody.' },
+    ],
+  },
+
+  'strange-dog': {
+    id: 'strange-dog',
+    kind: 'safety',
+    prompt: 'A dog you do not know runs up to you in the park. What should you do?',
+    emoji: '🐕',
+    options: [
+      { id: 'parkdog-stand-still', label: 'Stand still and call an adult', emoji: '🧍', correct: true, why: 'Keeping still and calm is safest with a dog you do not know.' },
+      { id: 'parkdog-run', label: 'Run away screaming', emoji: '🏃', correct: false, why: 'Running can make a dog chase you.' },
+      { id: 'parkdog-hug', label: 'Hug the dog', emoji: '🤗', correct: false, why: 'A dog you do not know might bite.' },
+      { id: 'parkdog-tail', label: 'Pull its tail', emoji: '✋', correct: false, why: 'Pulling its tail hurts the dog, and it may bite.' },
+    ],
+  },
+
   // ── Asking for help ──────────────────────────────────────────────────────
   // The wrong options are all "solve it alone" attempts, because that is the
   // real failure mode: children in this group would rather struggle silently
@@ -301,6 +433,70 @@ export const SCENARIOS = {
       { id: 'lace-leave-it', label: 'Leave it undone', emoji: '🚶', correct: false, why: 'You could trip over and fall.' },
       { id: 'lace-shoes-off', label: 'Take your shoes off', emoji: '🧦', correct: false, why: 'You need your shoes on outside.' },
       { id: 'lace-tuck-it', label: 'Push the lace inside your shoe', emoji: '👟', correct: false, why: 'It comes back out and trips you.' },
+    ],
+  },
+
+  'zip-stuck': {
+    id: 'zip-stuck',
+    kind: 'help',
+    prompt: 'The zip on your coat is stuck. What should you do?',
+    emoji: '🧥',
+    options: [
+      { id: 'zip-ask-adult', label: 'Ask an adult to help with the zip', emoji: '🗣️', correct: true, why: 'An adult can fix it without breaking it.' },
+      { id: 'zip-pull-hard', label: 'Pull it as hard as you can', emoji: '💪', correct: false, why: 'Pulling hard can break the zip.' },
+      { id: 'zip-cut', label: 'Cut the coat open', emoji: '✂️', correct: false, why: 'Scissors would spoil your coat.' },
+      { id: 'zip-cry', label: 'Cry and say nothing', emoji: '😢', correct: false, why: 'Nobody knows you need help unless you say.' },
+    ],
+  },
+
+  'hurt-finger': {
+    id: 'hurt-finger',
+    kind: 'help',
+    prompt: 'You hurt your finger in the door. What should you do?',
+    emoji: '🤕',
+    options: [
+      { id: 'finger-tell-adult', label: 'Tell an adult that it hurts', emoji: '🗣️', correct: true, why: 'An adult can look after it.' },
+      { id: 'finger-hide', label: 'Hide it so nobody sees', emoji: '🙈', correct: false, why: 'A hurt finger may need looking after.' },
+      { id: 'finger-keep-playing', label: 'Keep playing and say nothing', emoji: '⚽', correct: false, why: 'It could get worse without help.' },
+    ],
+  },
+
+  'homework-hard': {
+    id: 'homework-hard',
+    kind: 'help',
+    prompt: 'Your homework is too hard. What should you do?',
+    emoji: '📚',
+    options: [
+      { id: 'homework-ask', label: 'Ask an adult to explain it', emoji: '🗣️', correct: true, why: 'Asking helps you learn how to do it.' },
+      { id: 'homework-rip', label: 'Rip it up', emoji: '📄', correct: false, why: 'Then you cannot finish it.' },
+      { id: 'homework-copy', label: 'Copy a friend', emoji: '👀', correct: false, why: 'Copying does not help you learn.' },
+      { id: 'homework-hide', label: 'Hide it in your bag', emoji: '🎒', correct: false, why: 'It will still be there tomorrow.' },
+    ],
+  },
+
+  'spilled-paint': {
+    id: 'spilled-paint',
+    kind: 'help',
+    prompt: 'You spilled paint all over the table in class. What should you do?',
+    emoji: '🎨',
+    options: [
+      { id: 'paint-tell-teacher', label: 'Tell the teacher and help clean it', emoji: '🧽', correct: true, why: 'Telling means it gets cleaned up quickly.' },
+      { id: 'paint-walk-away', label: 'Walk away from it', emoji: '🚶', correct: false, why: 'Somebody else could get paint all over them.' },
+      { id: 'paint-cover', label: 'Cover it with paper', emoji: '📄', correct: false, why: 'The paint is still there underneath.' },
+      { id: 'paint-blame', label: 'Say somebody else did it', emoji: '👉', correct: false, why: 'That is not honest.' },
+    ],
+  },
+
+  'lost-lunchbox': {
+    id: 'lost-lunchbox',
+    kind: 'help',
+    prompt: 'You cannot find your lunch box at school. What should you do?',
+    emoji: '🍱',
+    options: [
+      { id: 'lunchbox-ask', label: 'Ask the teacher to help you look', emoji: '🗣️', correct: true, why: 'The teacher can help you find it.' },
+      { id: 'lunchbox-take', label: 'Eat a lunch from another bag', emoji: '🤫', correct: false, why: 'That lunch belongs to somebody else.' },
+      { id: 'lunchbox-go-home', label: 'Walk home on your own', emoji: '🚶', correct: false, why: 'You must never leave school on your own.' },
+      { id: 'lunchbox-say-nothing', label: 'Go without lunch and say nothing', emoji: '😐', correct: false, why: 'Somebody would gladly help you.' },
     ],
   },
 }

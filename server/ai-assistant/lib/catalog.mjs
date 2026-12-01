@@ -76,3 +76,22 @@ export function catalogOf(packs, topicRows) {
   if (!built.has(packs)) built.set(packs, buildCatalog(packs, topicRows));
   return built.get(packs);
 }
+
+// Every topic in one list, for the picker's search box (GET /catalog?all=1),
+// so a child can find a lesson by typing a few letters of it, at once and
+// without a request per letter: { total, areas: [{ name, topics: [[id, title,
+// levels]] }] }, the subjects in the catalogue's order, each topic as an array
+// and its levels as one string ("EY P1") to keep it small (about 230 KB, 80 KB
+// compressed, for 4,300 topics). Made once per catalogue.
+const indexes = new WeakMap();
+export function everyTopic(catalog) {
+  if (!indexes.has(catalog))
+    indexes.set(catalog, {
+      total: catalog.total,
+      areas: catalog.areas.map((a) => ({
+        name: a.name,
+        topics: catalog.byArea.get(a.name).groups.flatMap((g) => g.topics.map((t) => [t.id, t.title, t.levels.join(' ')])),
+      })),
+    });
+  return indexes.get(catalog);
+}

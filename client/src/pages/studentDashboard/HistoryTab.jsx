@@ -136,10 +136,13 @@ function Answers({ answers, loaded }) {
 }
 
 // ── Calendar (year heatmap) + XP chart ────────────────────────────────────────
-// One block per month with a gap between months (like LeetCode's calendar): a
-// week that straddles two months is split, each block showing only its own
-// days (components/dashboard/charts/monthBlocks.js). Days are calendar dates
-// from the server (helpers.js dayKeyOf): never moved by the reader's timezone.
+// Like LeetCode's submission calendar: small square days, a column per week
+// (Monday on top), one block per month with a clear gap between months and the
+// month's name under it. A week that straddles two months is split, each block
+// showing only its own days (components/dashboard/charts/monthBlocks.js). Days
+// are calendar dates from the server (helpers.js dayKeyOf): never moved by the
+// reader's timezone. Too wide for a phone: it scrolls sideways inside the card
+// (today in view), never the page.
 function Heatmap({ activity, year }) {
   const { t, i18n } = useTranslation()
   const scrollRef = useRef(null)
@@ -208,7 +211,7 @@ function Heatmap({ activity, year }) {
         <div
           ref={gridRef}
           className={h.heatGrid}
-          style={{ gridTemplateColumns: template.map((col) => (col.gap ? 'var(--month-gap)' : 'minmax(var(--cell-min), var(--cell-max))')).join(' ') }}
+          style={{ gridTemplateColumns: template.map((col) => (col.gap ? 'var(--month-gap)' : 'var(--cell)')).join(' ') }}
           role="group"
           aria-label={t('studentDash.history.calendar', 'Calendar')}
           onKeyDown={onKeyDown}
@@ -218,7 +221,7 @@ function Heatmap({ activity, year }) {
             <span
               key={b.key}
               className={h.month}
-              style={{ gridColumn: `${b.start} / span ${b.span}`, gridRow: 1 }}
+              style={{ gridColumn: `${b.start} / span ${b.span}`, gridRow: 8 }}
               aria-hidden="true"
             >
               {monthName(b)}
@@ -229,7 +232,7 @@ function Heatmap({ activity, year }) {
               key={day}
               type="button"
               className={h.cell}
-              style={{ gridColumn: b.start + wi, gridRow: row + 2 }}
+              style={{ gridColumn: b.start + wi, gridRow: row + 1 }}
               data-l={level(byDay[day]?.xp)}
               data-day={day}
               data-today={day === today || undefined}

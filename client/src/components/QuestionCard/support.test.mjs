@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   findSmallSum, describeSum, spokenAnswers, buildChoices, micProblem, nextStrategy, supportStepShown,
-  messageArgs, isHiddenAudio, seedOf, scriptOf, isFirstTry,
+  messageArgs, isHiddenAudio, seedOf, scriptOf, isFirstTry, warriorSpeech, heardWarriorAnswer,
 } from "./support.js";
 
 test("finds small sums to draw", () => {
@@ -117,4 +117,39 @@ test("only a clean first try counts as right first time", () => {
   // Match the pairs: the board finishes only when every pair is right, so wrong pairs tried on the way count.
   assert.equal(isFirstTry({ pieceMisses: 2 }), false);
   assert.equal(isFirstTry({ pieceMisses: undefined }), true);
+});
+
+test("Warrior marks an open speaking question that has one clear answer, kindly (tester: Speak in Warrior)", () => {
+  const open = (correct, keywords = [], extra = {}) => ({ interaction: "mic_record", graded: false, correct_answer: correct, accepted_answers: [correct], speech_scoring: { expected_keywords: keywords, sample_answer: correct }, ...extra });
+  // One clear answer: heard anywhere in what was said, a word said in parts counts too.
+  const water = warriorSpeech(open("wa-ter", ["wa", "ter"]));
+  assert.deepEqual(water, { answers: ["water"] });
+  assert.equal(heardWarriorAnswer(water, { transcript: "wa ter" }), true, "said in parts");
+  assert.equal(heardWarriorAnswer(water, { transcript: "it is water" }), true);
+  assert.equal(heardWarriorAnswer(water, { transcript: "juice", alternatives: ["Water"] }), true, "another hearing of it");
+  assert.equal(heardWarriorAnswer(water, { transcript: "milk" }), false);
+  const woof = warriorSpeech(open("woof", ["woof"]));
+  assert.equal(heardWarriorAnswer(woof, "Woof woof!"), true);
+  assert.equal(heardWarriorAnswer(woof, "meow"), false);
+  const hippo = warriorSpeech(open("hip-po-pot-a-mus", ["hip", "po"]));
+  assert.deepEqual(hippo, { answers: ["hippopotamus"] }, "parts of one word are never a list");
+  assert.equal(heardWarriorAnswer(hippo, "hip"), false, "one part is not the word");
+  // A list: one of its words is enough.
+  const safe = warriorSpeech(open("helmet, seatbelt, crossing", ["helmet", "seatbelt", "crossing", "lock"]));
+  assert.equal(heardWarriorAnswer(safe, "a helmet keeps me safe"), true);
+  assert.equal(heardWarriorAnswer(safe, "my teddy"), false);
+  // A missing word with other words in its keyword list: only the answer counts.
+  const missing = warriorSpeech(open("homework", ["homework", "lunchbox", "head"]));
+  assert.equal(heardWarriorAnswer(missing, "head"), false);
+  assert.equal(heardWarriorAnswer(missing, "homework"), true);
+  // Truly open, or not something speech recognition can hear: not marked (left out of the Warrior result).
+  assert.equal(warriorSpeech(open("open", ["warm", "heat"])), null);
+  assert.equal(warriorSpeech(open("open, near 8")), null);
+  assert.equal(warriorSpeech(open("anything reasonable or silly")), null);
+  assert.equal(warriorSpeech(open("/s/", ["s", "sss"])), null, "a letter sound");
+  assert.equal(warriorSpeech(open("c-a-t", ["c", "a", "t"])), null, "letters one by one");
+  // Graded questions keep their own check; other interactions are not speaking.
+  assert.equal(warriorSpeech({ ...open("soap", ["soap"]), graded: true }), null);
+  assert.equal(warriorSpeech({ ...open("soap"), interaction: "typed_long" }), null);
+  assert.equal(heardWarriorAnswer(null, "soap"), false);
 });

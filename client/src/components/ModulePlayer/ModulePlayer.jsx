@@ -48,10 +48,12 @@ function useCompactHud() {
  * stars) and the question card filling the rest — one screen, no scrolling,
  * on every device.
  *
- * The Warrior clock is off until the learner turns it on. In Warrior the bar
- * shows it as a button ("No clock", or the running clock) that opens its menu
- * (ClockMenu.jsx: No clock / Normal / More time), so the choice is where the
- * clock is, not only in Comfort settings.
+ * In Warrior the Normal clock runs unless the learner chose More time or No
+ * clock. The bar shows it as a button (the running clock, or "No clock") that
+ * opens its menu (ClockMenu.jsx: Normal / More time / No clock), so the choice
+ * is where the clock is, not only in Comfort settings. When it runs out the
+ * question closes as "Time's up" (QuestionCard `locked`): no star, the right
+ * answer, then Next.
  *
  *   <ModulePlayer module="listen" warriorSeconds={30} icon={FaHeadphones} accent="#3d9bff" />
  *
@@ -229,8 +231,8 @@ export default function ModulePlayer({ module, warriorSeconds = 30, icon, accent
         <div className={styles.progressSlot}>
           <ProgressBar current={resumeOffer ? resumeOffer.position + 1 : idx + 1} total={data.length} />
         </div>
-        {/* The Warrior clock: off until the learner turns it on. Either way it is a
-            button that opens the clock's own menu (no clock / normal / more time). */}
+        {/* The Warrior clock: Normal unless the learner chose otherwise. Either way it
+            is a button that opens the clock's own menu (normal / more time / no clock). */}
         {mode === "warrior" && (
           <div className={styles.timerSlot} ref={clockSlotRef}>
             {noClock ? (
@@ -330,6 +332,8 @@ export default function ModulePlayer({ module, warriorSeconds = 30, icon, accent
                   question={current}
                   subject={subject}
                   module={module}
+                  mode={mode}
+                  locked={mode === "warrior" && timedOut}
                   onAnswered={recordAnswer}
                   onNext={advance}
                   isLast={isLast}

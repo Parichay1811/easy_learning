@@ -17,7 +17,7 @@ import { fitFrame, pickSpot, gazeTowards, visibleShare } from "./geometry";
 import * as motion from "./motion";
 import { onNarration } from "../utils/narrator";
 import { dogSfx } from "../utils/sounds";
-import { phoneScreen } from "../utils/useLiteMode";
+import { phoneScreen, lightDecor } from "../utils/useLiteMode";
 import css from "./companion.module.css";
 
 const LOOK_SELECTOR = "[data-companion-look]";
@@ -66,6 +66,11 @@ const PRELOAD = {
   phone: [["talk", "cheer", "comfort"], ["play"]],
 };
 const PHONE_MAX_VIDEOS = 6;
+// On a phone the dog breathes (one idle or ambient clip, about 4 s), then holds that last
+// picture still for a while: a clip decodes and draws 24 frames a second, and with
+// nothing happening that was most of a phone's main-thread work on every page. Anything
+// that happens (a tap, an answer, the voice, a new page) ends the rest at once.
+const PHONE_REST_MS = 10_000;
 
 export function startCompanion({ base = "/companion/", onState } = {}) {
   let stopped = false;
@@ -86,6 +91,8 @@ export function startCompanion({ base = "/companion/", onState } = {}) {
   const brain = createBrain();
   const offs = [];
   const phone = phoneScreen(); // decided at the start: a turned phone is still a phone
+  // Rest between breaths on a phone, unless the learner chose "Full movement" (utils/useLiteMode.js lightDecor).
+  const restful = phone && lightDecor();
   // localStorage.learnigo_companion_debug = "1" logs what the brain hears and decides.
   const debug = (() => { try { return localStorage.getItem("learnigo_companion_debug") === "1"; } catch { return false; } })();
   const log = (...a) => { if (debug) console.warn("[companion]", ...a); };
@@ -417,8 +424,11 @@ export function startCompanion({ base = "/companion/", onState } = {}) {
     clearSounds();
     for (const [at, name] of CLIP_SOUNDS[b.clip] || []) later(at * 1000, () => dogSfx[name]());
     if (dance && b.clip !== "play") { companion.signal("butterflyFree", { id: dance.id }); dance = null; }
+    // Nothing going on (idle or ambient) on a phone: hold the last picture a while before the next breath.
+    const rest = restful && (b.kind === "idle" || b.kind === "ambient");
+    const next = rest ? () => { clipTimer = setTimeout(() => beat(false), PHONE_REST_MS); } : () => beat(false);
     player
-      .play(b.clip, { fade: interrupt ? 180 : 0, onEnd: () => beat(false) })
+      .play(b.clip, { fade: interrupt ? 180 : 0, onEnd: next })
       .then(() => {
         // The butterfly that came to play follows the path the film's own butterfly took.
         if (b.clip === "play" && dance) { companion.signal("butterflyGo", { id: dance.id, startAt: performance.now() }); }

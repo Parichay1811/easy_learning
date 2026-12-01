@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useLocation } from "react-router-dom";
 import styles from "./VideoBackground.module.css";
-import { useLiteMode } from "../../utils/useLiteMode";
+import { useLightDecor } from "../../utils/useLiteMode";
 // The meadow without the puppy and butterflies that used to be painted into it: the
 // live companion and butterflies (companion/) play those parts now. Each loop is
 // ~0.5 MB (was 7-10 MB) and has a still poster that paints at once
@@ -74,11 +74,13 @@ function claim() {
 
 // The meadow itself: the still poster at once, the film over it (not in lite mode:
 // less movement, fewer distractions, Save-Data or a weak device keep the still poster
-// and never download the film). The film plays only while it is shown and the tab is
-// in front.
+// and never download the film; nor on a phone-sized touch screen, where decoding and
+// blending a full-screen film under every frame made the pages lag:
+// utils/useLiteMode.js lightDecor). The film plays only while it is shown and the tab
+// is in front.
 function Meadow({ shown = true }) {
   const src = useSource();
-  const still = useLiteMode();
+  const still = useLightDecor();
   const videoRef = useRef(null);
 
   useEffect(() => {

@@ -1,6 +1,13 @@
 // The same round for two learners, each in their own time (G-508, G-515).
 //
+// Whoever starts a round with a friend is its host and picks it. If the friend tries to
+// start a different one while the host's round is waiting for them, they follow the host:
+// they get the host's round, and their pick is kept as a suggestion the host sees for the
+// next round. So two friends choosing different things never block each other.
+//
 //   create(me, { friendId, kind, subject, module })  buddy | friendly, with a friend
+//                                                    -> { match, followed }
+//   places(me)                                       which worlds have enough questions for my rounds
 //   mystery(me, { subject, module })                 someone new at my level (nickname only)
 //   play(me, id, lang)                               the questions, until I have played
 //   submit(me, id, results)                          my stars; when both have played, the result
@@ -64,6 +71,19 @@ async function create(meEmail, { friendId, kind = 'buddy', subject, module } = {
   const [mine, theirs] = await Promise.all([standing(me, myCard), standing(friend.email, friend)])
   if (!mine.matches) throw new SocialError(403, 'Playing together is switched off for you. Ask a grown-up if you would like it on.', 'MATCHES_OFF')
   if (!theirs.matches) throw new SocialError(409, 'Your friend is not playing together right now.', 'FRIEND_MATCHES_OFF')
+  // The friend already picked a round for us that I have not played: follow the host. My pick
+  // becomes their suggestion for the next one (the newest waiting round, if there are several).
+  const hosted = await BuddyMatch.findOne({
+    kind: { $in: ['buddy', 'friendly'] }, status: 'open', createdBy: friend.email, emails: me,
+    players: { $elemMatch: { email: me, playedAt: null } },
+  }).sort({ createdAt: -1 })
+  if (hosted) {
+    if (hosted.subject !== subject || hosted.module !== module || hosted.kind !== kind) {
+      hosted.suggestion = { by: me, kind, subject, module, at: new Date() }
+      await hosted.save()
+    }
+    return { match: hosted, followed: true }
+  }
   const open = await BuddyMatch.countDocuments({ createdBy: me, status: 'open' })
   if (open >= cfg.match.maxOpen) throw new SocialError(429, 'You have many rounds waiting. Play those first!', 'TOO_MANY')
 
@@ -74,7 +94,27 @@ async function create(meEmail, { friendId, kind = 'buddy', subject, module } = {
     kind, subject, module, level, items, emails: [me, friend.email], createdBy: me,
     players: [{ email: me }, { email: friend.email }], expiresAt: new Date(Date.now() + cfg.match.openDays * DAY),
   })
-  return m
+  return { match: m, followed: false }
+}
+
+// The worlds (subject x kind of round) with enough checkable questions for a round I start,
+// so the "Play with a friend" sheet only offers what can start. A minute's cache per learner.
+const placesCache = new Map()
+async function places(meEmail) {
+  const me = lower(meEmail)
+  const hit = placesCache.get(me)
+  if (hit && hit.at > Date.now() - 60_000) return hit.list
+  const list = []
+  for (const subject of learn.SUBJECTS) {
+    for (const module of cfg.match.modules) {
+      const pool = await store.loadPool(me, subject, module)
+      const n = pool.filter((q) => q.graded && q.qaStatus !== 'needs_review' && q._id).length
+      list.push({ subject, module, ok: n >= cfg.match.minSize })
+    }
+  }
+  placesCache.set(me, { at: Date.now(), list })
+  if (placesCache.size > 5000) placesCache.delete(placesCache.keys().next().value)
+  return list
 }
 
 // Someone new: play a round another learner at my level already played (or leave mine for the next).
@@ -181,6 +221,8 @@ function view(m, me, cards) {
   const out = {
     id: String(m._id), kind: m.kind, subject: m.subject, module: m.module, size: m.items.length,
     createdAt: m.createdAt, byMe: m.createdBy === me, status: done ? 'done' : !played ? 'your_turn' : 'waiting',
+    // The friend's wish for the next round (they asked while this one was waiting for them).
+    ...(m.suggestion?.subject ? { suggestion: { kind: m.suggestion.kind, subject: m.suggestion.subject, module: m.suggestion.module, byMe: m.suggestion.by === me } } : {}),
     you: publicView(cards.get(me)),
     with: other ? publicView(cards.get(other.email), { name: m.kind !== 'mystery' }) : null,
     me: played ? { stars: mine.stars, total: mine.total, firstTry: mine.firstTry } : null,
@@ -222,4 +264,4 @@ async function forAdult(learnerEmail, { limit = 20 } = {}) {
   return rows.map((m) => view(m, e, cards))
 }
 
-module.exports = { create, mystery, play, submit, list, get, forAdult, pickItems, view }
+module.exports = { create, mystery, places, play, submit, list, get, forAdult, pickItems, view }

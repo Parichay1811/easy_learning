@@ -3,10 +3,15 @@
 // storage is handed in), so it can be checked in Node.
 //
 // One entry, NOTES_KEY, holds them all:
-//   { v: 2, topics: [{ key, title, notes: [{ id, title, text, at }] }] }
+//   { v: 2, topics: [{ key, title, notes: [{ id, title, text, at, auto? }] }] }
 // A topic's key is its lesson id ("PHYS-DYN-01"); an answer from Wikipedia or
 // open data has no lesson, so it is filed under its title ("t:marie curie");
 // with nothing on the board yet the notes are GENERAL.
+//
+// Each topic of discussion gets a note of its own as the conversation moves to
+// it (ensureNote), named after the topic and empty, marked `auto` until the
+// learner writes in it or renames it. Only the last MAX_UNTOUCHED of those
+// are kept while nothing is written in them, so the list stays short.
 //
 // Before this there was one string per topic under "learnigo-notes:<id>".
 // Each of those becomes the first note of its topic ("My notes"), and is
@@ -18,6 +23,7 @@ export const OLD_PREFIX = "learnigo-notes:";
 export const GENERAL = "general";
 const MAX_NAME = 60;
 const MAX_TEXT = 20000;
+export const MAX_UNTOUCHED = 30;
 
 const fold = (s) => String(s || "").toLowerCase().replace(/\s+/g, " ").trim().slice(0, 80);
 const str = (v, n) => (typeof v === "string" ? v.slice(0, n) : "");
@@ -48,7 +54,7 @@ function tidy(data) {
       let id = typeof n.id === "string" && n.id ? n.id : "note";
       while (ids.has(id)) id += "+";
       ids.add(id);
-      notes.push({ id, title: str(n.title, MAX_NAME), text: str(n.text, MAX_TEXT), at: Number(n.at) || 0 });
+      notes.push({ id, title: str(n.title, MAX_NAME), text: str(n.text, MAX_TEXT), at: Number(n.at) || 0, ...(n.auto === true && { auto: true }) });
     }
     if (!notes.length) continue;
     seen.add(t.key);
@@ -166,6 +172,30 @@ export function createNotesStore(storage, { now = Date.now, makeId } = {}) {
       let note = id && topic.notes.find((x) => x.id === id);
       if (!note) topic.notes.push((note = { id: id || freshId(topic) }));
       Object.assign(note, { title: str(title, MAX_NAME).trim(), text: str(text, MAX_TEXT), at: now() });
+      delete note.auto; // the learner's own now
+      write(data);
+      return { ...note };
+    },
+    /**
+     * The conversation moved to this topic: it gets a note of its own, named
+     * after it, unless it has a note already. Returns the new note, or null.
+     * Of the notes made like this, only the last MAX_UNTOUCHED are kept while
+     * nothing is written in them.
+     */
+    ensureNote(key, topicTitle) {
+      const name = str(topicTitle, MAX_NAME).trim();
+      if (!key || key === GENERAL || !name) return null;
+      const data = read();
+      let topic = find(data, key);
+      if (topic?.notes.length) return null;
+      if (!topic) data.topics.push((topic = { key, title: "", notes: [] }));
+      topic.title = str(topicTitle, 200);
+      const note = { id: freshId(topic), title: name, text: "", at: now(), auto: true };
+      topic.notes.push(note);
+      const untouched = data.topics.flatMap((t) => t.notes.filter((x) => x.auto).map((x) => [t, x]));
+      untouched.sort((a, b) => b[1].at - a[1].at);
+      for (const [t, x] of untouched.slice(MAX_UNTOUCHED)) t.notes.splice(t.notes.indexOf(x), 1);
+      data.topics = data.topics.filter((t) => t.notes.length);
       write(data);
       return { ...note };
     },
@@ -188,12 +218,17 @@ export function createNotesStore(storage, { now = Date.now, makeId } = {}) {
       if (!topic.notes.some((x) => x.id === note.id)) topic.notes.splice(Math.min(index, topic.notes.length), 0, note);
       write(data);
     },
-    /** The topic's title, once known (notes taken in from before have only its id). */
+    /**
+     * The topic's title, once known (notes taken in from before have only its
+     * id; a lesson's own title comes a moment after it opens). A note made for
+     * the topic and not written in yet takes the new name too.
+     */
     nameTopic(key, title) {
       const data = read();
       const topic = find(data, key);
       if (!topic || !title || topic.title === title) return false;
       topic.title = str(title, 200);
+      for (const x of topic.notes) if (x.auto) x.title = str(title, MAX_NAME).trim();
       write(data);
       return true;
     },

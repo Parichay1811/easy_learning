@@ -11,13 +11,14 @@ import { onNarration, isNarrating } from "../utils/narrator";
 import { usePrefs } from "../components/settings/usePrefs";
 import { HOLD_CLOCK_EVENT } from "../components/settings/comfortEvents";
 import { SOURCES } from "../components/journey/words";
+import { warriorSpeech } from "../components/QuestionCard/support";
 
 const describe = (v) => (typeof v === "string" ? v : JSON.stringify(v ?? ""));
 
-// The Warrior clock follows the learner's "Warrior clock" setting: normal,
-// more time (double), or no clock at all (the default: a clock only when the
-// learner turns one on). The clock never costs a star: when it runs out the
-// question stays open ("take your time"), nothing is skipped or counted.
+// The Warrior clock follows the learner's "Warrior clock" setting: normal (the
+// default), more time (double), or no clock at all. When it runs out the
+// question closes as "Time's up": no star, the right answer is shown and the
+// learner presses Next (QuestionCard `locked`). Practice never has a clock.
 const CLOCK_FACTOR = { on: 1, relaxed: 2, off: 0 };
 // The most minutes one answered question can add to the day (an idle tab does not count).
 const ANSWER_MAX_MINUTES = 3;
@@ -62,11 +63,14 @@ export function useQuestionRound({ module, subject, warriorSeconds: baseSeconds 
   const wantKind = challenge ? "challenge" : null;
   // What to ask for. An unfinished round is looked for only on a plain round
   // (a chosen skill or a challenge is a new start the learner asked for).
+  // A Warrior round asks for questions that can be marked (`scoredRef`, set with the mode below).
+  const scoredRef = useRef(false);
   const argsFor = (resumeHow, { first = false } = {}) => ({
     module, subject, lang: getQuestionLang(i18n.language), skill: focusSkill,
     mode: wantKind || undefined,
     resume: !focusSkill && !challenge ? resumeHow : false,
     ...(first && source ? { source } : {}),
+    ...(scoredRef.current ? { scored: true } : {}),
   });
 
   useEffect(() => {
@@ -115,8 +119,8 @@ export function useQuestionRound({ module, subject, warriorSeconds: baseSeconds 
   const [timeLeft, setTimeLeft] = useState(warriorSeconds);
   // Warrior clock state: the child can pause it, it stops by itself while the
   // tab is hidden, while the teacher is reading, and while a settings sheet or
-  // a break reminder is open; when it runs out the question shows "time's up"
-  // for a moment before the round moves on (rather than jumping without a word).
+  // a break reminder is open; when it runs out the question closes as "Time's
+  // up" and waits for Next (it never jumps on without a word).
   const [userPaused, setUserPaused] = useState(false);
   const [pageHidden, setPageHidden] = useState(() => typeof document !== "undefined" && document.hidden);
   const [voiceBusy, setVoiceBusy] = useState(() => isNarrating());
@@ -184,17 +188,12 @@ export function useQuestionRound({ module, subject, warriorSeconds: baseSeconds 
 
   // The clock's length changed in the middle of a question (Normal to More
   // time in the clock menu or Comfort settings): the time left keeps its share
-  // of the new length, so the ring does not jump. A clock that had run out
-  // starts again: the learner asked for a different clock.
+  // of the new length, so the ring does not jump. A question that already
+  // closed as "Time's up" stays closed (it has been counted).
   const [prevSeconds, setPrevSeconds] = useState(warriorSeconds);
   if (warriorSeconds !== prevSeconds) {
     setPrevSeconds(warriorSeconds);
-    if (timedOut) {
-      setTimedOut(false);
-      setTimeLeft(warriorSeconds);
-    } else {
-      setTimeLeft(rescaleTimeLeft(timeLeft, prevSeconds, warriorSeconds));
-    }
+    if (!timedOut) setTimeLeft(rescaleTimeLeft(timeLeft, prevSeconds, warriorSeconds));
   }
 
   useEffect(() => {
@@ -335,9 +334,10 @@ export function useQuestionRound({ module, subject, warriorSeconds: baseSeconds 
       noteReply(learn, at);
     });
     // Warrior: an open question (nothing to mark: status "ungraded") is not
-    // scored. It is no star and it is left out of the pass mark (finishRound).
-    // In Practice it stays a star, as it always was.
-    if (mode === "warrior" && (o.status === "ungraded" || o.open)) {
+    // scored, nor one skipped because the microphone could not hear the
+    // learner ("uncertain", never their fault). It is no star and it is left
+    // out of the pass mark (finishRound). In Practice it stays a star, as it always was.
+    if (mode === "warrior" && (o.status === "ungraded" || o.open || (o.status === "uncertain" && !correct))) {
       roundUnscoredRef.current += 1;
     } else if (correct) {
       setTotalScore((s) => s + 1);
@@ -370,6 +370,15 @@ export function useQuestionRound({ module, subject, warriorSeconds: baseSeconds 
     setTimeLeft(warriorSeconds);
     setTimedOut(false);
     setUserPaused(false);
+    scoredRef.current = m === "warrior";
+    // Warrior chosen before the first answer, on a round with open questions Warrior cannot
+    // mark (a "tell me what you think", open writing): a round of markable ones instead, so
+    // the pass mark is out of ten real questions. Later in a round the round stays as it is
+    // (the open ones are then left out of the result: utils/warrior.js warriorResult).
+    const unmarkable = data.some((q) => q?.graded === false && !warriorSpeech(q));
+    if (m === "warrior" && unmarkable && !challenge && status === "succeeded" && idx === 0 && !answered && !resumeOffer) {
+      dispatch(fetchQuestions(argsFor(false)));
+    }
   };
   const togglePause = () => setUserPaused((p) => !p);
 
@@ -416,8 +425,10 @@ export function useQuestionRound({ module, subject, warriorSeconds: baseSeconds 
     return () => clearTimeout(t);
   }, [clockRunning, timeLeft]);
 
-  // When the clock runs out (`timedOut`), the question stays open: the clock
-  // stops at zero and says "take your time". Nothing is skipped, logged or lost.
+  // When the clock runs out (`timedOut`), the question card closes the
+  // question as "Time's up" and reports it (recordAnswer, `timedOut: true`): no
+  // star, the right answer shown, then Next. The learning engine never counts
+  // a timed-out answer against a skill (server classifyAttempt).
 
   // Other answers in this round, for "choose your answer instead" on a speaking question.
   const choicePool = useMemo(() => data

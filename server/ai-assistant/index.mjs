@@ -21,7 +21,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadPacks } from "./lib/packs.mjs";
-import { catalogOf } from "./lib/catalog.mjs";
+import { catalogOf, everyTopic } from "./lib/catalog.mjs";
 import { respond, setTerms } from "./lib/router.mjs";
 import { createLLM } from "./lib/llm.mjs";
 import { createFast } from "./lib/fast.mjs";
@@ -578,12 +578,16 @@ export async function createAIAssistant() {
     // Every topic, to browse instead of typing (the page's "Pick a topic"):
     // GET /catalog -> { total, areas: [{ name, count, levels }] }, the areas
     // for young children first; GET /catalog?area=For Kids -> { area, groups:
-    // [{ name, topics: [{ id, title, levels }] }] }. Titles only, built once
-    // per set of packs (lib/catalog.mjs); a browser keeps it for five minutes.
+    // [{ name, topics: [{ id, title, levels }] }] }; GET /catalog?all=1 ->
+    // every topic in one list for the picker's search box (lib/catalog.mjs
+    // everyTopic). Titles only, built once per set of packs; a browser keeps
+    // it for five minutes.
     async "GET /catalog"(req, res, url) {
       const catalog = catalogOf(packs, topicRows);
       const area = url.searchParams.get("area");
-      const body = area == null ? { total: catalog.total, areas: catalog.areas } : catalog.byArea.get(area);
+      const body = url.searchParams.has("all")
+        ? everyTopic(catalog)
+        : area == null ? { total: catalog.total, areas: catalog.areas } : catalog.byArea.get(area);
       if (!body) throw Object.assign(new Error("no such area"), { code: 404 });
       send(res, 200, body, { "Cache-Control": "public, max-age=300" });
       return undefined;

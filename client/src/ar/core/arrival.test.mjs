@@ -1,7 +1,7 @@
 // node --test client/src/ar/core/arrival.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ArrivalGate, layoutClearOf, clearance } from './arrival.js'
+import { ArrivalGate, layoutClearOf, layoutAwayFrom, clearance } from './arrival.js'
 import { layoutSlots, makeRng } from './geometry.js'
 
 // A 4:3 camera picture, as on a laptop.
@@ -70,14 +70,32 @@ test('one dropped tracking frame is not the hand leaving', () => {
   assert.equal(gate.isHeld('t'), true)
 })
 
-test('a hand gone from the picture for a while lets go: what returns is a new reach', () => {
+test('a hand gone from the picture for a while, back somewhere else, has come away', () => {
   const gate = new ArrivalGate({ lostMs: 700 })
   const t = target()
   gate.watch([t], [{ x: 0.5, y: 0.5 }], at(0))
-  for (let now = 16; now <= 600; now += 16) gate.step([t], [], at(now))
+  for (let now = 16; now <= 800; now += 16) gate.step([t], [], at(now))
+  // Nothing is decided while no hand is seen.
   assert.equal(gate.isHeld('t'), true)
-  for (let now = 616; now <= 800; now += 16) gate.step([t], [], at(now))
+  // It comes back into the picture at the edge: open at once, no extra wait.
+  assert.deepEqual(gate.step([t], [{ x: 0.9, y: 0.95 }], at(816)), ['t'])
   assert.equal(gate.isHeld('t'), false)
+})
+
+test('the reported case: a still hand that tracking keeps losing never plays the turn', () => {
+  // The light hand model drops a resting hand for a second at a time and finds
+  // it again exactly where it was. That used to lapse the hold every time.
+  const gate = new ArrivalGate({ lostMs: 700 })
+  const t = target()
+  const hand = [{ x: 0.51, y: 0.49 }]
+  gate.watch([t], hand, at(0))
+  let now = 0
+  for (let cycle = 0; cycle < 20; cycle++) {
+    for (let k = 0; k < 30; k++) gate.step([t], hand, at((now += 16)))
+    for (let k = 0; k < 70; k++) gate.step([t], [], at((now += 16))) // 1.1 s lost
+  }
+  for (let k = 0; k < 30; k++) gate.step([t], hand, at((now += 16)))
+  assert.equal(gate.isHeld('t'), true)
 })
 
 test('the other hand passing elsewhere does not free a target the first hand rests on', () => {
@@ -165,6 +183,53 @@ test('where the level has room, the new layout keeps clear of the hand', () => {
   }
   assert.ok(underPlain > 40, `expected the plain layout to land under the hand often, got ${underPlain}`)
   assert.equal(under, 0)
+})
+
+// ── targets appear away from the hand, even at level 1 ───────────────────────
+/** The default reach box scaled to a share of itself, as profile.scaledReachBox does. */
+function boxAt(ecc) {
+  const b = { minX: 0.08, maxX: 0.92, minY: 0.1, maxY: 0.9 }
+  const cx = 0.5
+  const cy = 0.5
+  return {
+    minX: cx - (cx - b.minX) * ecc,
+    maxX: cx + (b.maxX - cx) * ecc,
+    minY: cy - (cy - b.minY) * ecc,
+    maxY: cy + (b.maxY - cy) * ecc,
+  }
+}
+
+test('level 1 with a hand parked in the middle: the targets now appear away from it', () => {
+  const rng = makeRng(17)
+  const hand = [{ x: 0.5, y: 0.52 }]
+  const radius = 0.155
+  for (const n of [1, 2]) {
+    for (let i = 0; i < 200; i++) {
+      const slots = layoutAwayFrom(
+        (ecc) => layoutSlots(n, boxAt(ecc), radius, rng),
+        [0.4, 0.7, 1],
+        hand,
+        { ...STAGE, clear: radius * 1.5 }
+      )
+      // Outside the zone the hold watches (1.3 × radius): it takes a reach.
+      assert.ok(clearance(slots, hand, STAGE.stageW, STAGE.stageH) > radius * 1.3, `${n} target(s), try ${i}`)
+      for (const s of slots) {
+        const b = boxAt(1)
+        assert.ok(s.x >= b.minX && s.x <= b.maxX && s.y >= b.minY && s.y <= b.maxY, 'inside the reach envelope')
+      }
+    }
+  }
+})
+
+test('the level’s own envelope is kept whenever it already has room', () => {
+  const a = makeRng(23)
+  const b = makeRng(23)
+  const hand = [{ x: 0.05, y: 0.95 }] // in a corner, nowhere near
+  const viaHelper = layoutAwayFrom((ecc) => layoutSlots(2, boxAt(ecc), 0.12, a), [0.4, 0.7, 1], hand, {
+    ...STAGE,
+    clear: 0.18,
+  })
+  assert.deepEqual(viaHelper, layoutSlots(2, boxAt(0.4), 0.12, b))
 })
 
 test('with no hand in view the layout is whatever the engine would have made', () => {

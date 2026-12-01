@@ -299,6 +299,33 @@
   max-width: 44ch;
 }
 
+/* How to play, in two or three pictures — for the games whose idea is not
+   obvious from one sentence (which light means what, how to pick things up). */
+.introSteps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+  max-width: 44ch;
+  text-align: left;
+  font-size: clamp(12px, 2.3vw, 15px);
+  color: #fff;
+  line-height: 1.3;
+}
+
+.introSteps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.introStepIcon {
+  flex: none;
+  font-size: 1.35em;
+  line-height: 1;
+}
+
 .tagRow {
   display: flex;
   flex-wrap: wrap;
@@ -717,6 +744,8 @@
 @media (max-height: 480px) {
   .introIcon { font-size: clamp(24px, 6vh, 34px); }
   .tagRow { display: none; }
+  /* The game shows and says how to play when it starts, too. */
+  .introSteps { display: none; }
   .calibNote { display: none; }
   .privacyNote { display: none; }
   .pauseSub { display: none; }

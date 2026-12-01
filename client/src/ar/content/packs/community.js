@@ -591,10 +591,11 @@ export const SETS = {
       emoji: '👋',
       cats: ['gesture', 'hand', 'greeting', 'social'],
       attrs: { hands: 'one', initial: 'w', sound: 'w' },
-      // Hand well above head height and inside the shoulder: the bent elbow is
-      // what separates a wave from `one-arm-up`.
+      // Hand up beside the head, forearm upright and the elbow out to the side:
+      // the bent elbow is what separates a wave from `one-arm-up`. (125° asked
+      // for more bend than children wave with; most hold it nearer 140°.)
       posture: {
-        rightElbow: 125,
+        rightElbow: 140,
         rightShoulder: 145,
         rightWristRise: 1.15,
         rightWristSpread: 0.7,
@@ -754,17 +755,22 @@ export const SETS = {
       emoji: '🙅',
       cats: ['gesture', 'arms', 'body', 'stop'],
       attrs: { hands: 'two', emotion: 'angry', initial: 'a', sound: 'a' },
-      // Each hand reaches past the midline to the opposite upper arm, so the
-      // signs flip: left wrist positive, right wrist negative.
+      // Each forearm crosses the chest, so the wrists swap sides: left wrist
+      // just right of the middle, right wrist just left of it. The hands reach
+      // the opposite arms, but a child's wrists only get a little past the
+      // middle (±0.35 asked for a forearm longer than a child has). The crossing
+      // itself is checked as a condition, `wristsCrossed`, because from the
+      // front crossed arms and clapping hands are otherwise the same picture.
       posture: {
-        leftElbow: 90,
-        rightElbow: 90,
-        leftShoulder: 20,
-        rightShoulder: 20,
-        leftWristRise: -0.35,
-        rightWristRise: -0.35,
-        leftWristSpread: 0.35,
-        rightWristSpread: -0.35,
+        leftElbow: 85,
+        rightElbow: 85,
+        leftShoulder: 12,
+        rightShoulder: 12,
+        leftWristRise: -0.5,
+        rightWristRise: -0.5,
+        leftWristSpread: 0.15,
+        rightWristSpread: -0.15,
+        wristsCrossed: true,
       },
       speak: 'arms crossed',
     },

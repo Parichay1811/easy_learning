@@ -23,6 +23,10 @@ const healthySchema = new mongoose.Schema({
   quietStart: { type: String, default: '' }, // 'HH:MM' local, '' = off
   quietEnd: { type: String, default: '' },
   breakEveryMin: { type: Number, min: 0, max: 120, default: 0 }, // 0 = off
+  // "15 more minutes today" from a grown-up: extra minutes on top of the daily limit, for
+  // one local date only ('YYYY-MM-DD'); any other day it counts for nothing.
+  extraDate: { type: String, default: '' },
+  extraMin: { type: Number, min: 0, max: 600, default: 0 },
 }, { _id: false })
 
 // Learning together (docs/learning/GAME-ROADMAP.md Phase 5, G-518): the grown-up's switches.

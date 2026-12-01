@@ -42,10 +42,12 @@
   animation: shadow 3.2s ease-in-out infinite;
 }
 
-/* The live companion is on: this place keeps its size; the dog itself (or nothing) is drawn by the companion. */
-.liveSpot > .pose,
-.liveSpot > .shadow { visibility: hidden; animation: none; }
-.liveSpot .dog { animation: none; }
+/* The live companion is on: this place keeps its size; the dog itself (or nothing) is drawn by the companion.
+   (Doubled class: the moods below come later and must not start the hidden picture's
+   loops again: hidden, they still cost a style pass on every frame.) */
+.liveSpot.liveSpot > .pose,
+.liveSpot.liveSpot > .shadow { visibility: hidden; animation: none; }
+.liveSpot.liveSpot .dog { animation: none; }
 /* A fallback place folds away while the dog sits in a main place elsewhere on screen. */
 :global(html[data-companion-main="true"]) .fallbackSpot { display: none; }
 

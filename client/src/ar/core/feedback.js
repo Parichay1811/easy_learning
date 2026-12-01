@@ -30,6 +30,9 @@ const PATTERNS = {
   badge: [60, 40, 60, 40, 140],
   warn: [70],
   beat: [14],
+  // A choice that cannot be taken (Money Shop: a coin that is too much).
+  // Clearly felt, like the site's own "not quite" buzz, and never long.
+  notQuite: [28, 40, 28],
 }
 
 const haptCaps = {
@@ -322,6 +325,17 @@ export const sfx = {
       tone({ freq: f, type: 'triangle', at: i * 0.07, dur: 0.2, peak: 0.26 })
     )
   },
+  /**
+   * "Not that one": the same two soft notes going down that the rest of the
+   * site plays for a wrong answer (utils/sounds.js `wrong`). Kind, not a
+   * buzzer — but unmistakably different from the quiet neutral blip, for the
+   * games where a choice is simply not allowed (a coin that pays too much).
+   */
+  notQuite() {
+    if (!unlockAudio()) return
+    tone({ freq: 392, type: 'triangle', dur: 0.16, peak: 0.3 })
+    tone({ freq: 329.63, type: 'triangle', at: 0.14, dur: 0.24, peak: 0.26 })
+  },
   /** Coin / collect. */
   collect(n = 0) {
     if (!unlockAudio()) return
@@ -343,6 +357,11 @@ export function cueAlmost() {
 export function cueNeutral() {
   sfx.neutral()
   haptic('neutral')
+}
+/** A choice that cannot be taken: sound + haptic together. */
+export function cueNotQuite() {
+  sfx.notQuite()
+  haptic('notQuite')
 }
 export function cueTouch() {
   haptic('tap')

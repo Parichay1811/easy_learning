@@ -18,13 +18,16 @@
  *
  * This file is where a therapist's "new activity" usually lives: a new asker is
  * ~20 lines and needs no game code at all.
+ *
+ * Pure, with explicit file extensions, so `node --test` can check every question
+ * (asks.test.mjs). A sound the question needs (a phoneme) is returned as data,
+ * `phoneme`, and the engine says it after the sentence.
  */
 import {
   getSet, getSets, buildChoiceSet, buildSameKindChoiceSet, spokenName, isSwatch, asSwatch,
-} from '../content'
-import { SCENARIOS, BINS } from '../content/packs'
-import { shuffle, sample, pick, clamp } from '../core/geometry'
-import { speakPhoneme } from '../core/tts'
+} from '../content/index.js'
+import { SCENARIOS, BINS } from '../content/packs/index.js'
+import { shuffle, sample, pick, clamp } from '../core/geometry.js'
 
 /** Stage F reframes the instruction as a situation instead of a label. */
 function naturalise(prompt, natural, plain) {
@@ -85,6 +88,7 @@ export function askByAttribute({ sets, attribute = 'color', spriteKind = 'shape'
  * only, and a colour is drawn as a drop of paint rather than as a circle.
  */
 const READ_SUB = { shapes: 'Touch this shape', colors: 'Touch this colour' }
+const READ_SAY = { shapes: 'Read the word, then touch that shape.', colors: 'Read the word, then touch that colour.' }
 
 export function askByReading({ sets, spriteKind = 'shape' }) {
   return ({ rng, choices, distractorKind }) => {
@@ -97,7 +101,10 @@ export function askByReading({ sets, spriteKind = 'shape' }) {
       // Upper case, spaced: the word is the stimulus, so it gets prominence.
       promptText: String(target.label).toUpperCase(),
       promptSub: READ_SUB[target.set] || 'Touch this one',
-      speakText: null, // reading task — do NOT read it out
+      // A reading task: the voice says what to do, never the word itself.
+      // (`null` here used to fall through to the written prompt, so the word
+      // was read aloud after all.)
+      speakText: READ_SAY[target.set] || 'Read the word, then touch it.',
       answerLabel: isSwatch(target) ? `the colour ${String(target.label).toLowerCase()}` : target.label,
     }
   }
@@ -128,7 +135,7 @@ export function askByListening({ sets, spriteKind = 'emoji' }) {
  * @param {{kind:'digits'|'lettersUpper'|'lettersLower', runLength?:number}} cfg
  */
 export function askMissing({ kind = 'digits', runLength = 4 }) {
-  return ({ rng, choices, distractorKind, level }) => {
+  return ({ rng, choices, level }) => {
     const set = getSet(kind)
     const ordered = kind === 'digits' ? set.slice(1) : set // digits: skip 0 so runs read naturally
     const span = clamp(level.memorySpan ? level.memorySpan + 2 : runLength, 3, 6)
@@ -137,14 +144,21 @@ export function askMissing({ kind = 'digits', runLength = 4 }) {
     const holeIdx = 1 + Math.floor(rng() * (run.length - 2)) // never first or last
     const target = run[holeIdx]
 
-    const { options } = buildChoiceSet({
-      pool: ordered,
-      target,
-      choices,
-      distractorKind,
-      rng,
-      exclude: (i) => run.some((r) => r.id === i.id),
-    })
+    // The missing one among wrong answers that could fit: the items nearest the
+    // gap that are not already showing (for 1, 2, ?, 4 that is 5, 6, 7), so the
+    // child has to work out the order. Far-off picks (1, 2, ?, 4 … or Q) are
+    // the odd one out at a glance, and a lone answer was no question at all.
+    const holeAt = start + holeIdx
+    const inRun = new Set(run.map((r) => r.id))
+    const near = shuffle(
+      ordered.map((item, i) => ({ item, d: Math.abs(i - holeAt) })).filter((x) => !inRun.has(x.item.id)),
+      rng
+    ).sort((a, b) => a.d - b.d)
+    const want = Math.max(2, choices - 1)
+    const distractors = shuffle(near.slice(0, want + 1), rng)
+      .slice(0, want)
+      .map((x) => x.item)
+    const options = shuffle([target, ...distractors], rng)
 
     return {
       targetId: target.id,
@@ -191,7 +205,14 @@ export function askVanishing({ sets, spriteKind = 'text' }) {
 }
 
 // ── 6. Phonics Reach (sound → letter) ────────────────────────────────────────
-/** Plays a phoneme and asks for the letter that makes it. */
+/**
+ * Plays a phoneme and asks for the letter that makes it.
+ *
+ * Wrong letters really are wrong now: there are always some on screen (see
+ * pickDistractors), and a letter that makes the *same* sound is never one of
+ * them — C and K both say /k/, so offering K beside C would make a right answer
+ * count as wrong.
+ */
 export function askPhonics() {
   return ({ rng, choices, distractorKind }) => {
     const sounds = getSet('phonics')
@@ -201,14 +222,25 @@ export function askPhonics() {
       letters.find((l) => l.attrs?.sound === phon.attrs?.sound) ||
       letters.find((l) => l.attrs?.initial === phon.attrs?.sound) ||
       pick(letters, rng)
-    const { options } = buildChoiceSet({ pool: letters, target, choices, distractorKind, rng })
+    const sound = target.attrs?.sound
+    const { options } = buildChoiceSet({
+      pool: letters,
+      target,
+      choices,
+      distractorKind,
+      rng,
+      exclude: (l) => l.id !== target.id && l.attrs?.sound === sound,
+    })
     return {
       targetId: target.id,
       options,
       spriteKind: 'text',
       promptText: '🔊 Which letter makes this sound?',
-      speakText: null, // spoken by the custom hook below
-      onPrompt: () => speakPhoneme(target.attrs?.sound || target.attrs?.initial),
+      speakText: 'Which letter makes this sound?',
+      // Said by the engine once the sentence has finished, so the two never
+      // talk over each other. The letter, not the sound spelling: the phoneme
+      // table is keyed by letter (X says "ks", which read as letters is "K S").
+      phoneme: target.attrs?.initial || sound,
       answerLabel: target.text,
     }
   }
@@ -234,8 +266,8 @@ export function askBeginningSound({ sets = ['words'] } = {}) {
       spriteKind: 'emoji',
       captions: true,
       promptText: `Which one starts with the /${sound}/ sound?`,
-      speakText: `Which one starts with`,
-      onPrompt: () => speakPhoneme(sound),
+      speakText: 'Which one starts with this sound?',
+      phoneme: sound,
       answerLabel: target.label,
     }
   }
@@ -500,10 +532,15 @@ export function askSpatial() {
  * face — facial movement is not a reliable read of an internal state.
  */
 export function askScenario({ kinds = ['social'] } = {}) {
+  // Dealt like a pack of cards: no situation comes round again until every one
+  // has been asked. Each turn used to be a fresh random pick, so the same
+  // question could come up three times in one round.
+  const deck = makeDeck()
   return ({ rng, index }) => {
     const pool = Object.values(SCENARIOS).filter((s) => kinds.includes(s.kind))
     if (!pool.length) return null
-    const sc = pool[(index + Math.floor(rng() * pool.length)) % pool.length]
+    if (index === 0) deck.reset() // a new round
+    const sc = deck.draw(pool, rng)
     const correct = sc.options.find((o) => o.correct)
     if (!correct) return null
     return {
@@ -526,6 +563,32 @@ export function askScenario({ kinds = ['social'] } = {}) {
       answerLabel: correct.label,
       answerWhy: correct.why,
     }
+  }
+}
+
+/**
+ * A shuffled deck over a pool: draws without repeating until the pool is used
+ * up, then reshuffles — and never deals the card just dealt twice running,
+ * even across the reshuffle.
+ */
+export function makeDeck() {
+  let cards = []
+  let lastId = null
+  return {
+    reset() {
+      cards = []
+    },
+    draw(pool, rng = Math.random) {
+      const ids = new Set(pool.map((p) => p.id))
+      cards = cards.filter((c) => ids.has(c.id))
+      if (!cards.length) {
+        cards = shuffle(pool, rng)
+        if (cards.length > 1 && cards[0].id === lastId) cards.push(cards.shift())
+      }
+      const card = cards.shift()
+      lastId = card.id
+      return card
+    },
   }
 }
 
@@ -589,30 +652,42 @@ export function askWhichBin({ sets, attr = 'store' }) {
 
 // ── 14. What's Missing? ──────────────────────────────────────────────────────
 /**
- * A set of items is shown, then re-shown with one gone. The child touches the
- * one that disappeared — memory for belongings, framed as a school bag.
+ * A school bag is shown with things in it. Then the same bag comes back with
+ * one thing gone and a "?" where it was, and the child touches, from a row
+ * underneath, the thing that fell out — memory for belongings.
+ *
+ * It used to show the bag once, take it away, and then offer the missing thing
+ * among things that were *still* in the bag, with no bag in sight: every option
+ * had been in the bag, so there was no way to tell which one had gone ("Where
+ * is the bag?"). Now the bag stays on screen and the row offers the missing
+ * thing among things that were never in it.
  */
 export function askWhatsMissing({ sets = ['school'] } = {}) {
   return ({ rng, level, choices }) => {
     const pool = getSets(sets)
     const span = clamp((level.memorySpan ?? 2) + 2, 3, 6)
     const shown = sample(pool, span, rng)
-    const missing = pick(shown, rng)
-    const remaining = shown.filter((i) => i.id !== missing.id)
-    const extras = sample(
-      pool.filter((i) => !shown.some((s) => s.id === i.id)),
-      Math.max(0, choices - 1 - remaining.length),
-      rng
-    )
+    const holeIdx = Math.floor(rng() * shown.length)
+    const missing = shown[holeIdx]
+    const count = clamp(Math.max(choices, 3), 3, 4)
+    const neverIn = pool.filter((i) => !shown.some((s) => s.id === i.id))
+    const extras = sample(neverIn, count - 1, rng)
     return {
       targetId: missing.id,
-      options: shuffle([missing, ...sample(remaining, Math.max(1, choices - 1), rng), ...extras], rng),
+      options: shuffle([missing, ...extras], rng),
       captions: true,
+      layout: 'row',
+      rowY: 0.92,
+      // Drawn by the engine: the bag, full during the look, then with a gap.
+      scene: { kind: 'bag', items: shown, hole: holeIdx, label: 'School bag' },
       reveal: { items: shown },
-      revealPrompt: 'Look at what is in the bag…',
-      revealSpeak: 'Look at what is in the bag',
-      promptText: 'Which one is missing?',
-      speakText: 'Which one is missing?',
+      // More things to remember get a little longer to look.
+      showScale: 0.6 + span * 0.15,
+      revealPrompt: 'Look in the school bag. Remember what is inside!',
+      revealSpeak: 'Look in the school bag. Remember what is inside.',
+      promptText: 'One thing fell out of the bag! Which one?',
+      promptSub: 'Touch the thing that is missing',
+      speakText: 'One thing fell out of the bag. Which one is missing?',
       answerLabel: missing.label,
     }
   }
@@ -651,13 +726,17 @@ export function askWordPicture({ direction = 'wordToPicture' } = {}) {
     const pool = getSet('words')
     const { target, options } = buildChoiceSet({ pool, choices, distractorKind, rng })
     if (direction === 'wordToPicture') {
+      // Said as a word, in lower case. The written prompt is upper case, and
+      // `speakText: null` used to fall back to it: a voice reads "SUN" as the
+      // letters S-U-N, so the child heard the word spelt, and spelt oddly.
+      const word = String(spokenName(target)).toLowerCase()
       return {
         targetId: target.id,
         options,
         spriteKind: 'emoji',
         promptText: String(target.text).toUpperCase(),
         promptSub: 'Touch the picture',
-        speakText: null,
+        speakText: `${word}. Touch the picture.`,
         answerLabel: target.label,
       }
     }
