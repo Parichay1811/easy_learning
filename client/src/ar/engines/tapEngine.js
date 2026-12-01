@@ -534,12 +534,14 @@ function drawScene(view, scene, { gap, p, s }) {
   if (scene.kind !== 'bag') return
   const ctx = view.ctx
   const items = scene.items || []
-  const top = Math.max(view.h * 0.14, (view.safeTop || 0) + view.short * 0.03)
-  const bottom = view.h * 0.66
-  if (bottom - top < view.short * 0.18) return
   const left = view.w * 0.14
   const right = view.w * 0.86
   const w = right - left
+  const handleR = Math.min(w * 0.12, view.short * 0.07)
+  // Below the instruction bar, handle and all.
+  const top = Math.max(view.h * 0.14, (view.safeTop || 0) + view.short * 0.03) + handleR
+  const bottom = view.h * 0.68
+  if (bottom - top < view.short * 0.18) return
   const h = bottom - top
   const cols = items.length <= 4 ? items.length : Math.ceil(items.length / 2)
   const rows = items.length <= 4 ? 1 : 2
@@ -547,7 +549,6 @@ function drawScene(view, scene, { gap, p, s }) {
 
   ctx.save()
   // The bag: a body, a flap line and a handle, in a colour no option uses.
-  const handleR = Math.min(w * 0.12, view.short * 0.07)
   ctx.lineWidth = Math.max(4, view.short * 0.012)
   ctx.strokeStyle = 'rgba(255,190,120,0.9)'
   ctx.beginPath()

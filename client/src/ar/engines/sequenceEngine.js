@@ -213,8 +213,11 @@ export function sequenceEngine(game) {
     const n = clamp((level.memorySpan ?? 2) + 1, 2, 6)
     const cells = growShape(n, api.rng, 3, 3)
     const box = api.reachBox(level.eccentricity ?? 1)
-    const { slots, radius } = layoutGrid(3, 3, box, Math.min(spec.radius, 0.1), {
+    // Below the instruction bar (about the top fifth of a laptop picture) and
+    // above the progress rail.
+    const { slots, radius } = layoutGrid(3, 3, box, Math.min(spec.radius, 0.085), {
       aspect: lastStage.stageW / lastStage.stageH,
+      outer: { minX: 0.06, maxX: 0.94, minY: 0.22, maxY: 0.84 },
     })
     const litColor = pick(['orange', 'pink', 'purple', 'teal', 'blue'], api.rng)
     targets = slots.map((slot, i) => ({

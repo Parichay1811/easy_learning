@@ -597,9 +597,15 @@ const capitalise = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s)
  */
 function drawPostureAvatar(view, spec, item, score, p, s) {
   const ctx = view.ctx
-  const cx = view.w * 0.15
-  const cy = view.h * 0.32
-  const sw = view.short * 0.09 // shoulder half-width in px
+  const sw = view.short * 0.07 // shoulder half-width in px
+  // The panel is as wide and tall as this posture needs (arms out reach 3.5
+  // half-widths), and the figure sits fully on the picture, below the top bar
+  // and the instruction, raised hands included.
+  const reach = Math.max(Math.abs(spec.leftWristSpread ?? 0.9), Math.abs(spec.rightWristSpread ?? 0.9))
+  const halfW = Math.max(2.9, reach * 2 + 0.45)
+  const above = Math.max(3.2, Math.max(spec.leftWristRise ?? 0, spec.rightWristRise ?? 0) * 2 + 0.55)
+  const cx = Math.max(view.w * 0.15, sw * halfW + view.short * 0.02)
+  const cy = Math.max(view.h * 0.34, (view.safeTop || 0) + sw * above + view.short * 0.02)
   const good = score > 0.72
 
   const shoulderL = { x: cx - sw, y: cy }
@@ -636,12 +642,10 @@ function drawPostureAvatar(view, spec, item, score, p, s) {
   ctx.fillStyle = 'rgba(6,12,28,0.6)'
   ctx.strokeStyle = good ? hexA(PALETTE.green, 0.8) : 'rgba(126,232,255,0.4)'
   ctx.lineWidth = 2
-  const pad = sw * 1.1
   ctx.beginPath()
-  ctx.rect(cx - sw * 2.9, cy - sw * 3.2, sw * 5.8, sw * 6.4)
+  ctx.rect(cx - sw * halfW, cy - sw * above, sw * halfW * 2, sw * (above + 3.6))
   ctx.fill()
   ctx.stroke()
-  void pad
 
   ctx.strokeStyle = good ? PALETTE.green : '#7ee8ff'
   ctx.lineWidth = Math.max(4, sw * 0.2)
