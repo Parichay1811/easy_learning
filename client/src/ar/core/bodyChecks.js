@@ -517,6 +517,93 @@ export function actionDone(check, { pose, hands = [], memory = null } = {}) {
   }
 }
 
+/**
+ * How much the child is moving, in shoulder widths per second, measured so
+ * that tracker wobble does not count — for judging a freeze.
+ *
+ * The motion meter the games used adds up every frame-to-frame jump of every
+ * joint. A child standing perfectly still still has landmarks that wobble a
+ * little each frame, and added up thirty times a second that wobble alone
+ * read as moving: on red, the freeze could never be held, and red lasted until
+ * the game gave up. This compares where each joint is on average in the first
+ * half of a short window with where it is in the second half. Averaging a
+ * handful of frames cancels the wobble; a real movement survives it.
+ */
+export class StillnessMeter {
+  /** @param {number} windowMs how much recent movement to look at */
+  constructor(windowMs = 600) {
+    this.windowMs = windowMs
+    this.samples = []
+  }
+  reset() {
+    this.samples = []
+  }
+  /** @returns {number} shoulder widths per second (0 = a statue) */
+  step(pose, now) {
+    const b = bodyOf(pose)
+    if (b) {
+      const joints = [POSE.NOSE, POSE.LEFT_SHOULDER, POSE.RIGHT_SHOULDER, POSE.LEFT_ELBOW, POSE.RIGHT_ELBOW, POSE.LEFT_WRIST, POSE.RIGHT_WRIST]
+      // Raw positions; the shoulder width (which wobbles too) is averaged over
+      // the window before dividing, or its wobble would be the movement.
+      this.samples.push({ t: now, sw: b.sw, p: joints.map((i) => (b.seen(i) ? { x: b.pts[i].x, y: b.pts[i].y } : null)) })
+    }
+    while (this.samples.length && now - this.samples[0].t > this.windowMs) this.samples.shift()
+    return this.value()
+  }
+  value() {
+    const n = this.samples.length
+    if (n < 6) return 0
+    const a = this.samples.slice(0, n >> 1)
+    const z = this.samples.slice(n >> 1)
+    const meanT = (list) => list.reduce((sum, x) => sum + x.t, 0) / list.length
+    const dt = (meanT(z) - meanT(a)) / 1000
+    if (!(dt > 0)) return 0
+    const meanP = (list, j) => {
+      let x = 0
+      let y = 0
+      let k = 0
+      for (const sample of list) {
+        const p = sample.p[j]
+        if (!p) continue
+        x += p.x
+        y += p.y
+        k++
+      }
+      return k ? { x: x / k, y: y / k } : null
+    }
+    const sw = this.samples.reduce((sum, x) => sum + x.sw, 0) / n
+    let travel = 0
+    let spread = 0
+    let joints = 0
+    for (let j = 0; j < a[0].p.length; j++) {
+      const p = meanP(a, j)
+      const q = meanP(z, j)
+      const all = meanP(this.samples, j)
+      if (!p || !q || !all) continue
+      travel += Math.hypot(q.x - p.x, q.y - p.y)
+      // How far the joint strays from where it was on average: catches a
+      // to-and-fro movement (marching, waving) whose two halves average out
+      // to the same place.
+      let sq = 0
+      let k = 0
+      for (const sample of this.samples) {
+        const pt = sample.p[j]
+        if (!pt) continue
+        sq += (pt.x - all.x) ** 2 + (pt.y - all.y) ** 2
+        k++
+      }
+      spread += Math.sqrt(sq / Math.max(k, 1))
+      joints++
+    }
+    if (!joints) return 0
+    const speed = travel / joints / sw / dt
+    // A fifth of a shoulder width of to-and-fro counts as one shoulder width a
+    // second. Tracker wobble on a still child strays a few hundredths.
+    const wobble = spread / joints / sw / 0.2
+    return Math.max(speed, wobble)
+  }
+}
+
 /** The part of the body an action needs the camera to see. */
 export function actionNeeds(check) {
   switch (check) {

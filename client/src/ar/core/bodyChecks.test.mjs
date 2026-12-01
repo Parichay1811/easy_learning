@@ -8,7 +8,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   matchPosture, posture, postureHint, framing, actionDone, ActionMemory, bodyOf, bodyCentre,
-  sidesNeedSwap, swapSides, landmarksFor, MATCH,
+  sidesNeedSwap, swapSides, landmarksFor, MATCH, StillnessMeter,
 } from './bodyChecks.js'
 import { POSE } from './landmarks.js'
 import { SETS } from '../content/packs/index.js'
@@ -271,4 +271,25 @@ test('the body centre is the chest, found with or without the hips in the pictur
 test('the matcher settings are the forgiving ones the tests were written for', () => {
   assert.ok(MATCH.stay < MATCH.enter, 'holding on is easier than getting there')
   assert.ok(MATCH.angleTol >= 40 && MATCH.offsetTol >= 0.7)
+})
+
+// ── Red Light, Green Light: is the child frozen? ────────────────────────────
+test('a frozen child with a wobbling tracker reads as still; marching reads as moving', () => {
+  const rng = makeRng(8)
+  const frozen = new StillnessMeter(600)
+  let maxFrozen = 0
+  for (let i = 0; i < 90; i++) {
+    // Every landmark wobbles by up to ±2 % of a shoulder width, every frame.
+    const v = frozen.step(makeBody({ left: [20, 25], right: [20, 25], noise: 0.04, rng }), i * 33)
+    if (i > 20) maxFrozen = Math.max(maxFrozen, v)
+  }
+  assert.ok(maxFrozen < 0.2, `frozen read as ${maxFrozen.toFixed(2)} shoulder widths a second`)
+  const marching = new StillnessMeter(600)
+  let minMarch = Infinity
+  for (let i = 0; i < 90; i++) {
+    const swing = Math.sin(i / 5) * 40
+    const v = marching.step(makeBody({ left: [30 + swing, 40 + swing], right: [30 - swing, 40 - swing], noise: 0.04, rng }), i * 33)
+    if (i > 20) minMarch = Math.min(minMarch, v)
+  }
+  assert.ok(minMarch > 0.5, `marching read as ${minMarch.toFixed(2)}`)
 })

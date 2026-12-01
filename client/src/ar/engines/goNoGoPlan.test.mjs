@@ -191,3 +191,44 @@ test('drawFresh copes with one picture and with none', () => {
   assert.equal(drawFresh([{ id: 'only' }], used, Math.random, 'only').id, 'only')
   assert.equal(drawFresh([{ id: 'only' }], used, Math.random, 'only').id, 'only')
 })
+
+// ── Safe Hands: "options are less for the unsafe things" ─────────────────────
+// ── Rule Switch: "only one option for the opposite rule" ─────────────────────
+/** A round planned as goNoGoEngine does with a game's floors. */
+function planWithFloors({ trials, flipAt = null, noGoRate, minNoGoRate = 0, minNoGoPerRule = 0, rng }) {
+  const rules = []
+  for (let index = 0; index < trials; index++) {
+    const seg = segmentOf(index, trials, flipAt)
+    const isGo = chooseGo({
+      noGoRate: Math.max(noGoRate, minNoGoRate),
+      roll: rng(),
+      recent: rules,
+      remaining: seg.remaining,
+      noGoSoFar: rules.slice(seg.start).filter((r) => r === 'noGo').length,
+      minNoGo: Math.max(minNoGoFor(seg.length), Math.min(minNoGoPerRule, Math.floor(seg.length / 2))),
+    })
+    rules.push(isGo ? 'go' : 'noGo')
+  }
+  return rules
+}
+
+test('Safe Hands: at least six unsafe things a round, even at level 1, and never three running', () => {
+  const rng = makeRng(31)
+  for (let round = 0; round < 300; round++) {
+    const rules = planWithFloors({ trials: 18, noGoRate: 0.15, minNoGoRate: 0.35, minNoGoPerRule: 6, rng })
+    assert.ok(count(rules, 0, 18) >= 6, rules.join(' '))
+    assert.ok(longestRun(rules) <= 2)
+    assert.equal(rules[0], 'go')
+  }
+})
+
+test('Rule Switch: the new rule is met at least four times, as the old one was', () => {
+  const rng = makeRng(32)
+  const flipAt = Math.floor(22 * 0.55)
+  for (let round = 0; round < 300; round++) {
+    const rules = planWithFloors({ trials: 22, flipAt, noGoRate: 0.15, minNoGoRate: 0.3, minNoGoPerRule: 4, rng })
+    assert.ok(count(rules, 0, flipAt) >= 4, `before: ${rules.join(' ')}`)
+    assert.ok(count(rules, flipAt, 22) >= 4, `after: ${rules.join(' ')}`)
+    assert.ok(longestRun(rules) <= 2)
+  }
+})

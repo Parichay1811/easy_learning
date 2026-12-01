@@ -51,6 +51,10 @@ const LAST_VARIANT = new Map()
  *   variants     [{ goSets, noGoSets, goCats|goTest, goLabel, noGoLabel, only }]
  *                alternative rule pairs. A round plays one of them, never the
  *                one it played last, so the rule is not always the same pair.
+ *   minNoGoRate  the least share of "leave it alone" turns, whatever the level
+ *   minNoGoPerRule  at least this many "leave it alone" turns under each rule
+ *                (Safe Hands: plenty of different unsafe things in a round;
+ *                Rule Switch: the new rule is met more than once or twice)
  */
 export function goNoGoEngine(game) {
   const cfg = {
@@ -143,12 +147,12 @@ export function goNoGoEngine(game) {
     // at 15 % a rule could otherwise go by having been met once, or not at all.
     const seg = segmentOf(index, cfg.trials, cfg.ruleSwitch ? ruleFlipAt : null)
     isGo = chooseGo({
-      noGoRate: level.noGoRate ?? 0.3,
+      noGoRate: Math.max(level.noGoRate ?? 0.3, cfg.minNoGoRate ?? 0),
       roll: api.rng(),
       recent: machine ? machine.results.map((r) => r.rule) : [],
       remaining: seg.remaining,
       noGoSoFar: noGoSince(seg.start),
-      minNoGo: minNoGoFor(seg.length),
+      minNoGo: Math.max(minNoGoFor(seg.length), Math.min(cfg.minNoGoPerRule ?? 0, Math.floor(seg.length / 2))),
     })
 
     const item = drawFresh(isGo ? goPool : noGoPool, shown, api.rng, lastItemId)

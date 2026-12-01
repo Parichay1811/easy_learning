@@ -396,6 +396,9 @@ export const GAMES = [
       ruleSwitch: true,
       // A round plays one of these pairs, never the one it played last.
       variants: RULE_SWITCH_VARIANTS,
+      // Each rule, the new one included, is met with several pictures to leave.
+      minNoGoRate: 0.3,
+      minNoGoPerRule: 4,
     },
   }),
   g({
@@ -416,6 +419,10 @@ export const GAMES = [
       goTest: (i) => i.attrs?.safety === 'safe',
       goLabel: 'safe things',
       noGoLabel: 'unsafe things',
+      // About a third of the turns are unsafe things, at least six different
+      // ones a round: at level 1 it used to be two or three.
+      minNoGoRate: 0.35,
+      minNoGoPerRule: 6,
     },
   }),
   g({
@@ -425,6 +432,11 @@ export const GAMES = [
     icon: FaTrafficLight,
     color: 'red',
     how: 'Green light: wave your arms and march on the spot. Red light: freeze like a statue!',
+    howTo: [
+      { icon: '🟢', text: 'Green light: move! Wave your arms and march on the spot.' },
+      { icon: '🔴', text: 'Red light: freeze! Stand still like a statue until it turns green.' },
+      { icon: '🧍', text: 'Stand back so the camera can see you from your head to your middle.' },
+    ],
     engine: 'cue',
     dims: 'cue',
     domains: ['inhibition', 'sustainedAttention', 'motorPlanning'],
@@ -440,6 +452,11 @@ export const GAMES = [
     icon: FaChildren,
     color: 'orange',
     how: 'Green: walk on the spot. Amber: get ready to stop. Red: freeze like a statue — like a real crossing.',
+    howTo: [
+      { icon: '🟢', text: 'Green: walk on the spot and swing your arms.' },
+      { icon: '🟡', text: 'Amber: get ready to stop.' },
+      { icon: '🔴', text: 'Red: freeze like a statue until the light changes.' },
+    ],
     engine: 'cue',
     dims: 'cue',
     domains: ['inhibition', 'cognitiveFlexibility', 'sustainedAttention'],
