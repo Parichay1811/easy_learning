@@ -172,6 +172,7 @@ export default function Together() {
           <PlayPanel data={data} w={w} t={t} guide={guide}
             onOpen={(m) => { sfx.forward(); navigate(`/together/round/${m.id}`); }}
             onNew={() => setSheet({ kind: "round" })}
+            onSuggested={(m) => setSheet({ kind: "round", friend: { cardId: m.with?.id }, pick: m.suggestion })}
             onMystery={() => setSheet({ kind: "round", mystery: true })}
             onSwitchMystery={() => act(() => tg("/me", { method: "PATCH", body: { mystery: true } })).then((r) => { if (r.ok) patch({ me: r.me }); })}
           />
@@ -191,7 +192,7 @@ export default function Together() {
       {sheet?.kind === "card" && <CardSheet me={me} w={w} t={t} onClose={() => setSheet(null)} onSaved={(next) => { patch({ me: next }); setSheet(null); say(t("together.card.saved", "Looking good!")); }} />}
       {sheet?.kind === "add" && <AddSheet t={t} onClose={() => setSheet(null)} onDone={(r) => { patch({ friends: pickFriends(r) }); setSheet(null); sfx.correct(); say(r.status === "active" ? t("together.friends.nowFriends", "You are friends now!") : r.status === "awaiting_adult" ? t("together.friends.askedAdult", "Nice! A grown-up will say yes first.") : t("together.friends.asked", "Asked! They will see it next time.")); }} />}
       {sheet?.kind === "cheer" && <CheerSheet to={sheet.to} w={w} t={t} onClose={() => setSheet(null)} onSent={(left) => { setSheet(null); sfx.star(); haptic("light"); say(t("together.cheer.sent", { defaultValue_one: "Cheer sent! {{count}} left today.", defaultValue_other: "Cheer sent! {{count}} left today.", count: left })); }} />}
-      {sheet?.kind === "round" && <RoundSheet friends={data.friends.friends} preset={sheet.friend} mystery={sheet.mystery} w={w} t={t} onClose={() => setSheet(null)} onMade={(m) => { setSheet(null); sfx.forward(); navigate(`/together/round/${m.id}`); }} />}
+      {sheet?.kind === "round" && <RoundSheet friends={data.friends.friends} matches={data.matches} preset={sheet.friend} pick={sheet.pick} mystery={sheet.mystery} w={w} t={t} onClose={() => setSheet(null)} onMade={(m) => { setSheet(null); sfx.forward(); navigate(`/together/round/${m.id}`); }} />}
     </>,
   );
 }
@@ -384,11 +385,16 @@ function FriendsPanel({ data, w, t, guide, onAdd, onAccept, onRemove, onSuggest,
 }
 
 // ── Play: rounds together ────────────────────────────────────────────────────
-function PlayPanel({ data, w, t, guide, onOpen, onNew, onMystery, onSwitchMystery }) {
+function PlayPanel({ data, w, t, guide, onOpen, onNew, onSuggested, onMystery, onSwitchMystery }) {
   const { yourTurn, waiting, done } = data.matches;
   const { can, off } = data.me;
   const place = (m) => `${SUBJECTS[m.subject]?.emoji || ""} ${w.subject(m.subject)} · ${w.module(m.module)}`;
   const withWho = (m) => (m.with ? w.who(m.with) : t("together.play.mystery", "Mystery Explorer"));
+  // On a round I started: what my friend would like next (they asked while it waited for them).
+  const wish = (m) => (m.byMe && m.suggestion && !m.suggestion.byMe ? (
+    <small className={s.wish}>💡 {t("together.play.wish", { defaultValue: "{{name}} would like {{place}} next", name: withWho(m), place: `${m.suggestion.kind === "friendly" ? t("together.round.friendly", "Friendly match") : t("together.round.buddy", "Buddy round")} · ${w.subject(m.suggestion.subject)} · ${w.module(m.suggestion.module)}` })}{" "}
+      <button type="button" className={s.wishBtn} onClick={() => onSuggested(m)} data-sound="open">{t("together.play.startWish", "Start it")}</button></small>
+  ) : null);
   if (!can.matches) {
     return <div className={`${s.card} ${s.center}`}><Mascot size={96} mood="idle" butterfly={false} /><p className={s.muted}>{off.matches === "adult" ? t("together.off.matchesAdult", "A grown-up has switched playing together off for now.") : t("together.off.matchesMe", "You switched playing together off. Change it in “Change my look”.")}</p></div>;
   }
@@ -421,7 +427,7 @@ function PlayPanel({ data, w, t, guide, onOpen, onNew, onMystery, onSwitchMyster
             {yourTurn.map((m, i) => (
               <li key={m.id} className={s.row}>
                 <Avatar who={m.with || { avatar: "star" }} />
-                <span className={s.rowName}><b>{m.kind === "buddy" ? t("together.play.buddyWith", { defaultValue: "Buddy round with {{name}}", name: withWho(m) }) : t("together.play.matchWith", { defaultValue: "Friendly match with {{name}}", name: withWho(m) })}</b><small>{place(m)} · {t("together.play.questions", { defaultValue_one: "{{count}} question", defaultValue_other: "{{count}} questions", count: m.size })}</small></span>
+                <span className={s.rowName}><b>{m.kind === "buddy" ? t("together.play.buddyWith", { defaultValue: "Buddy round with {{name}}", name: withWho(m) }) : t("together.play.matchWith", { defaultValue: "Friendly match with {{name}}", name: withWho(m) })}</b><small>{place(m)} · {t("together.play.questions", { defaultValue_one: "{{count}} question", defaultValue_other: "{{count}} questions", count: m.size })}</small>{wish(m)}</span>
                 <button type="button" className={s.cta} onClick={() => onOpen(m)} data-sound="none" {...(i === 0 ? guide("together.turn", "It is your turn! Tap Play.", { order: 2 }) : {})}><FaPlay aria-hidden="true" /> {t("together.play.go", "Play")}</button>
               </li>
             ))}
@@ -436,7 +442,7 @@ function PlayPanel({ data, w, t, guide, onOpen, onNew, onMystery, onSwitchMyster
             {waiting.map((m) => (
               <li key={m.id} className={s.row}>
                 <Avatar who={m.with || { avatar: "star" }} />
-                <span className={s.rowName}><b>{withWho(m)}</b><small>{place(m)} · {t("together.play.youGot", { defaultValue: "You got {{stars}} of {{total}}", stars: m.me.stars, total: m.me.total })}</small></span>
+                <span className={s.rowName}><b>{withWho(m)}</b><small>{place(m)} · {t("together.play.youGot", { defaultValue: "You got {{stars}} of {{total}}", stars: m.me.stars, total: m.me.total })}</small>{wish(m)}</span>
                 <span className={s.pillWait}><FaHourglassHalf aria-hidden="true" /> {t("together.play.theirTurn", "Their turn")}</span>
               </li>
             ))}
@@ -689,42 +695,96 @@ function CheerSheet({ to, w, t, onClose, onSent }) {
   );
 }
 
-function RoundSheet({ friends, preset, mystery, w, t, onClose, onMade }) {
+// Start a round with a friend (or someone new). Whoever starts it is the host and picks it.
+// When the chosen friend already picked a round for us, that round comes first: it is shown
+// at the top with Play, and this sheet's picks become a suggestion for the host's next round
+// (the server answers with the host's round). The sheet looks again every few seconds, so if
+// the friend starts a round meanwhile, this screen follows their choice.
+function RoundSheet({ friends, matches, preset, pick, mystery, w, t, onClose, onMade }) {
   const guide = useGuide();
   const [friend, setFriend] = useState(preset?.cardId || friends[0]?.cardId || "");
-  const [kind, setKind] = useState("buddy");
-  const [subject, setSubject] = useState("maths");
-  const [module, setModule] = useState("read");
+  const [kind, setKind] = useState(pick?.kind === "friendly" ? "friendly" : "buddy");
+  const [subject, setSubject] = useState(pick?.subject || "maths");
+  const [module, setModule] = useState(pick?.module || "read");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [places, setPlaces] = useState(null); // { "maths:read": true, ... } once known
+  const [fresh, setFresh] = useState(null); // rounds friends picked for me, as the inbox last said
+  useEffect(() => {
+    let live = true;
+    tg("/matches/places").then((r) => { if (live && r.ok) setPlaces(Object.fromEntries(r.places.map((p) => [`${p.subject}:${p.module}`, p.ok]))); });
+    if (mystery) return () => { live = false; };
+    const look = () => tg("/inbox").then((r) => { if (live && r.ok) setFresh(r.rounds || []); });
+    const iv = setInterval(() => { if (!document.hidden) look(); }, 8000);
+    return () => { live = false; clearInterval(iv); };
+  }, [mystery]);
+
+  // Only worlds with enough questions for a round I start (all of them until we know).
+  const can = (sub, mod) => !places || places[`${sub}:${mod}`] !== false;
+  const subjectOk = (sub) => Object.keys(MODULES).some((mod) => can(sub, mod));
+  const pickSubject = subjectOk(subject) ? subject : Object.keys(SUBJECTS).find(subjectOk) || subject;
+  const pickModule = can(pickSubject, module) ? module : Object.keys(MODULES).find((mod) => can(pickSubject, mod)) || module;
+  const nothing = Boolean(places) && !Object.keys(SUBJECTS).some(subjectOk);
+
+  // The chosen friend's round waiting for me (the newest), from the page or the last look.
+  const waiting = fresh || (matches?.yourTurn || []).filter((m) => !m.byMe && m.kind !== "mystery");
+  const host = mystery ? null : waiting.find((m) => m.with?.id === friend) || null;
+  const hostName = host ? w.who(host.with) : "";
+  // My own waiting round with this friend, carrying their wish for the next one.
+  const wish = mystery ? null : [...(matches?.waiting || []), ...(matches?.yourTurn || [])].find((m) => m.byMe && m.with?.id === friend && m.suggestion && !m.suggestion.byMe)?.suggestion;
+
   const make = async () => {
     setBusy(true); setErr("");
-    const r = mystery ? await tg("/matches/mystery", { method: "POST", body: { subject, module } }) : await tg("/matches", { method: "POST", body: { friendId: friend, kind, subject, module } });
+    const r = mystery ? await tg("/matches/mystery", { method: "POST", body: { subject: pickSubject, module: pickModule } }) : await tg("/matches", { method: "POST", body: { friendId: friend, kind, subject: pickSubject, module: pickModule } });
     setBusy(false);
     if (r.ok) onMade(r.match); else setErr(r.message || t("together.oops", "That did not work. Please try again."));
   };
+  const placeOf = (m) => `${w.subject(m.subject)} · ${w.module(m.module)}`;
+  const kindOf = (m) => (m.kind === "friendly" ? t("together.round.friendly", "Friendly match") : t("together.round.buddy", "Buddy round"));
   return (
     <Sheet theme="light" title={mystery ? t("together.play.mysteryCta", "Meet a mystery explorer") : t("together.play.friend", "Play with a friend")} text={t("together.round.text", "You both get the same questions. No clock: play when it suits you.")} onClose={onClose}
-      footer={<><button type="button" className={s.ghost} onClick={onClose}>{t("together.cancel", "Cancel")}</button><button type="button" className={s.cta} onClick={make} disabled={busy || (!mystery && !friend)} {...guide("together.start", "Pick a world. Then tap Start.", { order: 1 })}><FaPlay aria-hidden="true" /> {t("together.round.start", "Start")}</button></>}>
+      footer={<><button type="button" className={s.ghost} onClick={onClose}>{t("together.cancel", "Cancel")}</button>
+        {host
+          ? <button type="button" className={s.soft} onClick={make} disabled={busy || nothing}>{t("together.round.suggest", { defaultValue: "Ask {{name}} for this next", name: hostName })}</button>
+          : <button type="button" className={s.cta} onClick={make} disabled={busy || nothing || (!mystery && !friend)} {...guide("together.start", "Pick a world. Then tap Start.", { order: 1 })}><FaPlay aria-hidden="true" /> {t("together.round.start", "Start")}</button>}</>}>
       {!mystery && (
-        <>
-          <fieldset className={s.field}><legend>{t("together.round.who", "Who with?")}</legend>
-            <div className={s.pickRow}>{friends.map((f) => <button key={f.cardId} type="button" className={`${s.pick} ${friend === f.cardId ? s.pickOn : ""}`} aria-pressed={friend === f.cardId} onClick={() => setFriend(f.cardId)}><Avatar who={f} size={40} /> {w.who(f)}</button>)}</div>
-          </fieldset>
-          <fieldset className={s.field}><legend>{t("together.round.how", "How?")}</legend>
-            <div className={s.pickRow}>
-              <button type="button" className={`${s.pick} ${s.pickTall} ${kind === "buddy" ? s.pickOn : ""}`} aria-pressed={kind === "buddy"} onClick={() => setKind("buddy")}><span aria-hidden="true">🤝</span><span><b>{t("together.round.buddy", "Buddy round")}</b><small>{t("together.round.buddyText", "Add your stars together.")}</small></span></button>
-              <button type="button" className={`${s.pick} ${s.pickTall} ${kind === "friendly" ? s.pickOn : ""}`} aria-pressed={kind === "friendly"} onClick={() => setKind("friendly")}><span aria-hidden="true">🎀</span><span><b>{t("together.round.friendly", "Friendly match")}</b><small>{t("together.round.friendlyText", "Side by side. Prizes for both.")}</small></span></button>
-            </div>
-          </fieldset>
-        </>
+        <fieldset className={s.field}><legend>{t("together.round.who", "Who with?")}</legend>
+          <div className={s.pickRow}>{friends.map((f) => <button key={f.cardId} type="button" className={`${s.pick} ${friend === f.cardId ? s.pickOn : ""}`} aria-pressed={friend === f.cardId} onClick={() => setFriend(f.cardId)}><Avatar who={f} size={40} /> {w.who(f)}</button>)}</div>
+        </fieldset>
+      )}
+      {host && (
+        <div className={`${s.card} ${s.nextUp} ${s.hostPick}`} role="status">
+          <Avatar who={host.with} size={52} />
+          <span className={s.nextText}>
+            <b>{t("together.round.hostPicked", { defaultValue: "{{name}} picked a round for you both", name: hostName })}</b>
+            <small>{kindOf(host)} · {placeOf(host)}</small>
+            <small>{t("together.round.hostRule", "The friend who starts a round picks it. Play this one, or ask for yours next.")}</small>
+          </span>
+          <button type="button" className={s.cta} onClick={() => onMade(host)} data-sound="none" {...guide("together.followHost", "{{name}} picked a round. Tap Play!", { order: 1, name: hostName })}><FaPlay aria-hidden="true" /> {t("together.play.go", "Play")}</button>
+        </div>
+      )}
+      {wish && !host && (
+        <p className={s.wishRow}>
+          💡 {t("together.round.wish", { defaultValue: "{{name}} would like {{place}}", name: w.who(friends.find((f) => f.cardId === friend)), place: `${kindOf(wish)} · ${placeOf(wish)}` })}
+          <button type="button" className={s.chip} onClick={() => { setKind(wish.kind === "friendly" ? "friendly" : "buddy"); setSubject(wish.subject); setModule(wish.module); }}>{t("together.round.useWish", "Use it")}</button>
+        </p>
+      )}
+      {host && <p className={s.muted}>{t("together.round.suggestText", { defaultValue: "Would you like something else next? Pick it here and {{name}} will see it.", name: hostName })}</p>}
+      {!mystery && (
+        <fieldset className={s.field}><legend>{t("together.round.how", "How?")}</legend>
+          <div className={s.pickRow}>
+            <button type="button" className={`${s.pick} ${s.pickTall} ${kind === "buddy" ? s.pickOn : ""}`} aria-pressed={kind === "buddy"} onClick={() => setKind("buddy")}><span aria-hidden="true">🤝</span><span><b>{t("together.round.buddy", "Buddy round")}</b><small>{t("together.round.buddyText", "Add your stars together.")}</small></span></button>
+            <button type="button" className={`${s.pick} ${s.pickTall} ${kind === "friendly" ? s.pickOn : ""}`} aria-pressed={kind === "friendly"} onClick={() => setKind("friendly")}><span aria-hidden="true">🎀</span><span><b>{t("together.round.friendly", "Friendly match")}</b><small>{t("together.round.friendlyText", "Side by side. Prizes for both.")}</small></span></button>
+          </div>
+        </fieldset>
       )}
       <fieldset className={s.field}><legend>{t("together.round.subject", "Which world?")}</legend>
-        <div className={s.pickRow}>{Object.entries(SUBJECTS).map(([k, v]) => <button key={k} type="button" className={`${s.pick} ${subject === k ? s.pickOn : ""}`} style={{ "--pick": v.color }} aria-pressed={subject === k} onClick={() => setSubject(k)}><span aria-hidden="true">{v.emoji}</span> {w.subject(k)}</button>)}</div>
+        <div className={s.pickRow}>{Object.entries(SUBJECTS).map(([k, v]) => <button key={k} type="button" className={`${s.pick} ${pickSubject === k ? s.pickOn : ""}`} style={{ "--pick": v.color }} aria-pressed={pickSubject === k} disabled={!subjectOk(k)} onClick={() => setSubject(k)}><span aria-hidden="true">{v.emoji}</span> {w.subject(k)}</button>)}</div>
       </fieldset>
       <fieldset className={s.field}><legend>{t("together.round.module", "What kind?")}</legend>
-        <div className={s.pickRow}>{Object.entries(MODULES).map(([k, v]) => <button key={k} type="button" className={`${s.pick} ${module === k ? s.pickOn : ""}`} aria-pressed={module === k} onClick={() => setModule(k)}><span aria-hidden="true">{v.emoji}</span> {w.module(k)}</button>)}</div>
+        <div className={s.pickRow}>{Object.entries(MODULES).map(([k, v]) => <button key={k} type="button" className={`${s.pick} ${pickModule === k ? s.pickOn : ""}`} aria-pressed={pickModule === k} disabled={!can(pickSubject, k)} onClick={() => setModule(k)}><span aria-hidden="true">{v.emoji}</span> {w.module(k)}</button>)}</div>
       </fieldset>
+      {places && <p className={s.muted}>{nothing ? t("together.round.noQuestions", "There are no questions for a round yet. Ask your teacher, or try again later.") : t("together.round.onlyReady", "Greyed-out worlds have no questions for a round yet.")}</p>}
       {err && <p className={s.err} role="alert">{err}</p>}
     </Sheet>
   );

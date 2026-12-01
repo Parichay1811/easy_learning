@@ -132,11 +132,15 @@ const report = handle(async (req, res) => {
 
 // ── Rounds together ──────────────────────────────────────────────────────────
 const listMatches = handle(async (req, res) => res.json({ success: true, ...(await matches.list(emailOf(req))) }))
+// A new round, or (when the friend already picked one for us) the friend's round with
+// `followed: true`: the host picks, and what I asked for is shown to them as a suggestion.
 const createMatch = handle(async (req, res) => {
   const b = req.body || {}
-  const m = await matches.create(emailOf(req), { friendId: b.friendId, kind: b.kind, subject: String(b.subject || '').toLowerCase(), module: String(b.module || '').toLowerCase() }, req.user.name)
-  res.status(201).json({ success: true, match: await matches.get(emailOf(req), m._id) })
+  const { match, followed } = await matches.create(emailOf(req), { friendId: b.friendId, kind: b.kind, subject: String(b.subject || '').toLowerCase(), module: String(b.module || '').toLowerCase() }, req.user.name)
+  res.status(followed ? 200 : 201).json({ success: true, followed, match: await matches.get(emailOf(req), match._id) })
 })
+// GET /api/social/matches/places: which worlds have enough questions for a round I start.
+const matchPlaces = handle(async (req, res) => res.json({ success: true, places: await matches.places(emailOf(req)) }))
 const mysteryMatch = handle(async (req, res) => {
   const b = req.body || {}
   const m = await matches.mystery(emailOf(req), { subject: String(b.subject || '').toLowerCase(), module: String(b.module || '').toLowerCase() }, req.user.name)
@@ -163,6 +167,6 @@ const myJar = handle(async (req, res) => res.json({ success: true, jar: await ja
 
 module.exports = {
   home, summary, inbox, options, getMe, patchMe, listFriends, askFriend, acceptFriend, removeFriend, report,
-  listMatches, createMatch, mysteryMatch, getMatch, playMatch, submitMatch,
+  listMatches, createMatch, matchPlaces, mysteryMatch, getMatch, playMatch, submitMatch,
   sendCheer, seenCheers, myTeams, myTrophies, seenTrophies, myJar, handle, emailOf,
 }
