@@ -1,9 +1,16 @@
 /**
  * POP — a target appears somewhere in the child's reach; get to it.
  *
- * Powers Ball Pop (reaction and orienting) and Whole-Body Number Hunt (the same
- * mechanic across a standing reach envelope, where a target high left really
- * does need a step and a stretch).
+ * Three games, each with its own goal (they used to be the same game three
+ * times over):
+ *   Ball Pop               balloons float up from low down: pop each one
+ *                          before it floats away (`drift: 'up'`)
+ *   Whole-Body Number Hunt three numbers at once, high, low, left and right:
+ *                          touch them in counting order, 1, 2, 3…
+ *                          (`order: 'count'`)
+ *   Reach Near & Far       one close to you, then one at the edge of your
+ *                          reach, by turns; a far one has to be stretched for
+ *                          and held (`nearFar: true`)
  *
  * This engine measures reaching, so it is careful about the two halves of a
  * reach: `latencyMs` is prompt → first intentional movement, `movementTimeMs`
@@ -31,6 +38,7 @@ import {
 import { resolveDifficulty, recordTrialOutcome, describeStep } from '../core/adaptive'
 import { getSets } from '../content'
 import { ArrivalGate, layoutClearOf } from '../core/arrival'
+import { tPlay } from '../core/arText'
 
 export function popEngine(game) {
   const cfg = {
@@ -48,6 +56,14 @@ export function popEngine(game) {
     wholeBody: false,
     /** Optional: only these items may appear (e.g. digits for the number hunt). */
     filter: null,
+    /** 'up': the target floats upwards over its life (Ball Pop). */
+    drift: null,
+    /** 'count': the next number in counting order, among `decoys` other numbers. */
+    order: null,
+    decoys: 2,
+    /** Alternate near and far targets; far ones are held for `farHoldMs`. */
+    nearFar: false,
+    farHoldMs: 600,
     ...(game.config || {}),
   }
 
@@ -68,6 +84,7 @@ export function popEngine(game) {
   const lastPointer = new Map() // side -> {x,y} for velocity when using wrists
   let introLine = { main: '', sub: '' }
   let heldHintQuietUntil = 0
+  let countNext = 1 // Number Hunt: the number to find next
 
   function refreshDifficulty() {
     const d = resolveDifficulty(game)
@@ -84,61 +101,116 @@ export function popEngine(game) {
 
   function spawn(now, pointers, stageW, stageH) {
     const spec = refreshDifficulty()
-    const box = api.reachBox(level.eccentricity ?? 1)
+    const ecc = level.eccentricity ?? 1
+    // Reach Near & Far: by turns, close to the middle of the reach, then right
+    // at its edge.
+    const far = cfg.nearFar && spawned % 2 === 1
+    const near = cfg.nearFar && !far
+    const box = api.reachBox(near ? Math.min(ecc, 0.4) : ecc)
     const pool = cfg.filter ? getSets(cfg.sets).filter(cfg.filter) : getSets(cfg.sets)
     if (!pool.length) return
 
-    const existing = live.map((l) => l.target)
-    const oneSlot = () => [
-      layoutSlots(1 + existing.length, box, radius, api.rng).find(
-        (s) => existing.every((t) => Math.hypot(t.x - s.x, t.y - s.y) > radius * 2.2)
-      ) || layoutSlots(1, box, radius, api.rng)[0],
-    ]
-    // Somewhere the hand is not, when this level's reach envelope has such a
-    // place. It is never widened to make one.
-    const [slot] = layoutClearOf(oneSlot, pointers, { stageW, stageH, clear: radius * 1.6 })
+    // Number Hunt: the next number to count, plus a couple of other numbers.
+    const items = []
+    if (cfg.order === 'count') {
+      const digits = pool.filter((i) => Number.isFinite(Number(i.text)) && Number(i.text) >= 1)
+      const want = digits.find((d) => Number(d.text) === countNext) || pick(digits, api.rng)
+      items.push(want)
+      const others = digits.filter((d) => d.id !== want.id)
+      for (let k = 0; k < cfg.decoys && others.length; k++) items.push(others.splice(Math.floor(api.rng() * others.length), 1)[0])
+    } else {
+      items.push(pick(pool, api.rng))
+    }
 
-    const item = pick(pool, api.rng)
-    const [t] = makeTargets([item], [slot], {
-      radius,
-      spriteKind: cfg.spriteKind,
-      captions: false,
-    })
-    t.id = `${item.id}-${spawned}`
-    t.color = POP_COLORS[spawned % POP_COLORS.length]
+    const placed = live.map((l) => l.target)
+    const slots = []
+    for (let k = 0; k < items.length; k++) {
+      const taken = [...placed, ...slots]
+      const oneSlot = () => {
+        if (far) return [rimSpot(api.reachBox(1), radius, api.rng)]
+        const low = cfg.drift === 'up' ? { ...box, minY: box.minY + (box.maxY - box.minY) * 0.5 } : box
+        return [
+          layoutSlots(1 + taken.length, low, radius, api.rng).find(
+            (s) => taken.every((t) => Math.hypot(t.x - s.x, t.y - s.y) > radius * 2.4)
+          ) || layoutSlots(1, low, radius, api.rng)[0],
+        ]
+      }
+      // Somewhere the hand is not, when this level's reach envelope has such a
+      // place. It is never widened to make one.
+      const [slot] = layoutClearOf(oneSlot, pointers, { stageW, stageH, clear: radius * 1.6 })
+      slots.push({ ...slot, radius })
+    }
 
     // Response window: the lifetime, stretched by the extra-time accommodation.
     const lifetime = spec.windowMs || cfg.lifetimeMs
-
-    // Held if it has landed under a hand anyway (level 1's single spot).
-    const gate = new ArrivalGate({ zoneScale: 1.35 })
-    gate.watch([t], pointers, { stageW, stageH, now })
-
-    live.push({
-      target: t,
-      gate,
-      heldMs: 0,
-      hinted: false,
-      item,
-      bornAt: now,
-      expiresAt: now + lifetime,
-      lifetime,
-      movementStartAt: null,
-      samples: [],
-      peakSpeed: 0,
-      handSide: null,
+    const group = spawned
+    items.forEach((item, k) => {
+      const [t] = makeTargets([item], [slots[k]], {
+        radius,
+        spriteKind: cfg.spriteKind,
+        captions: false,
+      })
+      t.id = `${item.id}-${spawned}-${k}`
+      t.color = POP_COLORS[(spawned + k) % POP_COLORS.length]
+      // Held if it has landed under a hand anyway (level 1's single spot).
+      const gate = new ArrivalGate({ zoneScale: 1.35 })
+      gate.watch([t], pointers, { stageW, stageH, now })
+      live.push({
+        target: t,
+        gate,
+        heldMs: 0,
+        hinted: false,
+        item,
+        group,
+        decoy: k > 0,
+        far,
+        holdAcc: 0,
+        wrongFirst: false,
+        startY: t.y,
+        bornAt: now,
+        expiresAt: now + lifetime,
+        lifetime,
+        movementStartAt: null,
+        samples: [],
+        peakSpeed: 0,
+        handSide: null,
+      })
     })
     spawned++
     api.sfx.appear((spawned % 5) * 2)
     api.haptic('hover')
+    if (cfg.order === 'count') {
+      const line = tPlay('count.find', 'Find {{n}}!', { n: countNext })
+      api.setPrompt({ main: line, sub: tPlay('count.sub', 'Count up: 1, 2, 3…') })
+      void api.say(String(countNext), { main: line })
+    } else if (cfg.nearFar) {
+      const line = far ? tPlay('nearFar.far', 'Far! Stretch and hold it') : tPlay('nearFar.near', 'Near! Touch it')
+      api.setPrompt({ main: line, sub: '' })
+    }
+  }
+
+  /** A spot right at the edge of the reach box, at a random angle (never straight down). */
+  function rimSpot(box, r, rng) {
+    const cx = (box.minX + box.maxX) / 2
+    const cy = (box.minY + box.maxY) / 2
+    const ang = -Math.PI * (0.05 + rng() * 0.9) // the upper half: high, left and right
+    return {
+      x: clamp(cx + Math.cos(ang) * (box.maxX - cx - r), box.minX + r, box.maxX - r),
+      y: clamp(cy + Math.sin(ang) * (cy - box.minY - r), box.minY + r, box.maxY - r),
+    }
   }
 
   function resolveOne(entry, outcome, pointer, now, stageW, stageH) {
-    live = live.filter((l) => l !== entry)
+    // A number found (or missed) takes its decoys with it.
+    live = live.filter((l) => l !== entry && !(l.decoy && l.group === entry.group))
     resolved++
+    // Touched another number first: right in the end, but not first time.
+    if (outcome === OUTCOME.CORRECT && entry.wrongFirst) outcome = OUTCOME.INCORRECT
+    if (cfg.order === 'count' && outcome !== OUTCOME.OMISSION) countNext = countNext >= 9 ? 1 : countNext + 1
 
     const latencyPipeline = api.pipelineLatency()
     const hit = outcome === OUTCOME.CORRECT
+    const reached = hit || outcome === OUTCOME.INCORRECT // touched in the end
     const latencyMs =
       entry.movementStartAt == null
         ? null
@@ -151,8 +223,8 @@ export function popEngine(game) {
       promptLevel: promptStage,
       prompted: Boolean(prompt?.showAnimatedHand),
       targetId: entry.item.id,
-      chosenId: hit ? entry.item.id : null,
-      choices: 1,
+      chosenId: reached ? entry.item.id : null,
+      choices: 1 + (cfg.order === 'count' ? cfg.decoys : 0),
       latencyMs,
       movementTimeMs,
       totalMs: Math.max(0, Math.round(now - entry.bornAt - latencyPipeline)),
@@ -160,17 +232,18 @@ export function popEngine(game) {
       peakSpeed: Math.round(entry.peakSpeed * 1000) / 1000,
       hand: entry.handSide,
       crossedMidline: pointer ? crossedMidline(lastFrame, pointer, entry.target) : null,
-      contactError: hit ? contactError(pointer, entry.target, stageW, stageH) : null,
+      contactError: reached ? contactError(pointer, entry.target, stageW, stageH) : null,
       targetRadius: entry.target.radius,
       windowMs: entry.lifetime,
-      timedOut: !hit,
+      timedOut: !reached,
+      note: outcome === OUTCOME.INCORRECT ? 'touched-another-number-first' : null,
       pipelineLatencyMs: latencyPipeline,
     })
 
-    if (hit) {
-      streak++
+    if (reached) {
+      streak = hit ? streak + 1 : 0
       bestStreak = Math.max(bestStreak, streak)
-      score += 10 + Math.min(streak - 1, 5) * 2
+      if (hit) score += 10 + Math.min(streak - 1, 5) * 2
       api.sfx.pop((streak % 6) * 2)
       api.haptic('correct')
       if (!getSettings().reducedMotion) {
@@ -185,7 +258,7 @@ export function popEngine(game) {
       accuracy: outcome,
       prompted: false,
       latencyMs,
-      timedOut: !hit,
+      timedOut: !reached,
     })
     api.setHud({
       trial: resolved,
@@ -209,6 +282,13 @@ export function popEngine(game) {
 
   let lastFrame = null
 
+  /** How fast a pointer is moving (stage units a second). */
+  function pointerSpeed(p, dt) {
+    if (p.hand) return p.hand.speed ?? 0
+    const prev = lastPointer.get(p.side)
+    return prev && dt > 0 ? Math.hypot(p.x - prev.x, p.y - prev.y) / dt : 0
+  }
+
   const module = {
     requires: cfg.wholeBody ? 'both' : 'hand',
 
@@ -221,9 +301,16 @@ export function popEngine(game) {
       api = a
       refreshDifficulty()
       api.setHud({ total: cfg.spawns, trial: 0, score: 0, streak: 0, promptStage })
-      const line = cfg.wholeBody
-        ? 'Reach and touch every one — high, low, left and right!'
-        : 'Touch each one as fast as you can!'
+      const line =
+        cfg.order === 'count'
+          ? tPlay('count.intro', 'Find the numbers in order: 1, then 2, then 3!')
+          : cfg.nearFar
+            ? tPlay('nearFar.intro', 'Touch the near ones. Stretch to the far ones and hold!')
+            : cfg.drift === 'up'
+              ? tPlay('balloons.intro', 'Pop the balloons before they float away!')
+              : cfg.wholeBody
+                ? 'Reach and touch every one — high, low, left and right!'
+                : 'Touch each one as fast as you can!'
       introLine = { main: line, sub: cfg.wholeBody ? 'Use your whole body' : 'Use either hand' }
       heldHintQuietUntil = 0
       api.setPrompt(introLine)
@@ -293,21 +380,45 @@ export function popEngine(game) {
           }
         }
 
+        // Ball Pop: the balloon rises over its life, from low down towards the top.
+        if (cfg.drift === 'up' && !entry.gate.any) {
+          const age = clamp((now - entry.bornAt) / entry.lifetime, 0, 1)
+          entry.target.y = Math.max(0.1, entry.startY - age * 0.4)
+        }
+
         let hitPointer = null
         if (!entry.gate.any) {
           for (const p of pointers) {
-            if (aspectDist(p, entry.target, stageW, stageH) <= entry.target.radius * 1.2) {
-              hitPointer = p
-              break
-            }
+            if (aspectDist(p, entry.target, stageW, stageH) > entry.target.radius * 1.2) continue
+            // A balloon floating into a hand that is not moving has not been
+            // popped by anyone: it takes a reach.
+            if (cfg.drift === 'up' && pointerSpeed(p, dt) < 0.12) continue
+            hitPointer = p
+            break
           }
+        }
+        // Number Hunt: a number that is not next. Gently, once per touch.
+        if (hitPointer && entry.decoy) {
+          const main = live.find((l) => !l.decoy && l.group === entry.group)
+          if (main) main.wrongFirst = true
+          entry.gate.watch([entry.target], pointers, { stageW, stageH, now })
+          entry.flashUntil = now + 500
+          api.sfx.neutral()
+          api.haptic('neutral')
+          api.setPrompt({ main: tPlay('count.notYet', 'Find {{n}} first', { n: countNext }), sub: tPlay('count.sub', 'Count up: 1, 2, 3…') })
+          continue
+        }
+        // Reach Near & Far: a far target is stretched for and held.
+        if (entry.far) {
+          entry.holdAcc = hitPointer ? entry.holdAcc + dt * 1000 : Math.max(0, entry.holdAcc - dt * 1000)
+          if (hitPointer && entry.holdAcc < cfg.farHoldMs) hitPointer = null
         }
         if (hitPointer) {
           entry.handSide = hitPointer.side || entry.handSide
           resolveOne(entry, OUTCOME.CORRECT, hitPointer, now, stageW, stageH)
           continue
         }
-        if (now >= entry.expiresAt) {
+        if (now >= entry.expiresAt && !entry.decoy) {
           resolveOne(entry, OUTCOME.OMISSION, null, now, stageW, stageH)
         }
       }
@@ -326,12 +437,14 @@ export function popEngine(game) {
 
       for (const entry of live) {
         // A shrinking rim shows the target's remaining life — a visible, fair
-        // clock instead of a target that just disappears.
+        // clock instead of a target that just disappears. Decoys have none.
         const remaining = clamp((entry.expiresAt - now) / entry.lifetime, 0, 1)
-        drawLifeRing(view, entry.target, remaining)
+        if (!entry.decoy) drawLifeRing(view, entry.target, entry.far ? entry.holdAcc / cfg.farHoldMs : remaining, entry.far)
+        if (cfg.drift === 'up') drawString(view, entry.target)
         drawTarget(view, entry.target, {
           pulse: p,
-          highlight: prompt?.highlightTarget === true || remaining > 0.9,
+          highlight: !entry.decoy && (prompt?.highlightTarget === true || remaining > 0.9),
+          wrong: entry.flashUntil > now,
           reducedMotion: s.reducedMotion,
           highContrast: s.highContrast,
         })
@@ -393,7 +506,11 @@ const HELD_HINT_AGAIN_MS = 8000
 const HELD_HINT = 'Move your hand away, then pop it!'
 
 
-function drawLifeRing(view, target, remaining) {
+/**
+ * The ring round a target: its remaining life, or (`filling`, a far target in
+ * Reach Near & Far) how long it has been held, filling up in green.
+ */
+function drawLifeRing(view, target, remaining, filling = false) {
   const ctx = view.ctx
   const cx = view.px(target.x)
   const cy = view.py(target.y)
@@ -406,9 +523,30 @@ function drawLifeRing(view, target, remaining) {
   ctx.strokeStyle = 'rgba(255,255,255,0.14)'
   ctx.stroke()
   ctx.beginPath()
-  ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * remaining)
-  ctx.strokeStyle =
-    remaining > 0.5 ? hexA(PALETTE.teal, 0.9) : remaining > 0.22 ? hexA(PALETTE.yellow, 0.9) : hexA(PALETTE.orange, 0.9)
+  ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * clamp(remaining, 0, 1))
+  ctx.strokeStyle = filling
+    ? hexA(PALETTE.green, 0.95)
+    : remaining > 0.5
+      ? hexA(PALETTE.teal, 0.9)
+      : remaining > 0.22
+        ? hexA(PALETTE.yellow, 0.9)
+        : hexA(PALETTE.orange, 0.9)
+  ctx.stroke()
+  ctx.restore()
+}
+
+/** A balloon's string, hanging below it. */
+function drawString(view, target) {
+  const ctx = view.ctx
+  const cx = view.px(target.x)
+  const r = view.pr(target.radius)
+  const top = view.py(target.y) + r
+  ctx.save()
+  ctx.strokeStyle = 'rgba(255,255,255,0.7)'
+  ctx.lineWidth = Math.max(1.5, r * 0.05)
+  ctx.beginPath()
+  ctx.moveTo(cx, top)
+  ctx.quadraticCurveTo(cx + r * 0.25, top + r * 0.6, cx, top + r * 1.2)
   ctx.stroke()
   ctx.restore()
 }

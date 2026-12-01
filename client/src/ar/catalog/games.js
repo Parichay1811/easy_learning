@@ -111,7 +111,7 @@ export const GAMES = [
     title: 'Ball Pop',
     icon: GiBalloons,
     color: 'pink',
-    how: 'Balloons appear in your reach — pop each one before it floats away.',
+    how: 'Balloons float up from low down — pop each one before it floats away.',
     engine: 'pop',
     dims: 'motor',
     domains: ['reactionSpeed', 'reachAccuracy', 'visualDiscrimination'],
@@ -120,7 +120,10 @@ export const GAMES = [
     config: {
       spawns: 16,
       concurrent: 1,
-      lifetimeMs: 3200,
+      // Balloons start low and float up over their life: a moving target to
+      // catch, not a still one to touch.
+      lifetimeMs: 4200,
+      drift: 'up',
       sets: ['shapes'],
       spriteKind: 'shape',
     },
@@ -131,7 +134,7 @@ export const GAMES = [
     title: 'Whole-Body Number Hunt',
     icon: FaHashtag,
     color: 'orange',
-    how: 'Numbers appear high, low, left and right. Use your whole body to reach them.',
+    how: 'Three numbers appear high, low, left and right. Find them in counting order: 1, then 2, then 3…',
     engine: 'pop',
     dims: 'motor',
     domains: ['reachAccuracy', 'motorPlanning', 'readingSymbol'],
@@ -139,8 +142,12 @@ export const GAMES = [
     start: { eccentricity: 2 },
     config: {
       spawns: 14,
+      // Three numbers at once, found in counting order: a search with the
+      // whole body, not just a reach.
       concurrent: 1,
-      lifetimeMs: 4200,
+      order: 'count',
+      decoys: 2,
+      lifetimeMs: 7000,
       sets: ['digits'],
       spriteKind: 'text',
       wholeBody: true,
@@ -197,7 +204,7 @@ export const GAMES = [
     title: 'Reach Near & Far',
     icon: FaRulerHorizontal,
     color: 'green',
-    how: 'Some things are close, some are right at the edge of your reach.',
+    how: 'One close to you, then one at the edge of your reach. Stretch to the far ones and hold!',
     engine: 'pop',
     dims: 'motor',
     domains: ['reachAccuracy', 'motorPlanning'],
@@ -206,7 +213,11 @@ export const GAMES = [
     config: {
       spawns: 14,
       concurrent: 1,
-      lifetimeMs: 4500,
+      lifetimeMs: 5500,
+      // By turns: one close in, then one at the very edge of the reach that
+      // has to be stretched for and held.
+      nearFar: true,
+      farHoldMs: 600,
       sets: ['colors'],
       spriteKind: 'shape',
     },
