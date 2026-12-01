@@ -309,3 +309,16 @@
   .kid .kidStop { position: absolute; top: 10px; inset-inline-end: 10px; min-width: 44px; min-height: 44px; padding: 0; justify-content: center; border-radius: 50%; }
   .kid .kidStop > span:last-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
+
+/* Daily screen time (ParentActivity.jsx ScreenLimit) */
+.limitCard { margin-bottom: 4px; }
+.limitRow { display: grid; gap: 14px; grid-template-columns: 1fr; align-items: end; }
+@media (min-width: 640px) { .limitRow { grid-template-columns: minmax(180px, 240px) 1fr; } }
+.limitToday { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.limitLabel { font-weight: 500; }
+.limitToday strong { font-size: 1.25rem; }
+.limitBar { display: block; height: 10px; border-radius: 999px; background: var(--d-card-alt); box-shadow: inset 0 0 0 1px var(--d-line); overflow: hidden; }
+.limitBar > span { display: block; height: 100%; background: var(--d-accent); transform-origin: left center; transition: transform 0.4s ease; }
+.limitBar > span.limitFull { background: var(--d-coral); }
+.limitUp { font-weight: 600; color: var(--d-coral-ink); }
+@media (prefers-reduced-motion: reduce) { .limitBar > span { transition: none; } }

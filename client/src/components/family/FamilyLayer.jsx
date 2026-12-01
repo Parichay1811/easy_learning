@@ -9,8 +9,11 @@ const API = (import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api").r
 const TZ = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return "UTC"; } })();
 const STICKERS = { star: "⭐", trophy: "🏆", heart: "💖", rocket: "🚀", rainbow: "🌈", thumbs: "👍", party: "🎉", medal: "🏅", sun: "🌞", hug: "🤗" };
 // Learner pages only: never on logins, role select or the grown-up dashboards.
-const LEARNER = /^\/(home|dashboard|subject|module|games|ai-teacher|about-us|contact-us)(\/|$)/;
-const LEARNING = /^\/(home|subject|module|games|ai-teacher|shorts|together)(\/|$)/;
+const LEARNER = /^\/(home|dashboard|discovery|subject|module|games|ai-teacher|shorts|together|about-us|contact-us)(\/|$)/;
+// Where the quiet hours and the daily screen-time limit apply: learning, games (AR too),
+// the AI Teacher, Shorts and Together. (Tests a school sets are never blocked.)
+const LEARNING = /^\/(home|discovery|subject|module|games|ai-teacher|shorts|together)(\/|$)/;
+const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const BREAK_KEY = "family_break";
 const TOAST_KEY = "links_toast_dismissed";
 const dismissedIds = () => { try { return new Set(JSON.parse(sessionStorage.getItem(TOAST_KEY) || "[]")); } catch { return new Set(); } };
@@ -108,16 +111,19 @@ export default function FamilyLayer() {
   };
 
   const h = fam.healthy || {};
-  const resting = LEARNING.test(pathname) && (h.quietNow || h.limitReached);
+  // The limit is for the day the server counted: after midnight it never holds the child
+  // back, even before the next check (and with no answer from the server, nothing locks).
+  const limitToday = h.limitReached && (!h.today || h.today === localDay());
+  const resting = LEARNING.test(pathname) && (h.quietNow || limitToday);
   if (resting) {
     return (
       <div className={s.rest} role="dialog" aria-modal="true" aria-labelledby="rest-h">
         <div className={s.restCard}>
           <div className={s.restIcon} aria-hidden="true">{h.quietNow ? "🌙" : "🌳"}</div>
-          <h2 id="rest-h">{h.quietNow ? T("quietT", "It's quiet time") : T("limitT", "Great learning today!")}</h2>
+          <h2 id="rest-h">{h.quietNow ? T("quietT", "It's quiet time") : T("enoughT", "That's enough screen time for today")}</h2>
           <p>{h.quietNow
             ? T("quietD", "Learnigo is resting until {{t}}. See you then!", { t: h.quietEnd })
-            : T("limitD", "You've done your learning time for today. Time to play, read or go outside. See you tomorrow!")}</p>
+            : T("enoughD", "Great learning today! Time to play, read or go outside. See you tomorrow!")}</p>
           <button type="button" className={s.btn} onClick={() => navigate("/dashboard")}>{T("progress", "See my progress")}</button>
         </div>
       </div>

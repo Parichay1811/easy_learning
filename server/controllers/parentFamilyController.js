@@ -208,6 +208,8 @@ const updateSettings = handle(async (req, res) => {
   const child = req.child
   // Switches not sent keep their value (a partial `together` must not reset the others).
   if (out.together) out.together = { ...(child.together?.toObject?.() || child.together || {}), ...out.together }
+  // Changing the limits keeps any extra minutes already given for today.
+  if (out.healthyUse) out.healthyUse = { ...out.healthyUse, extraDate: child.healthyUse?.extraDate || '', extraMin: child.healthyUse?.extraMin || 0 }
   for (const k of ['age', 'name', 'avatar', 'onboardedAt']) if (out[k] !== undefined) child[k] = out[k]
   for (const k of fam.LEARNER_FIELDS) if (out[k] !== undefined) child[k] = out[k]
   if (out.notifyPrefs) child.notifyPrefs = { ...(child.notifyPrefs?.toObject?.() || child.notifyPrefs || {}), ...out.notifyPrefs }
@@ -216,6 +218,25 @@ const updateSettings = handle(async (req, res) => {
   if (out.healthyUse) await audit(req, 'learner.healthy_use_change', { targetType: 'learner', targetId: String(child._id), meta: out.healthyUse })
   if (out.together) await audit(req, 'learner.together_change', { targetType: 'learner', targetId: String(child._id), meta: out.together })
   ok(res, { child })
+})
+
+// GET /children/:id/screen-time/today : today's learning minutes against the daily limit
+// (the parent's local date; the child's devices use their own).
+const screenTimeToday = handle(async (req, res) => {
+  const tz = safeTz(req.get('x-timezone') || 'UTC')
+  ok(res, { healthy: await fam.healthyState(req.child.email, await fam.verifiedRows(req.child.email), tz) })
+})
+
+// POST /children/:id/screen-time/extra { minutes }: "15 more minutes today".
+const EXTRA_STEPS = [5, 10, 15, 30]
+const extraScreenTime = handle(async (req, res) => {
+  const minutes = Number(req.body?.minutes ?? 15)
+  if (!EXTRA_STEPS.includes(minutes)) return bad(res, 400, `minutes must be one of ${EXTRA_STEPS.join(', ')}`)
+  if (!(req.child.healthyUse?.dailyLimitMin > 0)) return bad(res, 409, 'There is no daily limit to add time to.', { code: 'NO_LIMIT' })
+  const tz = safeTz(req.get('x-timezone') || 'UTC')
+  const healthy = await fam.giveExtraTime(req.child.email, minutes, tz)
+  await audit(req, 'learner.extra_time', { targetType: 'learner', targetId: String(req.child._id), meta: { minutes, date: healthy.today, extraMin: healthy.extraMin } })
+  ok(res, { healthy })
 })
 
 // GET /children/:id/goal : the goal ring for this week.
@@ -268,5 +289,5 @@ function safeTz(tz) { try { new Intl.DateTimeFormat('en', { timeZone: tz }); ret
 
 module.exports = {
   createManagedChild, resetManagedChild, revokeOwnLink, listGuardians, inviteGuardian, cancelInvite, removeGuardian,
-  myInvites, acceptInvite, updateSettings, getGoal, sendCheer, listCheers, STICKERS, AVATARS, safeTz,
+  myInvites, acceptInvite, updateSettings, getGoal, screenTimeToday, extraScreenTime, sendCheer, listCheers, STICKERS, AVATARS, safeTz,
 }

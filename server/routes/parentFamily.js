@@ -47,6 +47,9 @@ module.exports = function mountParentFamily(router) {
   // Settings, goal, cheers (PAR-004, PAR-012, PAR-042, PAR-060, PAR-061)
   router.patch('/children/:id/settings', own, fam.updateSettings)
   router.get('/children/:id/goal', own, fam.getGoal)
+  // Daily screen-time limit: today's minutes, and "15 more minutes today"
+  router.get('/children/:id/screen-time/today', own, fam.screenTimeToday)
+  router.post('/children/:id/screen-time/extra', own, fam.extraScreenTime)
   router.post('/children/:id/cheers', own, fam.sendCheer)
   router.get('/children/:id/cheers', own, fam.listCheers)
 
