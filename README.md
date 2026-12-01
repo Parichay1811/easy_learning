@@ -169,6 +169,9 @@ Below that:
 - **Activity heatmap** — a calendar-style grid (like a contribution graph) showing which
   days you were active and how much you did, colored from light to dark by activity level.
   You can switch between years if you've been using the app for a while.
+- **My levels** (Progress) — your level in each subject. Learnigo sets it from your answers
+  (your warm-up, then steady practice moves you up); a grown-up at home or your teacher can
+  set it in your learning plan. You see it and how it was set, but you don't change it here.
 - **Achievements** — a grid of badges (grouped as Learning, Streak, XP Milestones,
   Special) you've earned or have yet to unlock, each showing the date earned or the XP
   reward needed.
