@@ -166,9 +166,11 @@ Below that:
 - **Stats cards** — Total XP, Sessions completed, Today's activity time, current Streak
   (days in a row), and total Achievements earned.
 - **Performance chart** — a trend line of your XP over the last 30 days.
-- **Activity heatmap** — a calendar-style grid (like a contribution graph) showing which
-  days you were active and how much you did, colored from light to dark by activity level.
-  You can switch between years if you've been using the app for a while.
+- **Activity heatmap** (History → Calendar) — like LeetCode's submission calendar: a small
+  square for each day, a column for each week, a gap between months and the month's name under
+  it, colored from light to dark by how much you did. Tap a day to see it. On a phone it
+  scrolls sideways inside its card. You can switch between years if you've been using the app
+  for a while.
 - **My levels** (Progress) — your level in each subject. Learnigo sets it from your answers
   (your warm-up, then steady practice moves you up); a grown-up at home or your teacher can
   set it in your learning plan. You see it and how it was set, but you don't change it here.
