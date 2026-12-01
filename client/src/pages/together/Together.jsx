@@ -237,7 +237,8 @@ function PlayerCard({ me, jar, w, t, onEdit, say }) {
       </div>
       {me.can.friends ? (
         <div className={s.code}>
-          <span className={s.codeLabel}>{t("together.card.code", "My friend code")}</span>
+          <span className={s.codeLabel}>{t("together.card.code", "My code")}</span>
+          <span className={s.codeHint}>{t("together.card.codeHint", "Share this code with your friend to play together")}</span>
           <span className={s.codeValue} aria-label={me.code.split("").join(" ")}>{me.code.split("").map((ch, i) => <span key={i} className={s.codeCh}>{ch}</span>)}</span>
           <span className={s.codeActions}>
             <button type="button" className={s.chip} onClick={copy} data-sound="none">{copied ? <FaCheck aria-hidden="true" /> : <FaCopy aria-hidden="true" />} {copied ? t("together.card.copied", "Copied") : t("together.card.copy", "Copy")}</button>
