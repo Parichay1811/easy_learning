@@ -59,9 +59,11 @@ function resumeOf(json, items) {
 //     ignores the parameter and simply sends a new round.
 //   mode: "challenge"                 a mini challenge (3 items one stage up)
 //   source: "welcome" | "next" | …    where the learner chose this round (first fetch only)
+//   scored: true                      a Warrior round: questions that can be marked (graded),
+//     where there are enough of them (no open "just practice" questions filling it)
 export const fetchQuestions = createAsyncThunk(
   'questions/fetchAll',
-  async ({ module, subject, lang, skill, resume, mode, source }, { rejectWithValue }) => {
+  async ({ module, subject, lang, skill, resume, mode, source, scored }, { rejectWithValue }) => {
     if (signedIn()) {
       try {
         const qs = new URLSearchParams({ subject, module, size: String(ROUND_SIZE) })
@@ -72,6 +74,7 @@ export const fetchQuestions = createAsyncThunk(
         if (resume) qs.set('resume', '1')
         // Chosen from the Today hub (welcome, what next…): the engine counts the learner's own choices.
         if (source) qs.set('source', source)
+        if (scored) qs.set('scored', '1')
         const res = await fetch(`${BASE}/learn/round?${qs}`, { credentials: 'include', headers: authHeaders() })
         // A mini challenge is the engine's or nothing: never ten random questions under its name.
         if (mode === 'challenge' && !res.ok) return { data: [], adaptive: true, mode: 'challenge' }
@@ -94,7 +97,9 @@ export const fetchQuestions = createAsyncThunk(
     const res = await fetch(`${BASE}/${module}/${subject}${qs}`, { credentials: 'include', headers: authHeaders() })
     if (!res.ok) return rejectWithValue('Failed to fetch questions')
     const json = await res.json()
-    return { data: pickTen(json.data || [], localLevel(subject)), adaptive: false, noOrgQuestions: json.noOrgQuestions, mode: mode === 'challenge' ? 'challenge' : null }
+    const all = json.data || []
+    const graded = scored ? all.filter((q) => q?.graded !== false) : all
+    return { data: pickTen(graded.length >= ROUND_SIZE ? graded : all, localLevel(subject)), adaptive: false, noOrgQuestions: json.noOrgQuestions, mode: mode === 'challenge' ? 'challenge' : null }
   }
 )
 
