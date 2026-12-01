@@ -666,13 +666,23 @@ need is written at the top of `public/companion.js` (pure functions, tested).
 ## Around the board: topics, the lesson menu, notes
 
 **Pick a topic** (the subject card, `public/topic-picker.js`) lets a child
-browse instead of typing: the subjects as big rows, those for young children
-first, then the topics of the one picked under their group names, with a row
-back. `GET /catalog` lists the subjects (`{ name, count, levels }`, about 4 KB)
-and `GET /catalog?area=For Kids` one subject's topics (`{ id, title, levels }`
-by group); `lib/catalog.mjs` builds both once per set of packs. A subject's
-place is the average of how young its topics start (levels EY, P1, P2). With a
-lesson open the list shows the topics like it, and a row to browse them all.
+find a lesson among the topics the packs cover instead of typing a question.
+A search box sits on top: every topic is loaded once when the list first
+opens (`GET /catalog?all=1`, about 250 KB, 80 KB compressed) and each letter
+typed narrows it at once, grouped by subject, with the matching letters in
+bold. A word's start, a plural ("volcanos") or three letters inside a word
+fit; the little words of a question ("how do plants grow") are left out; a
+child's spelling ("dinosor") gives "Did you mean…"; nothing at all gives a row
+that asks the teacher instead. Under the box, the subjects as big rows, those
+for young children first, then the topics of the one picked under their group
+names, with a row back. `GET /catalog` lists the subjects (`{ name, count,
+levels }`, about 4 KB) and `GET /catalog?area=For Kids` one subject's topics
+(`{ id, title, levels }` by group); `lib/catalog.mjs` builds them once per set
+of packs. A subject's place is the average of how young its topics start
+(levels EY, P1, P2). With a lesson open the list shows the topics like it, and
+a row to browse them all. A mouse or keyboard opens it in the search box (Down
+to the rows, Enter for the first topic found, Escape to empty the box, then to
+close); a finger opens the list, the box one tap away.
 
 **The lesson menu.** "Key Concepts" and "Experiments / Activities" borrow the
 board; "Lesson Board" gives it back: the lesson's board is redrawn as it
@@ -714,7 +724,7 @@ from other web origins are refused.
 | File | What it does |
 |---|---|
 | `worker.mjs` | the assistant's process: lowers its CPU priority, loads `index.mjs`, serves it on a private port and tells the API which one |
-| `index.mjs` | `createAIAssistant()`: loads packs and models, returns the request handler behind `/api/ai-assistant`: `/ask` (streams ack, plan, sentences), `/asr` (with the lesson as context), `/heard` (corrections), `/tts`, `/topics`, `/lesson`, `/catalog` (every topic by subject), `/videos`, `/mcp`, `/admin`; reloads packs when they change |
+| `index.mjs` | `createAIAssistant()`: loads packs and models, returns the request handler behind `/api/ai-assistant`: `/ask` (streams ack, plan, sentences), `/asr` (with the lesson as context), `/heard` (corrections), `/tts`, `/topics`, `/lesson`, `/catalog` (every topic by subject, or in one list to search), `/videos`, `/mcp`, `/admin`; reloads packs when they change |
 | `package.json` | marks this folder as ES modules and holds its scripts (`test`, `bench`, `eval`, `packs`); its dependencies are in `server/package.json` |
 | `lib/test.mjs`, `shared/test.js` | tests: scope (topic, subject, exam level), how many, questions, score |
 | `lib/schema.mjs`, `lib/packs.mjs` | the pack check; loading packs from subject folders |

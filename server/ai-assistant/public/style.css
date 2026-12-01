@@ -121,8 +121,21 @@ html.embedded { --chrome: 215px; }
 .subject-text b { font-size: clamp(16px, 1.25vw, 19px); font-weight: 700; line-height: 1.2; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .chev { flex: none; width: 20px; height: 20px; fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.2s; }
 .subject-btn[aria-expanded='true'] .chev { transform: rotate(180deg); }
-.related { position: absolute; z-index: 20; left: 0; top: calc(100% + 6px); width: max(100%, min(340px, 100vw - 24px)); margin: 0; padding: 6px; list-style: none; border-radius: 18px; background: #fff; color: var(--text); box-shadow: 0 16px 40px rgba(10, 30, 15, 0.35); max-height: min(62vh, 540px); overflow-y: auto; overscroll-behavior: contain; }
+.related { position: absolute; z-index: 20; left: 0; top: calc(100% + 6px); width: max(100%, min(360px, 100vw - 24px)); display: flex; flex-direction: column; border-radius: 18px; background: #fff; color: var(--text); box-shadow: 0 16px 40px rgba(10, 30, 15, 0.35); max-height: min(66vh, 560px); max-height: min(66dvh, 560px); overflow: hidden; }
 .related[hidden] { display: none; }
+/* The search box stays on top; the rows under it scroll. 16px: a phone does not zoom in on it. */
+.pk-search { flex: none; display: flex; align-items: center; gap: 8px; margin: 8px 8px 4px; padding: 0 6px 0 12px; border: 2px solid #e3e9ff; border-radius: 999px; background: #f7f9ff; }
+.pk-search:focus-within { border-color: var(--brand); background: #fff; box-shadow: 0 0 0 3px rgba(108, 99, 255, 0.18); }
+.pk-search svg { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--text-soft); stroke-width: 2.4; stroke-linecap: round; }
+.pk-search input { flex: 1; min-width: 0; min-height: 42px; padding: 0; border: 0; outline: none; background: none; font: inherit; font-size: 16px; color: var(--text); }
+.pk-search input::placeholder { color: var(--text-faint); }
+.pk-list { flex: 1 1 auto; min-height: 0; margin: 0; padding: 2px 6px 6px; list-style: none; overflow-y: auto; overscroll-behavior: contain; }
+/* A subject's name over the topics found in it. */
+.related .pk-subject { display: flex; align-items: center; gap: 8px; margin-top: 6px; padding: 6px 8px 2px; font-size: 13.5px; font-weight: 700; color: var(--purple-2); border-top: 2px solid #eef0ff; }
+.related .pk-subject:first-child { margin-top: 0; border-top: 0; }
+.related .pk-subject .pk-icon { width: 28px; height: 28px; font-size: 16px; border-radius: 9px; }
+.pk-title b { color: var(--purple-2); font-weight: 700; }
+.related li button.pk-ask { display: flex; align-items: center; gap: 10px; min-height: 52px; font-weight: 600; color: var(--blue-2); }
 /* The open list is wider than the card and hangs over the board, which is a later panel
    (and, once the panels have slid in, a layer of its own): the rail comes forward for it. */
 .rail:has(.related:not([hidden])) { z-index: 7; }
@@ -143,7 +156,7 @@ html.embedded { --chrome: 215px; }
 .pk-title { min-width: 0; }
 .pk-ages { flex: none; font-size: 12px; font-weight: 600; color: var(--text-soft); white-space: nowrap; }
 .related li button.pk-back { font-weight: 700; color: var(--blue-2); }
-.related li:has(> .pk-back) { position: sticky; top: -6px; z-index: 1; margin: -6px -6px 0; padding: 6px 6px 2px; background: #fff; border-radius: 18px 18px 0 0; }
+.related li:has(> .pk-back) { position: sticky; top: -2px; z-index: 1; margin: -2px -6px 0; padding: 2px 6px; background: #fff; }
 .related :focus-visible, .notes :focus-visible { outline-color: #1971c2; }
 
 /* The lesson menu: a white card of rows, the current one tinted. */

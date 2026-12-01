@@ -37,6 +37,9 @@ const els = {
   subjectGroup: $("subject-group"),
   subjectIcon: document.querySelector(".subject-icon"),
   related: $("related"),
+  topicSearch: $("pk-q"),
+  topicList: $("pk-list"),
+  topicStatus: $("pk-status"),
   notes: $("notes"),
 };
 const STATUS = {
@@ -1236,13 +1239,18 @@ function showSubject(area, group, words) {
   els.subjectIcon.textContent = (SUBJECT_ICONS.find(([re]) => re.test(words || "")) || [null, "✨"])[1];
 }
 
-// "Pick a topic": every topic by subject to browse, and the open lesson's
-// neighbours once there is one (topic-picker.js).
+// "Pick a topic": a box to find any topic by typing a few letters, every
+// topic by subject to browse, and the open lesson's neighbours once there is
+// one (topic-picker.js). Nothing found: the words are asked as a question.
 const picker = createTopicPicker({
   button: els.subjectBtn,
-  list: els.related,
+  panel: els.related,
+  search: els.topicSearch,
+  list: els.topicList,
+  status: els.topicStatus,
   iconFor: (name) => (SUBJECT_ICONS.find(([re]) => re.test(name)) || [null, "✨"])[1],
   onPick: (id, title) => openTopic(id, title),
+  onAsk: (text) => askNow(text),
 });
 
 async function askNow(text, open = null) {
