@@ -20,7 +20,7 @@ const days = (t) => (jwt.decode(t).exp * 1000 - Date.now()) / 86_400_000
 
 test('a learner with an email account gets a fresh 30-day token with the same claims, and it works', async () => {
   const id = oid()
-  await app.db.main.collection('users').insertOne({ _id: id, name: 'Ria', email: 'ria@kids.test', passwordHash: 'x' })
+  await app.db.main.collection('users').insertOne({ _id: id, name: 'Ria', email: 'ria@kids.test', passwordHash: 'x', emailVerified: true })
   const old = jwt.sign({ id: String(id), email: 'ria@kids.test', name: 'Ria' }, S.student, { expiresIn: '2d' })
   const r = await renew(old)
   assert.equal(r.status, 200)

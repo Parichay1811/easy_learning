@@ -79,6 +79,12 @@ const join = handle(async (req, res) => {
   if (!learner.email) throw new HttpError(400, 'This learner has no sign-in email yet.')
 
   let student = await Student.findOne({ orgId: batch.orgId, email: learner.email })
+  if (!student && learner.email) {
+    // The learner typed the class code themselves: that is their yes to a roster row
+    // that was waiting for them (SEC-002).
+    student = await Student.findOne({ orgId: batch.orgId, pendingEmail: learner.email })
+    if (student) { student.email = learner.email; student.pendingEmail = ''; student.pendingSince = null; await student.save() }
+  }
   if (student && batch.studentIds.some((id) => idStr(id) === idStr(student._id))) {
     return res.json({ success: true, alreadyMember: true, group: { name: batch.name }, org: { name: org.name } })
   }

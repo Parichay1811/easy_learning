@@ -286,6 +286,23 @@ function verify(child, by, email, note) {
   child.consentHistory = [...(child.consentHistory || []), { at: new Date(), action: 'link_verified', version: CONSENT_VERSION, by: norm(email), note }]
 }
 
+// Parents the school listed for a learner are linked by the learner's email, so they
+// could not be connected while it waited (SEC-002). Now it is linked, connect them.
+async function connectSchoolParentsOf(student) {
+  try {
+    if (!(student.parentIds || []).length) return
+    const OrgParent = require('../models/admin/Parent')
+    const { linkSchoolChildren } = require('../utils/parentLinks')
+    const parents = await OrgParent.find({ _id: { $in: student.parentIds }, status: 'active' }).select('email').lean()
+    for (const p of parents) {
+      const account = p.email ? await ParentAccount.findOne({ email: norm(p.email) }) : null
+      if (account) await linkSchoolChildren(account)
+    }
+  } catch (err) {
+    console.error('connecting school parents failed:', err.message)
+  }
+}
+
 // The learner joins a school / workspace (and a group). Plan limits and seats apply.
 async function enrol({ orgId, groupId, email, name }) {
   const org = isId(orgId) ? await Organization.findById(orgId).lean() : null
@@ -293,6 +310,17 @@ async function enrol({ orgId, groupId, email, name }) {
   const batch = groupId ? await Batch.findOne({ _id: groupId, orgId: org._id, status: 'active' }) : null
   if (groupId && !batch) fail(410, 'This class isn’t open any more. Ask your teacher for a new invitation.', { code: 'GONE' })
   let student = await Student.findOne({ orgId: org._id, email })
+  if (!student) {
+    // The roster row that was waiting for this learner's yes (SEC-002): now linked.
+    student = await Student.findOne({ orgId: org._id, pendingEmail: email })
+    if (student) {
+      student.email = email
+      student.pendingEmail = ''
+      student.pendingSince = null
+      await student.save()
+      await connectSchoolParentsOf(student)
+    }
+  }
   if (batch && student?.status === 'active' && batch.studentIds.some((x) => idStr(x) === idStr(student._id))) {
     return { studentId: String(student._id), orgName: org.name, groupName: batch.name, already: true }
   }
@@ -581,6 +609,56 @@ async function tellSender(r, outcome, me) {
   }
 }
 
+// ── Roster emails (SEC-002) ─────────────────────────────────────────────────
+//
+// A school or teacher typed a learner's email on a roster (add, edit, import).
+// Learning data is keyed by email, so the address waits on the Student row as
+// `pendingEmail` and the learner gets an ordinary join request. Only Accept
+// (enrol above) makes it the row's `email`, the key every dashboard, report and
+// the question bank read by. Until then the workspace sees nothing of the learner
+// and nothing about what the learner sees changes.
+
+// Fields for a Student row from a typed address ('' clears it).
+function rosterEmailFields(raw) {
+  const email = norm(raw)
+  if (!email) return { email: '', pendingEmail: '', pendingSince: null }
+  return { email: '', pendingEmail: email, pendingSince: new Date() }
+}
+
+// Applies a typed address to an existing row. Returns the address now waiting, or ''
+// when nothing needs asking (cleared, or the same address the learner already accepted).
+function setRosterEmail(student, raw) {
+  const email = norm(raw)
+  if (email && email === norm(student.email)) return ''
+  if (email && email === norm(student.pendingEmail)) return email
+  Object.assign(student, rosterEmailFields(email))
+  return email
+}
+
+// Rows in this workspace that hold this address, linked or waiting.
+const byRosterEmail = (orgId, email) => ({ orgId, $or: [{ email: norm(email) }, { pendingEmail: norm(email) }] })
+
+// Sends the learner the join request (once per workspace and address while one waits).
+// from: { role: 'admin' | 'teacher', id, email, name }; group: a Batch, optional.
+async function askLearnerToJoin({ org, email, from, group = null, name = '' }) {
+  email = norm(email)
+  if (!email || !EMAIL.test(email) || isManagedEmail(email)) return null
+  const waiting = await LinkRequest.findOne({ orgId: String(org._id), toRole: 'student', toEmail: email, status: 'pending', expiresAt: { $gt: new Date() } })
+  if (waiting) return waiting
+  const teacher = from?.role === 'teacher' && group
+  const now = Date.now()
+  const doc = await LinkRequest.create({
+    kind: teacher ? 'class' : 'enrol', fromRole: teacher ? 'teacher' : 'admin',
+    fromId: String(from?.id || ''), fromEmail: norm(from?.email) || norm(org.adminEmail) || 'school@learnigo.invalid', fromName: clean(from?.name || org.name, 80),
+    toRole: 'student', toEmail: email, toName: clean(name, 80),
+    orgId: String(org._id), orgName: org.name || '',
+    ...(group ? { groupId: String(group._id), groupName: group.name || '' } : {}),
+    expiresAt: new Date(now + TTL_MS), purgeAt: new Date(now + TTL_MS + PURGE_AFTER_MS),
+  })
+  await deliver(doc)
+  return doc
+}
+
 // A parent removed a child card: requests for it stop too.
 async function cancelForChild(parentId, childId) {
   await LinkRequest.updateMany({ fromRole: 'parent', fromId: String(parentId), childId: String(childId), status: 'pending' }, { $set: { status: 'cancelled', respondedAt: new Date() } })
@@ -588,5 +666,6 @@ async function cancelForChild(parentId, childId) {
 
 module.exports = {
   createRequest, acceptRequest, declineRequest, cancelRequest, listFor, peopleOf, unlinkFor, cancelForChild,
+  rosterEmailFields, setRosterEmail, byRosterEmail, askLearnerToJoin,
   LinkError, limits, TTL_MS, view, messageFor,
 }

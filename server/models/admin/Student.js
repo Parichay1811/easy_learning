@@ -7,6 +7,14 @@ const schema = new mongoose.Schema({
     type: String, default: '', lowercase: true, trim: true,
     match: [/^$|^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'Invalid email format'],
   },
+  // SEC-002: an address a school or teacher typed waits here until the learner
+  // accepts the join request (services/linkRequests.js enrol); only then does it
+  // become `email`, the key all learning data is read by.
+  pendingEmail: {
+    type: String, default: '', lowercase: true, trim: true,
+    match: [/^$|^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'Invalid email format'],
+  },
+  pendingSince: { type: Date, default: null },
   age: { type: Number, default: null, min: 3, max: 25 },
   grade: { type: String, default: '' },
   orgId: { type: mongoose.Schema.Types.ObjectId, ref: 'Organization', required: true },
@@ -32,5 +40,6 @@ const schema = new mongoose.Schema({
 
 schema.index({ orgId: 1, unitId: 1 })
 schema.index({ orgId: 1, email: 1 })
+schema.index({ orgId: 1, pendingEmail: 1 })
 
 module.exports = adminDb.model('Student', schema)

@@ -46,18 +46,25 @@ const updateStudent = async (req, res) => {
 
     const { name, email, age, grade, status } = req.body
 
+    const links = require('../services/linkRequests')
     if (email) {
-      const dup = await Student.findOne({ orgId: req.teacher.orgId, email: email.toLowerCase(), _id: { $ne: student._id } })
+      const dup = await Student.findOne({ ...links.byRosterEmail(req.teacher.orgId, email), _id: { $ne: student._id } })
       if (dup) return res.status(409).json({ success: false, message: 'A student with this email already exists' })
     }
 
     if (name !== undefined) student.name = name
-    if (email !== undefined) student.email = email
+    // SEC-002: a new address waits for the learner's yes, and the old link ends.
+    const ask = email !== undefined ? links.setRosterEmail(student, email) : ''
     if (age !== undefined) student.age = age === '' || age === null ? null : Number(age)
     if (grade !== undefined) student.grade = grade
     if (status !== undefined) student.status = status
 
     await student.save()
+    if (ask) {
+      const org = await require('../models/admin/Organization').findById(req.teacher.orgId).lean()
+      const group = await Batch.findOne({ _id: { $in: student.batchIds }, tutorIds: req.teacher.id, status: 'active' }).select('name').lean()
+      await links.askLearnerToJoin({ org, email: ask, from: { role: 'teacher', ...req.teacher }, group, name: student.name })
+    }
     res.json({ success: true, student })
   } catch (err) {
     if (err.name === 'ValidationError') return res.status(400).json({ success: false, message: err.message })

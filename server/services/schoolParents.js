@@ -8,6 +8,8 @@
 //   'skipped'  nothing to do yet: no children on the record, or not a valid email
 //   'needs_child_email'  the children have no email on record, and a parent's link is by the
 //              child's email: the school adds it, then the parent is connected
+//   'waiting_for_learner'  the child's email waits for the child to accept the school (SEC-002):
+//              the parent is connected when they do
 const ParentInvite = require('../models/admin/ParentInvite')
 const { sendMail } = require('../utils/mailer')
 const { linkSchoolChildren } = require('../utils/parentLinks')
@@ -45,8 +47,10 @@ async function connectSchoolParent(org, parent) {
   const Student = require('../models/admin/Student')
   const email = String(parent?.email || '').trim().toLowerCase()
   if (!EMAIL.test(email) || !(parent.studentIds || []).length) return { status: 'skipped' }
-  const kids = await Student.find({ _id: { $in: parent.studentIds }, orgId: org._id }).select('name email').lean()
-  if (!kids.some((k) => k.email)) return { status: 'needs_child_email' }
+  const kids = await Student.find({ _id: { $in: parent.studentIds }, orgId: org._id }).select('name email pendingEmail').lean()
+  // The learner has not accepted the school yet (SEC-002): the parent is connected
+  // when they do (services/linkRequests.js connectSchoolParentsOf).
+  if (!kids.some((k) => k.email)) return { status: kids.some((k) => k.pendingEmail) ? 'waiting_for_learner' : 'needs_child_email' }
   const account = await ParentAccount.findOne({ email })
   if (account) {
     const res = await linkSchoolChildren(account)

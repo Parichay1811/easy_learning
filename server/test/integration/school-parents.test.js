@@ -44,10 +44,13 @@ test.after(async () => { if (process.env.SHOW_LOG) console.log(app?.log()); awai
 const childrenOf = async (token) => (await app.call('GET', '/api/parent/children', { token })).body.children
 const bell = async (token) => (await app.call('GET', '/api/notifications?limit=20', { token })).body.items
 
-test('a school adds a learner with their parent\'s email: a parent on Learnigo is linked at once and told', async () => {
+test('a school adds a learner with their parent\'s email: a parent on Learnigo is linked once the learner accepts, and told', async () => {
   const r = await app.call('POST', '/api/admin/students', { token: A, body: { name: 'Zara Khan', email: 'zara@kids.test', age: 8, grade: 'Year 3', parentName: 'Priya Khan', parentEmail: 'MUM@home.test' } })
   assert.equal(r.status, 201)
-  assert.equal(r.body.connection, 'linked')
+  // SEC-002: the school typed Zara's email, so nothing is shared until Zara accepts.
+  assert.equal(r.body.connection, 'waiting_for_learner')
+  assert.ok(!(await childrenOf(P.mum)).some((c) => c.email === 'zara@kids.test'), 'not linked before the learner accepts')
+  assert.equal(await app.acceptJoins('zara@kids.test'), 1)
   ids.zara = r.body.student._id
   await app.db.admin.collection('batches').updateOne({ _id: new mongoose.Types.ObjectId(ids.group) }, { $addToSet: { studentIds: new mongoose.Types.ObjectId(ids.zara) } })
   await app.db.admin.collection('students').updateOne({ _id: new mongoose.Types.ObjectId(ids.zara) }, { $addToSet: { batchIds: new mongoose.Types.ObjectId(ids.group) } })
@@ -110,6 +113,7 @@ test('a school links a parent it already has to another child; the same email tw
   const kid = await app.call('POST', '/api/admin/students', { token: A, body: { name: 'Omar Khan', email: 'omar@kids.test', age: 6 } })
   assert.equal(kid.status, 201)
   assert.equal(kid.body.connection, undefined, 'no parent given, nothing to connect')
+  await app.acceptJoins('omar@kids.test')
   const again = await app.call('POST', '/api/admin/parents', { token: A, body: { name: 'Priya Khan', email: 'mum@home.test' } })
   assert.equal(again.status, 409)
   const link = await app.call('POST', '/api/admin/parents', { token: A, body: { name: 'Priya Khan', email: 'mum@home.test', studentIds: [kid.body.student._id] } })
@@ -132,6 +136,7 @@ test('a parent who stays signed in gets the link when the school adds them later
   const D = app.tokens.parent(String(dad), 'dad@home.test')
   // The other school imports Lina with Dad's email (a parent record only, no invitation yet).
   const lina = await app.call('POST', '/api/admin/students', { token: B, body: { name: 'Lina Park', email: 'lina@kids.test' } })
+  await app.acceptJoins('lina@kids.test')
   await app.db.admin.collection('parents').insertOne({ name: 'Arun', email: 'dad@home.test', orgId: new mongoose.Types.ObjectId(ids.orgB), studentIds: [new mongoose.Types.ObjectId(lina.body.student._id)], status: 'active' })
   // Opening the dashboard (the children list) links her, and the bell says so.
   const kids = await childrenOf(D)

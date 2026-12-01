@@ -52,9 +52,22 @@
     </section>
   </div>
   <script type="module">
+    // Staff only (SEC-003): sends the super admin console's session, so sign in to
+    // the console (/superadmin) in this browser first, with the owner or content role.
+    let token = '';
+    try { token = localStorage.getItem('superadmin_jwt') || ''; } catch { /* storage blocked */ }
+    const auth = token ? { Authorization: `Bearer ${token}` } : {};
+    const get = async (path) => {
+      const r = await fetch(path, { headers: auth });
+      if (r.status === 401 || r.status === 403) {
+        document.body.innerHTML = '<p style="padding:2rem;font:16px system-ui">Staff only. Sign in to the super admin console (/superadmin) in this browser with the owner or content role, then reload this page.</p>';
+        throw new Error('staff only');
+      }
+      return r.json();
+    };
     const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     async function load() {
-      const d = await (await fetch('/api/ai-assistant/admin')).json();
+      const d = await get('/api/ai-assistant/admin');
       const tiers = d.stats.byTier;
       const total = d.stats.total || 1;
       const free = ((tiers.rules || 0) + (tiers.packs || 0) + (tiers.kb || 0) + (tiers.talk || 0) + (tiers.unclear || 0)) / total;
@@ -72,20 +85,20 @@
         document.getElementById('factory').innerHTML = f.last.map((r) => `<tr><td>${esc(r.id)}</td><td>${r.ok ? 'made' : `failed: ${esc(r.problem)}`}</td><td>${esc(r.at?.slice(11, 19))}</td></tr>`).join('');
       }
       document.getElementById('todos').innerHTML = d.todos.map((t) => `<tr class="${t.done ? 'done' : ''}"><td>${esc(t.text)}</td><td>${t.count}</td><td>${t.answered ? 'a quick spoken answer' : 'nothing'}</td><td>${esc(t.last?.slice(0, 16).replace('T', ' '))}</td><td>${t.done ? '' : `<button data-key="${esc(t.key)}">Done</button>`}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Nothing yet.</td></tr>';
-      const h = await (await fetch('/api/ai-assistant/heard')).json();
+      const h = await get('/api/ai-assistant/heard');
       document.getElementById('fixes').innerHTML = h.fixes.slice().reverse().map((x) => `<tr><td>${esc(x.from)}</td><td>${esc(x.to)}</td><td>${esc(x.at?.slice(0, 16).replace('T', ' '))}</td><td><button data-forget="${esc(x.from)}">Forget</button></td></tr>`).join('') || '<tr><td colspan="4" class="muted">None yet.</td></tr>';
       document.getElementById('recent').innerHTML = d.recent.map((r) => `<tr><td>${esc(r.text)}</td><td>${esc(r.tier)}</td><td>${esc(r.topic || r.kind)}</td><td>${r.ack ?? r.first ?? r.ms} ms</td><td>${r.ms} ms</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Nothing yet.</td></tr>';
     }
     document.getElementById('todos').addEventListener('click', async (e) => {
       const key = e.target.dataset?.key;
       if (!key) return;
-      await fetch('/api/ai-assistant/admin/done', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key }) });
+      await fetch('/api/ai-assistant/admin/done', { method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' }, body: JSON.stringify({ key }) });
       load();
     });
     document.getElementById('fixes').addEventListener('click', async (e) => {
       const forget = e.target.dataset?.forget;
       if (!forget) return;
-      await fetch('/api/ai-assistant/heard', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ forget }) });
+      await fetch('/api/ai-assistant/heard', { method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' }, body: JSON.stringify({ forget }) });
       load();
     });
     load();

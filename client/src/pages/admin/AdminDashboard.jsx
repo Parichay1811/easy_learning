@@ -550,7 +550,7 @@ const AdminDashboard = () => {
 
   const studentFields = [
     { key: "name", label: "Full Name", required: true, minLength: 2, maxLength: 100 },
-    { key: "email", label: "Email", type: "email" },
+    { key: "email", label: "Email", type: "email", hint: T("students.emailChangeHint", "A new email gets a new invitation. Until it is accepted you don't see this student's progress.") },
     { key: "age", label: "Age", type: "number", min: 3, max: 25 },
     { key: "grade", label: "Grade / Class", maxLength: 20 },
     { key: "status", label: "Status", type: "select", options: STATUS_OPTIONS },
@@ -618,6 +618,7 @@ const AdminDashboard = () => {
     linked: T("parents.linkedNow", "{{email}} already uses Learnigo: they can follow {{names}} now, and they got a notification.", { email, names }),
     invited: T("parents.invitedNow", "We emailed an invitation to {{email}}. When they sign in with that email they are connected to {{names}}.", { email, names }),
     needs_child_email: T("parents.needsChildEmail", "Saved. Add {{names}}'s email (Students, Edit) so the parent can follow their learning.", { names }),
+    waiting_for_learner: T("parents.waitingForLearner", "Saved. {{email}} is connected to {{names}} once {{names}} accepts your invitation to join.", { email, names }),
   }[data.connection] || "");
   const nameOf = (ids) => students.filter((st) => (ids || []).includes(st._id)).map((st) => st.name).join(", ");
   const addStudent = () => openModal({
@@ -625,7 +626,7 @@ const AdminDashboard = () => {
     endpoint: "/students",
     fields: [
       { key: "name", label: "Full Name", required: true, minLength: 2, maxLength: 100 },
-      { key: "email", label: "Email", type: "email" },
+      { key: "email", label: "Email", type: "email", hint: T("students.emailHint", "They get an invitation to join. You see their progress once they accept.") },
       { key: "age", label: "Age", type: "number", min: 3, max: 25 },
       { key: "grade", label: "Grade / Class", maxLength: 20 },
       { key: "parentName", label: T("students.parentName", "Parent's name (optional)"), maxLength: 100 },
@@ -901,7 +902,8 @@ const AdminDashboard = () => {
             caption={T("students.title", "Students")}
             columns={[
               { key: "name", label: "Name" },
-              { key: "email", label: "Email" },
+              // An address the school typed waits until the learner accepts (SEC-002).
+              { key: "email", label: "Email", render: (r) => r.email || (r.pendingEmail ? T("students.waiting", "{{email}} (waiting to accept)", { email: r.pendingEmail }) : "") },
               { key: "grade", label: "Grade" },
               { key: "age", label: "Age" },
               { key: "status", label: "Status", render: (r) => <StatusBadge status={r.status} /> },
@@ -915,7 +917,7 @@ const AdminDashboard = () => {
                   endpoint: `/students/${row._id}`,
                   method: "PATCH",
                   fields: studentFields,
-                  initial: { name: row.name, email: row.email, age: row.age, grade: row.grade, status: row.status },
+                  initial: { name: row.name, email: row.email || row.pendingEmail || "", age: row.age, grade: row.grade, status: row.status },
                 }),
               },
               { icon: <MdDelete />, title: "Delete", variant: "delete", onClick: (row) => handleDelete("/students", row._id) },

@@ -93,15 +93,18 @@ export const AuthProvider = ({ children }) => {
     return unsubscribe;
   }, []);
 
-  const registerManual = async (name, email, password) => {
-    const res = await fetch(`${API}/api/auth/register`, {
+  // Email + password (SEC-001): the server gives a session only once a 6-digit code
+  // sent to the address comes back, so sign-up and an unconfirmed sign-in both end
+  // in a code step (verifyCode). Errors carry `.verify = true` when that step is next.
+  const post = async (path, body) => {
+    const res = await fetch(`${API}/api/auth/${path}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, email, password }),
+      body: JSON.stringify(body),
     });
-    const data = await res.json();
-    if (!data.success) throw new Error(data.message);
-
+    return res.json();
+  };
+  const signIn = (data) => {
     localStorage.setItem(JWT_KEY, data.token);
     setUser({
       uid: data.user.id,
@@ -111,24 +114,40 @@ export const AuthProvider = ({ children }) => {
       authType: "jwt",
     });
   };
+  const failWith = (data) => {
+    const err = new Error(data.message);
+    if (data.verify) err.verify = true;
+    throw err;
+  };
+
+  // Resolves to { verify: true }: the code is on its way.
+  const registerManual = async (name, email, password) => {
+    const data = await post("register", { name, email, password });
+    if (!data.success) failWith(data);
+    return { verify: true };
+  };
 
   const loginManual = async (email, password) => {
-    const res = await fetch(`${API}/api/auth/login`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password }),
-    });
-    const data = await res.json();
-    if (!data.success) throw new Error(data.message);
+    const data = await post("login", { email, password });
+    if (!data.success) failWith(data);
+    signIn(data);
+  };
 
-    localStorage.setItem(JWT_KEY, data.token);
-    setUser({
-      uid: data.user.id,
-      email: data.user.email,
-      name: data.user.name,
-      photoURL: "",
-      authType: "jwt",
-    });
+  const verifyCode = async (email, code) => {
+    const data = await post("verify", { email, code });
+    if (!data.success) failWith(data);
+    signIn(data);
+  };
+
+  const requestReset = async (email) => {
+    const data = await post("forgot", { email });
+    if (!data.success) failWith(data);
+  };
+
+  const resetPassword = async (email, code, password) => {
+    const data = await post("reset", { email, code, password });
+    if (!data.success) failWith(data);
+    signIn(data);
   };
 
   const logout = async () => {
@@ -142,7 +161,7 @@ export const AuthProvider = ({ children }) => {
   const getToken = () => localStorage.getItem(JWT_KEY);
 
   return (
-    <AuthContext.Provider value={{ user, registerManual, loginManual, logout, getToken }}>
+    <AuthContext.Provider value={{ user, registerManual, loginManual, verifyCode, requestReset, resetPassword, logout, getToken }}>
       {children}
     </AuthContext.Provider>
   );

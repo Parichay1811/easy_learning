@@ -30,8 +30,8 @@ async function seedSuperadminDemo({ main, admin, superadmin }, demo) {
   await main.collection('parentaccounts').insertOne({ _id: famParent, uid: 'demo-parent-2', email: 'jonas.dad@demo.test', name: 'Jonas Becker', plan: 'family_plus', createdAt: daysAgo(40), updatedAt: now })
   await main.collection('children').insertOne({ _id: oid(), parentId: famParent, name: 'Mila', age: 8, email: 'mila@home.test', linkStatus: 'verified', verifiedBy: 'child_code', verifiedAt: daysAgo(38), createdAt: daysAgo(40), updatedAt: now })
   await main.collection('users').insertMany([
-    { _id: oid(), name: 'Sam Learner', email: 'sam@home.test', passwordHash: 'x', createdAt: daysAgo(20), updatedAt: now },
-    { _id: oid(), name: 'Ivy', email: 'ivy@home.test', passwordHash: 'x', createdAt: daysAgo(70), updatedAt: now },
+    { _id: oid(), name: 'Sam Learner', email: 'sam@home.test', passwordHash: 'x', emailVerified: true, createdAt: daysAgo(20), updatedAt: now },
+    { _id: oid(), name: 'Ivy', email: 'ivy@home.test', passwordHash: 'x', emailVerified: true, createdAt: daysAgo(70), updatedAt: now },
   ])
   const { learnerDays } = require('./seed-demo')
   const today = new Date().toISOString().slice(0, 10)
