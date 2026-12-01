@@ -112,8 +112,9 @@
 
   </main>
 
-  <!-- My notes: several for the topic on the board, and all of them by topic; kept in this
-       browser only (notes-store.js). notes-panel.js fills the list and the note being written. -->
+  <!-- My notes: one for each topic of discussion (made as the conversation moves to it) and
+       any the learner adds, by topic; kept in this browser only (notes-store.js).
+       notes-panel.js fills the list, the switch and the note being written. -->
   <div class="notes" id="notes" role="dialog" aria-modal="false" aria-labelledby="notes-title" aria-describedby="notes-hint" hidden>
     <div class="notes-head">
       <button type="button" id="notes-back" class="notes-icon" aria-label="Back to the list of notes" title="Back to the list" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
@@ -129,6 +130,10 @@
     </div>
     <div class="notes-list" id="notes-list"></div>
     <div class="notes-edit" id="notes-edit" hidden>
+      <div class="notes-switch" id="notes-switch-row" hidden>
+        <label for="notes-switch">Switch to another note</label>
+        <select id="notes-switch"></select>
+      </div>
       <label for="notes-name">Name of this note</label>
       <input id="notes-name" type="text" maxlength="60" autocomplete="off" placeholder="For example: Words to remember">
       <label for="notes-text">What I want to remember</label>

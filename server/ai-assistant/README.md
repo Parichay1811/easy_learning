@@ -703,12 +703,18 @@ its answer options only to look at, and the lesson carries on where it was
 when the learner comes forward to the newest again. A new question asked on
 an earlier board is answered on a new one.
 
-**Notes** (`public/notes-store.js`, `public/notes-panel.js`): several notes per
-topic, each with a name, and "All my notes" by topic with a button back to
-each lesson. A deleted note can be put back for a few seconds. They are kept
-in this browser only (localStorage, one entry, `learnigo-notebook`) and never
-sent anywhere; the single note per topic of earlier versions
-(`learnigo-notes:<id>`) becomes the first note of its topic.
+**Notes** (`public/notes-store.js`, `public/notes-panel.js`): each topic of
+discussion gets a note of its own as the conversation moves to it, named after
+the topic (the lesson's title, or an answer's from the web) and empty until the
+learner writes in it; only the last 30 of those are kept while nothing is
+written in them. "New note" adds more. The card opens on the note of the topic
+on the board, ready to write in, with a switch to any other note (by topic);
+the list shows this topic's notes or "All my notes" by topic, with a button
+back to each lesson, and each note can be opened, renamed or deleted. A
+deleted note can be put back for a few seconds. They are kept in this browser
+only (localStorage, one entry, `learnigo-notebook`) and never sent anywhere;
+the single note per topic of earlier versions (`learnigo-notes:<id>`) becomes
+the first note of its topic, and notes saved before stay as they were.
 
 ## Tools and MCP
 

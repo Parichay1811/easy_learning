@@ -1,8 +1,9 @@
-// The learner's notes (public/notes-store.js): several per topic, kept in the
-// browser's storage, with the old single note of each topic taken in.
+// The learner's notes (public/notes-store.js): several per topic, one made for
+// each topic of discussion, kept in the browser's storage, with the old single
+// note of each topic taken in.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createNotesStore, topicKey, lessonOf, noteName, NOTES_KEY, OLD_PREFIX, GENERAL } from "../public/notes-store.js";
+import { createNotesStore, topicKey, lessonOf, noteName, NOTES_KEY, OLD_PREFIX, GENERAL, MAX_UNTOUCHED } from "../public/notes-store.js";
 
 // localStorage, as far as the store uses it.
 function fakeStorage(initial = {}, { failWrites = false, blocked = false } = {}) {
@@ -171,4 +172,62 @@ test("something else under the notes' entry is set aside, never written over, an
   assert.deepEqual(createNotesStore(odd, opts()).topics(), [
     { key: "A", title: "", notes: [{ id: "x", title: "", text: "ok", at: 0 }, { id: "note", title: "", text: "no id", at: 0 }] },
   ]);
+});
+
+test("each topic of discussion gets a note of its own, named after it, once", () => {
+  const storage = fakeStorage();
+  const store = createNotesStore(storage, opts());
+  const v = store.ensureNote("WHY-06", "How do volcanoes erupt?");
+  assert.deepEqual([v.title, v.text, v.auto], ["How do volcanoes erupt?", "", true]);
+  assert.equal(store.ensureNote("WHY-06", "How do volcanoes erupt?"), null, "not twice");
+  store.ensureNote("t:marie curie", "Marie Curie");
+  assert.deepEqual(store.topics().map((t) => [t.key, t.title, t.notes.map((n) => n.title)]), [
+    ["t:marie curie", "Marie Curie", ["Marie Curie"]],
+    ["WHY-06", "How do volcanoes erupt?", ["How do volcanoes erupt?"]],
+  ], "the topic talked about last first");
+  // Nothing on the board, or no name for it yet: no note.
+  assert.equal(store.ensureNote(GENERAL, "Hello"), null);
+  assert.equal(store.ensureNote("BIO-01", "  "), null);
+  // A topic with notes of the learner's own already: none added.
+  store.save("CHEM-02", "Atoms", { text: "tiny" });
+  assert.equal(store.ensureNote("CHEM-02", "Atoms"), null);
+  assert.equal(store.notes("CHEM-02").length, 1);
+  // It is kept like any other note, flag and all.
+  assert.equal(createNotesStore(storage, opts()).notes("WHY-06")[0].auto, true);
+});
+
+test("a topic's note takes the lesson's own title until the learner writes in it or renames it", () => {
+  const store = createNotesStore(fakeStorage(), opts());
+  store.ensureNote("WHY-06", "volcanoes");
+  store.nameTopic("WHY-06", "How do volcanoes erupt?");
+  assert.equal(store.notes("WHY-06")[0].title, "How do volcanoes erupt?");
+  // Written in: the learner's own, no longer renamed with the topic.
+  const n = store.notes("WHY-06")[0];
+  store.save("WHY-06", "", { id: n.id, title: n.title, text: "Magma rises." });
+  assert.equal(store.notes("WHY-06")[0].auto, undefined);
+  store.nameTopic("WHY-06", "Volcanoes");
+  assert.equal(store.notes("WHY-06")[0].title, "How do volcanoes erupt?");
+  assert.equal(store.topics()[0].title, "Volcanoes");
+});
+
+test("only the last notes made for topics are kept while nothing is written in them", () => {
+  const store = createNotesStore(fakeStorage(), opts());
+  const first = store.ensureNote("T-0", "Topic 0");
+  store.save("T-0", "Topic 0", { id: first.id, title: "Topic 0", text: "written" });
+  for (let i = 1; i <= MAX_UNTOUCHED + 5; i++) store.ensureNote(`T-${i}`, `Topic ${i}`);
+  const keys = store.topics().map((t) => t.key);
+  assert.equal(keys.length, MAX_UNTOUCHED + 1);
+  assert.ok(keys.includes("T-0"), "one written in is never dropped");
+  assert.ok(!keys.includes("T-1") && !keys.includes("T-5"), "the oldest empty ones go");
+  assert.ok(keys.includes(`T-${MAX_UNTOUCHED + 5}`) && keys.includes("T-6"));
+});
+
+test("the old single note of a topic is still its note: no second one is made for it", () => {
+  const storage = fakeStorage({ [`${OLD_PREFIX}PHYS-DYN-01`]: "F = ma" });
+  const store = createNotesStore(storage, opts());
+  assert.equal(store.ensureNote("PHYS-DYN-01", "Newton's second law"), null);
+  assert.deepEqual(store.notes("PHYS-DYN-01").map((n) => [n.title, n.text]), [["My notes", "F = ma"]]);
+  // Notes saved by the version before this one (no "auto" anywhere) read back as they were.
+  const before = fakeStorage({ [NOTES_KEY]: JSON.stringify({ v: 2, topics: [{ key: "BIO-01", title: "Photosynthesis", notes: [{ id: "a", title: "Words", text: "chlorophyll", at: 5 }] }] }) });
+  assert.deepEqual(createNotesStore(before, opts()).topics(), [{ key: "BIO-01", title: "Photosynthesis", notes: [{ id: "a", title: "Words", text: "chlorophyll", at: 5 }] }]);
 });

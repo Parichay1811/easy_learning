@@ -1341,9 +1341,10 @@ for (const b of menuItems)
     MENU[b.dataset.go]?.();
   });
 
-// Notes: several per topic, kept in this browser only (notes-store.js); the
-// card lists this topic's, all of them by topic, and the one being written
-// (notes-panel.js). The topic is the lesson on the board (aroundTheBoard).
+// Notes: one for each topic of discussion, made as the conversation moves to
+// it, and any the learner adds; kept in this browser only (notes-store.js).
+// The card opens on this topic's note, with a switch to the others, and lists
+// them by topic (notes-panel.js). The topic is the lesson on the board (aroundTheBoard).
 let noteStorage = null;
 try {
   noteStorage = localStorage;
