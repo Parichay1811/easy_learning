@@ -551,12 +551,14 @@ export const GAMES = [
     title: 'Copy the Pattern',
     icon: FaPalette,
     color: 'orange',
-    how: 'Red, blue, yellow, red — watch the colour pattern, then repeat it.',
+    how: 'Squares light up in a shape, then go dark. Touch the same squares to copy the shape.',
     engine: 'sequence',
     dims: 'sequence',
     domains: ['workingMemory', 'sequencing', 'visualDiscrimination'],
     lifeSkill: 'literacy',
-    config: { trials: 6, mode: 'demo', layout: 'row', sets: ['colors'] },
+    // A shape on a board, copied in any order — where, not in what order —
+    // so it is a different game from Simon Reach.
+    config: { trials: 6, mode: 'grid' },
   }),
   g({
     id: 'repair-the-sequence',
@@ -591,6 +593,11 @@ export const GAMES = [
     icon: GiSchoolBag,
     color: 'yellow',
     how: 'Look in the school bag. One thing falls out — touch the thing that is missing.',
+    howTo: [
+      { icon: '🎒', text: 'Look at everything in the school bag, and remember it.' },
+      { icon: '❓', text: 'One thing falls out: a question mark shows where it was.' },
+      { icon: '👆', text: 'Touch the missing thing in the row at the bottom.' },
+    ],
     engine: 'tap',
     dims: 'memory',
     domains: ['workingMemory', 'visualDiscrimination'],
