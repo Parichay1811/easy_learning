@@ -15,7 +15,7 @@
   <script src="/ai-assistant/vendor/gsap/gsap.min.js" defer></script>
   <script src="/ai-assistant/vendor/gsap/Flip.min.js" defer></script>
 </head>
-<body data-mode="off" data-view="board">
+<body data-mode="off" data-view="board" data-lesson="true">
   <!-- The scene: the site's meadow and floating sparkles drift against the pointer. -->
   <div class="scene" aria-hidden="true">
     <div class="layer meadow" data-depth="0.12"></div>
@@ -39,8 +39,17 @@
           <span class="subject-text"><small id="subject-area">AI Teacher</small><b id="subject-group">Pick a topic</b></span>
           <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
         </button>
-        <!-- Topics like the open lesson, and every topic by subject to browse (topic-picker.js). -->
-        <ul id="related" class="related" aria-label="Topics" hidden></ul>
+        <!-- Every topic the lessons cover: a box to find one by typing a few letters, the topics
+             like the open lesson, and every topic by subject to browse (topic-picker.js). -->
+        <div id="related" class="related" hidden>
+          <div class="pk-search">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+            <input id="pk-q" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"
+              placeholder="Find a topic: volcanoes, fractions…" aria-label="Find a topic" aria-controls="pk-list">
+          </div>
+          <p id="pk-status" class="sr-only" role="status"></p>
+          <ul id="pk-list" class="pk-list" aria-label="Topics"></ul>
+        </div>
       </div>
       <ul class="menu">
         <li><button type="button" class="menu-item active" data-go="board" aria-current="true"><span class="mi-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2" fill="#3d9bff"/><rect x="5" y="6" width="14" height="8" rx="1" fill="#e0f0ff"/><path d="M9 20h6M12 16v4" stroke="#1565c0" stroke-width="2" stroke-linecap="round"/></svg></span><span>Lesson Board</span></button></li>
@@ -58,6 +67,12 @@
           <span class="sticky" id="sticky" hidden>Concept Explainer</span>
           <!-- Where an answer came from (Wikipedia, open data), one tap away. -->
           <a class="source" id="source" target="_blank" rel="noopener noreferrer" hidden></a>
+          <!-- This session's boards: step back to an earlier one and forward again (app.js, lesson-memory.js). -->
+          <div class="board-nav" id="board-nav" role="group" aria-label="Boards from this lesson" hidden>
+            <button type="button" id="board-prev" aria-label="Earlier board" title="An earlier board"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+            <span id="board-pos" class="board-pos">Board 1 of 1</span>
+            <button type="button" id="board-next" aria-label="Next board" title="A later board" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+          </div>
           <!-- While an answer is on its way: the teacher sketches an idea on the board. -->
           <div class="thinking" id="thinking" aria-hidden="true">
             <svg class="th-art" viewBox="0 0 260 170">
@@ -97,8 +112,9 @@
 
   </main>
 
-  <!-- My notes: several for the topic on the board, and all of them by topic; kept in this
-       browser only (notes-store.js). notes-panel.js fills the list and the note being written. -->
+  <!-- My notes: one for each topic of discussion (made as the conversation moves to it) and
+       any the learner adds, by topic; kept in this browser only (notes-store.js).
+       notes-panel.js fills the list, the switch and the note being written. -->
   <div class="notes" id="notes" role="dialog" aria-modal="false" aria-labelledby="notes-title" aria-describedby="notes-hint" hidden>
     <div class="notes-head">
       <button type="button" id="notes-back" class="notes-icon" aria-label="Back to the list of notes" title="Back to the list" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
@@ -114,6 +130,10 @@
     </div>
     <div class="notes-list" id="notes-list"></div>
     <div class="notes-edit" id="notes-edit" hidden>
+      <div class="notes-switch" id="notes-switch-row" hidden>
+        <label for="notes-switch">Switch to another note</label>
+        <select id="notes-switch"></select>
+      </div>
       <label for="notes-name">Name of this note</label>
       <input id="notes-name" type="text" maxlength="60" autocomplete="off" placeholder="For example: Words to remember">
       <label for="notes-text">What I want to remember</label>

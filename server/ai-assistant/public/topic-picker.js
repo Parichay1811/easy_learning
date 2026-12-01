@@ -4,9 +4,15 @@
 // picked (GET /catalog?area=), with a row back. With a lesson open it shows
 // the topics like it, as before, and a row to browse them all.
 //
-// It is a button that opens a list of buttons, so Tab and Enter work as on
-// any page; the arrow keys, Home and End move along the rows as well, and
-// Escape closes it and returns to the button.
+// The search box on top finds a topic from a few letters: every topic the
+// lessons cover is loaded once when the list first opens (GET /catalog?all=1),
+// so each letter typed narrows the list at once, grouped by subject, without
+// asking the server again. Nothing found: one row asks the teacher instead.
+//
+// It is a button that opens a search box and a list of buttons, so Tab and
+// Enter work as on any page; the arrow keys, Home and End move along the rows
+// as well, Enter in the box opens the first topic found, and Escape empties
+// the box, then closes the list and returns to the button.
 
 // Who a topic is for, from its levels (factory/build-packs.mjs LEVELS).
 const AGES = { EY: [4, 5], P1: [6, 7], P2: [8, 10], L: [11, 14], M: [14, 16], U: [16, 18], E: [16, 18] };
@@ -25,6 +31,120 @@ export function areaLine(area) {
   return `${area.count} ${area.count === 1 ? "topic" : "topics"}${ages ? ` · ${ages}` : ""}`;
 }
 
+// ── Finding a topic from what is typed (pure, checked in Node) ─────────────
+/** Lower case, no accents, words only: "Earth's Crust!" -> "earth s crust". */
+export const foldText = (s) =>
+  String(s ?? "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+// "volcanos" finds "volcanoes", "butterflies" finds "butterfly".
+const stem = (w) => (w.length > 4 ? w.replace(/ies$/, "y").replace(/e?s$/, "") : w);
+// The little words of a question ("how do plants grow"): left out of the search.
+const LITTLE = new Set("a an the of to in on at and or is are was were be do does did how what why when where who which can could i me my you your it its about tell teach learn explain show please for with from".split(" "));
+// Letters to change, add or drop to turn a into b, giving up past `max`.
+function edits(a, b, max) {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    let low = i;
+    for (let j = 1; j <= b.length; j++) {
+      row[j] = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      low = Math.min(low, row[j]);
+    }
+    if (low > max) return max + 1;
+    prev = row;
+  }
+  return prev[b.length];
+}
+
+/**
+ * The topic list from GET /catalog?all=1, ready to search: [{ id, title,
+ * levels, area, rank, words, areaWords }], rank being the subject's place.
+ */
+export function buildIndex(data) {
+  const out = [];
+  (data?.areas || []).forEach((a, rank) => {
+    const areaWords = foldText(a.name).split(" ");
+    for (const [id, title, levels = ""] of a.topics || []) {
+      const folded = foldText(title);
+      out.push({ id, title, levels: levels ? levels.split(" ") : [], area: a.name, rank, folded, words: folded.split(" "), areaWords });
+    }
+  });
+  return out;
+}
+
+// How well one typed word fits a title: 3 a whole word, 2 the start of one
+// (or of its stem), 1 inside one; with `fuzzy`, 1 for a word with the same
+// first letter and one or two letters off (a child's spelling). 0: it does not fit.
+function fit(q, words, fuzzy) {
+  const sq = stem(q);
+  let best = 0;
+  for (const w of words) {
+    if (w === q || (sq !== q && w === sq)) return 3;
+    if (w.startsWith(q) || (sq !== q && w.startsWith(sq))) best = Math.max(best, 2);
+    else if (q.length >= 3 && w.includes(q)) best = Math.max(best, 1);
+    else if (fuzzy && q.length >= 4 && best < 1 && w[0] === q[0]) {
+      const max = q.length >= 7 ? 2 : 1;
+      if (edits(q, w.slice(0, q.length), max) <= max || edits(q, w, max) <= max) best = 1;
+    }
+  }
+  return best;
+}
+
+/**
+ * The topics that fit what was typed, the best first, grouped by subject:
+ * { total, fuzzy, areas: [{ name, topics: [{ id, title, levels }] }] }, at most
+ * `limit` topics in all (total counts every one that fits). Every typed word
+ * (but the little ones of a question) must fit the title, or more weakly the
+ * subject's name. Nothing fits: the same search forgiving a letter or two,
+ * then the topics that fit most of the words (`fuzzy` true for both).
+ */
+export function searchIndex(index, query, { limit = 60 } = {}) {
+  const q = foldText(query);
+  if (!q) return { total: 0, fuzzy: false, areas: [] };
+  const words = q.split(" ");
+  const qs = words.filter((w) => !LITTLE.has(w)).length ? words.filter((w) => !LITTLE.has(w)) : words;
+  // need: how many of the words must fit (all of them, or for the last try at least one).
+  const run = (fuzzy, need = qs.length) => {
+    const hits = [];
+    for (const t of index) {
+      let score = 0;
+      let fits = 0;
+      for (let k = 0; k < qs.length; k++) {
+        const s = fit(qs[k], t.words, fuzzy) || (t.areaWords.some((a) => a.startsWith(qs[k])) ? 0.5 : 0);
+        if (s) {
+          fits++;
+          score += s;
+        } else if (fits + qs.length - k - 1 < need) break; // too few words left to reach `need`
+      }
+      if (fits < need || !score) continue;
+      if (t.folded === q) score += 4;
+      else if (t.folded.startsWith(q)) score += 2;
+      hits.push({ t, score: score + fits * 3 });
+    }
+    return hits;
+  };
+  let fuzzy = false;
+  let hits = run(false);
+  if (!hits.length) {
+    fuzzy = true;
+    hits = run(true);
+    if (!hits.length && qs.length > 1) hits = run(true, 1);
+  }
+  hits.sort((a, b) => b.score - a.score || a.t.rank - b.t.rank || a.t.title.length - b.t.title.length || a.t.title.localeCompare(b.t.title));
+  const areas = [];
+  const byName = new Map();
+  for (const { t } of hits.slice(0, limit)) {
+    let a = byName.get(t.area);
+    if (!a) {
+      areas.push((a = { name: t.area, topics: [] }));
+      byName.set(t.area, a);
+    }
+    a.topics.push({ id: t.id, title: t.title, levels: t.levels });
+  }
+  return { total: hits.length, fuzzy, areas };
+}
+
+// ── The picker on the page ────────────────────────────────────────────────
 const API = "/api/ai-assistant/catalog";
 const el = (tag, props = {}, ...kids) => {
   const node = Object.assign(document.createElement(tag), props);
@@ -37,22 +157,44 @@ const deco = (className, textContent) => {
   node.setAttribute("aria-hidden", "true");
   return node;
 };
+// A title with the start of each word that was typed in bold.
+function marked(title, query) {
+  const qs = foldText(query).split(" ").filter(Boolean);
+  const out = el("span", { className: "pk-title" });
+  for (const part of title.split(/(\s+)/)) {
+    const lower = part.toLowerCase();
+    const n = Math.max(0, ...qs.filter((q) => lower.startsWith(q)).map((q) => q.length));
+    if (n) out.append(el("b", { textContent: part.slice(0, n) }), part.slice(n));
+    else out.append(part);
+  }
+  return out;
+}
+// A finger has no hover and opening a list should not pop up the keyboard.
+const COARSE = typeof matchMedia === "function" ? matchMedia("(pointer: coarse)") : { matches: false };
 
 /**
- * button: the subject card. list: the <ul> it opens. iconFor(name): an emoji
- * for a subject. onPick(id, title): open that lesson.
+ * button: the subject card. panel: what it opens (the search box and the
+ * list). search: the search box. list: the <ul> of rows. status: a polite
+ * live region for "12 topics found". iconFor(name): an emoji for a subject.
+ * onPick(id, title): open that lesson. onAsk(text): ask the teacher it.
  */
-export function createTopicPicker({ button, list, iconFor = () => "✨", onPick }) {
+export function createTopicPicker({ button, panel, search, list, status, iconFor = () => "✨", onPick, onAsk = () => {} }) {
   let related = []; // topics like the open lesson
   let view = null; // null: the related topics, or the subjects when there are none; "areas"; { area }
   let areas = null; // a promise of the subjects, asked for once
   const topics = new Map(); // a subject's name -> a promise of its groups
+  let index = null; // a promise of every topic, ready to search (buildIndex), asked for once
   let seq = 0; // only the newest view is drawn
   const json = async (url) => {
     const r = await fetch(url);
     if (!r.ok) throw new Error(`catalog ${r.status}`);
     return r.json();
   };
+  const loadIndex = () => (index ||= json(`${API}?all=1`).then(buildIndex).catch((e) => {
+    index = null;
+    throw e;
+  }));
+  const query = () => search.value.trim();
 
   const note = (text, cls = "empty") => el("li", { className: cls, textContent: text });
   function rowButton(cls, onClick, ...kids) {
@@ -60,26 +202,34 @@ export function createTopicPicker({ button, list, iconFor = () => "✨", onPick 
     b.addEventListener("click", onClick);
     return el("li", {}, b);
   }
-  const topicRow = (t) => {
-    const kids = [el("span", { className: "pk-title", textContent: t.title })];
+  const pick = (t) => {
+    toggle(false);
+    search.value = "";
+    onPick(t.id, t.title);
+  };
+  const topicRow = (t, typed = "") => {
+    const kids = [typed ? marked(t.title, typed) : el("span", { className: "pk-title", textContent: t.title })];
     const ages = ageLabel(t.levels);
     if (ages) kids.push(el("span", { className: "pk-ages", textContent: ages }));
-    return rowButton("pk-topic", () => {
-      toggle(false);
-      onPick(t.id, t.title);
-    }, ...kids);
+    return rowButton("pk-topic", () => pick(t), ...kids);
   };
   // After a tap on a row the row is gone: the first row of the new list takes the focus.
   function show(label, rows, focus) {
     list.setAttribute("aria-label", label);
     list.replaceChildren(...rows);
     list.scrollTop = 0;
-    if (focus) (list.querySelector("button") || button).focus();
+    if (focus) (list.querySelector("button") || search).focus();
   }
   const failed = (again) => [
     note("The topics did not load. You can type a topic in the question bar."),
     rowButton("pk-back", again, "Try again"),
   ];
+  const askRow = (typed) =>
+    rowButton("pk-ask", () => {
+      toggle(false);
+      search.value = "";
+      onAsk(typed);
+    }, deco("pk-icon", "💬"), el("span", { className: "pk-text" }, el("b", { textContent: `Ask the teacher about “${typed}”` })));
 
   async function showAreas(focus) {
     view = "areas";
@@ -130,7 +280,7 @@ export function createTopicPicker({ button, list, iconFor = () => "✨", onPick 
     show(`Topics in ${name}`, [
       back,
       note(name, "pk-head"),
-      ...data.groups.flatMap((g) => [...(many && g.name ? [note(g.name, "pk-group")] : []), ...g.topics.map(topicRow)]),
+      ...data.groups.flatMap((g) => [...(many && g.name ? [note(g.name, "pk-group")] : []), ...g.topics.map((t) => topicRow(t))]),
     ], focus);
   }
 
@@ -140,45 +290,111 @@ export function createTopicPicker({ button, list, iconFor = () => "✨", onPick 
     show("Topics like this lesson", [
       rowButton("pk-browse", () => showAreas(true), deco("pk-icon", "🧭"), el("span", { className: "pk-text" }, el("b", { textContent: "Browse all topics" }))),
       note("More like this lesson", "pk-head"),
-      ...related.map(topicRow),
+      ...related.map((t) => topicRow(t)),
     ], focus);
   }
 
-  // Draws the view it is on: the related topics, the subjects or one subject's topics.
+  // What was typed, as the topics that fit it under their subjects.
+  async function showFound(focus = false) {
+    const typed = query();
+    const mine = ++seq;
+    let all = null;
+    try {
+      const ready = loadIndex();
+      if (!(await Promise.race([ready, null]))) show("Topics found", [note("Finding the topics…")], false);
+      all = await ready;
+    } catch {
+      if (mine === seq) show("Topics found", [...failed(() => showFound(true)), askRow(typed)], focus);
+      return;
+    }
+    if (mine !== seq) return;
+    const found = searchIndex(all, typed);
+    status.textContent = found.total ? `${found.total} ${found.total === 1 ? "topic" : "topics"} found` : "No topic found";
+    if (!found.total) {
+      show("Topics found", [note(`No topic called “${typed}” yet.`), askRow(typed)], focus);
+      return;
+    }
+    const shown = found.areas.reduce((n, a) => n + a.topics.length, 0);
+    show("Topics found", [
+      ...(found.fuzzy ? [note("Did you mean one of these?", "pk-head")] : []),
+      ...found.areas.flatMap((a) => [
+        el("li", { className: "pk-subject" }, deco("pk-icon", iconFor(a.name)), el("span", { textContent: a.name })),
+        ...a.topics.map((t) => topicRow(t, found.fuzzy ? "" : typed)),
+      ]),
+      ...(found.total > shown ? [note(`${shown} of ${found.total} shown. Type more letters to find yours.`)] : []),
+    ], focus);
+  }
+
+  // Draws the view it is on: the topics found for what is typed, the related
+  // topics, the subjects or one subject's topics.
   function draw(focus = false) {
-    if (view?.area) showArea(view.area, focus);
+    if (query()) showFound(focus);
+    else if (view?.area) showArea(view.area, focus);
     else if (view === "areas" || !related.length) showAreas(focus);
     else showRelated(focus);
   }
-  function toggle(open = list.hidden) {
-    if (open === !list.hidden) return;
-    list.hidden = !open;
+  function toggle(open = panel.hidden, { typing = false } = {}) {
+    if (open === !panel.hidden) return;
+    panel.hidden = !open;
     button.setAttribute("aria-expanded", String(open));
-    if (open) draw();
+    if (!open) return;
+    draw();
+    // Every topic, ready for the first letter typed.
+    loadIndex().catch(() => {});
+    if (typing) search.focus();
   }
 
-  button.addEventListener("click", () => toggle());
+  // A keyboard, or a mouse: straight into the search box. A finger: the list
+  // first, the box one tap away (no keyboard popping up over the list).
+  button.addEventListener("click", (e) => toggle(undefined, { typing: e.detail === 0 || !COARSE.matches }));
+  search.addEventListener("input", () => {
+    if (query()) showFound();
+    else {
+      status.textContent = "";
+      draw();
+    }
+  });
   document.addEventListener("pointerdown", (e) => {
-    if (!list.hidden && !button.parentElement.contains(e.target)) toggle(false);
+    if (!panel.hidden && !button.parentElement.contains(e.target)) toggle(false);
   });
   button.parentElement.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !list.hidden) {
-      // Closes the list only: on the page Escape would stop the teacher.
+    const inBox = e.target === search;
+    if (e.key === "Escape" && !panel.hidden) {
+      // Empties the box first, then closes the list only: on the page Escape would stop the teacher.
       e.preventDefault();
       e.stopPropagation();
+      if (inBox && search.value) {
+        search.value = "";
+        status.textContent = "";
+        return draw();
+      }
       toggle(false);
       return button.focus();
     }
-    const move = { ArrowDown: 1, ArrowUp: -1, Home: "first", End: "last" }[e.key];
+    if (inBox && e.key === "Enter") {
+      // The first topic found.
+      e.preventDefault();
+      return list.querySelector(".pk-topic")?.click();
+    }
+    // A letter typed on a row goes into the search box.
+    if (!inBox && !panel.hidden && list.contains(e.target) && e.key.length === 1 && e.key !== " " && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.stopPropagation(); // not a quiz answer (A to D) on the page
+      search.focus();
+      return;
+    }
+    // In the box only Down leaves it: the other keys move the caret.
+    const move = (inBox ? { ArrowDown: 1 } : { ArrowDown: 1, ArrowUp: -1, Home: "first", End: "last" })[e.key];
     if (!move) return;
-    if (list.hidden) {
+    if (panel.hidden) {
       if (e.key !== "ArrowDown" || e.target !== button) return;
       toggle(true);
     }
     const rows = [...list.querySelectorAll("button")];
-    if (!rows.length) return;
     e.preventDefault();
+    if (!rows.length) return search.focus();
     const at = rows.indexOf(document.activeElement);
+    // Up from the first row: back to the search box.
+    if (move === -1 && at === 0) return search.focus();
     const next = move === "first" ? 0 : move === "last" ? rows.length - 1 : at < 0 ? (move > 0 ? 0 : rows.length - 1) : (at + move + rows.length) % rows.length;
     rows[next].focus();
   });
@@ -189,7 +405,7 @@ export function createTopicPicker({ button, list, iconFor = () => "✨", onPick 
     setRelated(next = []) {
       related = next;
       view = null;
-      if (!list.hidden) draw(list.contains(document.activeElement));
+      if (!panel.hidden && !query()) draw(list.contains(document.activeElement));
     },
   };
 }
