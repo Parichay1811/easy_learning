@@ -32,6 +32,7 @@ import {
 import { resolveDifficulty } from '../core/adaptive'
 import { getSets, getSet, spokenName } from '../content'
 import { BINS } from '../content/packs'
+import { tPlay } from '../core/arText'
 
 export function collectEngine(game) {
   const cfg = {
@@ -66,6 +67,10 @@ export function collectEngine(game) {
   let lastPickAt = 0
   const trail = new Trail(16)
   let heldGhost = null
+  // Drag mode: the bin the carried thing is over, and how far its
+  // hold-to-drop has filled (0..1).
+  let zoneOver = null
+  let zoneFill = 0
 
   function buildTrial(index, level) {
     const s = getSettings()
@@ -195,7 +200,11 @@ export function collectEngine(game) {
       }))
       listNames = ordered.map((b) => b.label)
       promptText = cfg.sortPrompt || 'Put each one where it belongs'
-      speakText = promptText
+      // Say how, not only what: the first turn spells out grab, carry, let go.
+      speakText =
+        index === 0
+          ? `${promptText}. Close your hand on a thing to pick it up. Carry it to the ${orList(listNames)}. Then open your hand to let it go.`
+          : promptText
     }
 
     if (!onScreen.length) return null
@@ -219,6 +228,8 @@ export function collectEngine(game) {
 
     selector = new DwellSelector({ dwellMs: spec.dwellMs })
     grabber = cfg.mode === 'drag' ? new GrabController({ mode: 'either' }) : null
+    zoneOver = null
+    zoneFill = 0
 
     return {
       targetId: cfg.task === 'count' ? wantItemId : wanted.join('+'),
@@ -233,6 +244,8 @@ export function collectEngine(game) {
       hasReveal: Boolean(reveal),
       reveal,
       showMs: clamp(1400 + wantCount * 700, 1600, 6000) * (s.extraTimeX || 1),
+      // The first sorting turn shows how to play before anything can be picked up.
+      showHowTo: cfg.mode === 'drag' && index === 0,
     }
   }
 
@@ -250,9 +263,32 @@ export function collectEngine(game) {
       })
       return
     }
+    if (cfg.mode === 'drag') {
+      const idle = dragIdlePrompt()
+      api.setPrompt(idle)
+      void api.say(trial.speakText, idle)
+      machine.clock.after(trial.showHowTo ? 5200 : 1000, () => machine.setPhase('respond'))
+      return
+    }
     api.setPrompt({ main: trial.promptText, sub: '' })
     void api.say(trial.speakText, { main: trial.promptText })
     machine.clock.after(1000, () => machine.setPhase('respond'))
+  }
+
+  /** Sorting, nothing in the hand: what to do next. */
+  function dragIdlePrompt() {
+    return {
+      main: machine?.trial?.promptText || cfg.sortPrompt || 'Put each one where it belongs',
+      sub: tPlay('sort.pickUp', 'Close your hand on one to pick it up'),
+    }
+  }
+
+  /** Sorting, something in the hand: where it could go, and how to let go. */
+  function dragHoldingPrompt(item) {
+    return {
+      main: tPlay('sort.whereGoes', 'Where does the {{thing}} go?', { thing: item.item.label.toLowerCase() }),
+      sub: tPlay('sort.letGo', '{{places}} — hold it there, or open your hand', { places: orList(listNames, true) }),
+    }
   }
 
   /** After the reveal the list is deliberately not re-shown. */
@@ -384,31 +420,46 @@ export function collectEngine(game) {
       machine.reach.step(hands[0] || null, now)
       if (machine.phase !== 'respond') return
 
-      // ── drag mode: pinch, move, release into a bin ──
+      // ── drag mode: grab, carry, let go into a bin ──
       if (grabber) {
         const live = items.filter((i) => !i.collected)
-        const res = grabber.step(live, hands, { stageW, stageH, now })
+        // Letting go is a decision, not a flicker: see core/grab.js.
+        const res = grabber.step(live, hands, { stageW, stageH, now, zones: bins })
         heldGhost = res.held || null
+        zoneOver = res.zone || null
+        zoneFill = res.zoneProgress || 0
         if (res.grabbed) {
           api.sfx.pop(2)
           api.haptic('hover')
+          const item = items.find((i) => i.id === res.grabbed.id)
+          if (item) api.setPrompt(dragHoldingPrompt(item))
         }
         if (res.dropped) {
           const item = items.find((i) => i.id === res.dropped.id)
           const pos = res.dropped.position || { x: item.x, y: item.y }
-          const bin = bins.find(
-            (b) =>
-              Math.abs(pos.x - b.x) <= b.w / 2 + 0.02 && Math.abs(pos.y - b.y) <= b.h / 2 + 0.02
-          )
+          const bin =
+            res.dropped.zone ||
+            bins.find((b) => Math.abs(pos.x - b.x) <= b.w / 2 + 0.02 && Math.abs(pos.y - b.y) <= b.h / 2 + 0.02)
           const rightBin = bin && bin.value === item.item.attrs?.[cfg.sortAttr]
+          zoneOver = null
+          zoneFill = 0
           if (rightBin) {
             accept(item, now, pos)
+            if (collected.length < wanted.length) api.setPrompt(dragIdlePrompt())
           } else if (!bin) {
-            // Let go in mid-air. Send it home: leaving it where it fell can bury
-            // it under a bin, out of both sight and reach, and the round could
-            // then never be finished.
+            // Put down away from every bin. Send it home: leaving it where it
+            // fell can bury it under a bin, out of both sight and reach, and the
+            // round could then never be finished.
             sendHome(item)
-            api.sfx.neutral()
+            if (res.dropped.reason === 'lost') {
+              api.setPrompt({
+                main: tPlay('sort.lostHand', 'I lost sight of your hand'),
+                sub: tPlay('sort.pickUpAgain', 'Pick it up again and carry it all the way'),
+              })
+            } else {
+              api.sfx.neutral()
+              api.setPrompt(dragIdlePrompt())
+            }
           } else {
             sendHome(item)
             mistakes++
@@ -475,11 +526,9 @@ export function collectEngine(game) {
       }
 
       for (const b of bins) {
-        const hovering =
-          heldGhost &&
-          Math.abs(heldGhost.position.x - b.x) <= b.w / 2 + 0.02 &&
-          Math.abs(heldGhost.position.y - b.y) <= b.h / 2 + 0.02
+        const hovering = Boolean(heldGhost && zoneOver?.id === b.id)
         drawZone(view, b, { active: hovering, highContrast: s.highContrast })
+        drawBinInside(view, b, hovering ? zoneFill : 0)
       }
 
       for (const t of items) {
@@ -497,6 +546,9 @@ export function collectEngine(game) {
           highContrast: s.highContrast,
         })
       }
+
+      // The first sorting turn: how to play, in three pictures.
+      if (machine.phase === 'prompt' && trial.showHowTo) drawHowToStrip(view, s)
 
       // Basket / running total — the child's external record of progress.
       drawBasket(view, {
@@ -551,6 +603,74 @@ const sayMoney = (cents) =>
   cents >= 100
     ? `${(cents / 100).toFixed(cents % 100 ? 2 : 0)} euro`
     : `${cents} cent${cents === 1 ? '' : 's'}`
+
+/** "fridge, freezer or cupboard" (lower case unless `keepCase`). */
+function orList(names, keepCase = false) {
+  const list = (names || []).map((n) => (keepCase ? n : String(n).toLowerCase()))
+  if (list.length <= 1) return list.join('')
+  return `${list.slice(0, -1).join(', ')} or ${list[list.length - 1]}`
+}
+
+/** A bin's picture, big in the middle, and the hold-to-drop filling from the bottom. */
+function drawBinInside(view, b, fill) {
+  const ctx = view.ctx
+  const x = view.px(b.x)
+  const y = view.py(b.y)
+  const w = view.px(b.w)
+  const h = view.py(b.h)
+  ctx.save()
+  if (fill > 0) {
+    ctx.fillStyle = 'rgba(56,212,119,0.35)'
+    roundRect(ctx, x - w / 2 + 3, y + h / 2 - h * fill, w - 6, h * fill - 3, Math.min(w, h) * 0.12)
+    ctx.fill()
+  }
+  if (b.emoji) {
+    const fs = Math.min(h * 0.42, w * 0.4)
+    ctx.font = `${fs}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(b.emoji, x, y + h * 0.12)
+  }
+  ctx.restore()
+}
+
+/** Grab it → carry it → let go: shown while the first sorting turn is introduced. */
+function drawHowToStrip(view, s) {
+  const ctx = view.ctx
+  const steps = [
+    ['✊', tPlay('sort.howGrab', 'Close your hand on it')],
+    ['➡️', tPlay('sort.howCarry', 'Carry it')],
+    ['🖐️', tPlay('sort.howLetGo', 'Open your hand over the right place')],
+  ]
+  const fs = Math.max(12, view.short * 0.03)
+  ctx.save()
+  ctx.font = `700 ${fs}px Fredoka, system-ui, sans-serif`
+  const widths = steps.map(([, t]) => ctx.measureText(t).width + fs * 3.2)
+  const gap = fs * 0.8
+  const total = widths.reduce((a, b2) => a + b2, 0) + gap * (steps.length - 1)
+  const scale = Math.min(1, (view.w * 0.94) / total)
+  let x = view.w / 2 - (total * scale) / 2
+  const y = view.h * 0.7
+  ctx.textBaseline = 'middle'
+  steps.forEach(([icon, text], i) => {
+    const w = widths[i] * scale
+    ctx.fillStyle = 'rgba(6,12,28,0.82)'
+    ctx.strokeStyle = 'rgba(255,255,255,0.3)'
+    ctx.lineWidth = 2
+    roundRect(ctx, x, y - fs * 1.2, w, fs * 2.4, fs)
+    ctx.fill()
+    ctx.stroke()
+    ctx.font = `${fs * 1.2 * scale}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`
+    ctx.textAlign = 'left'
+    ctx.fillText(icon, x + fs * 0.6 * scale, y)
+    ctx.font = `700 ${fs * scale}px Fredoka, system-ui, sans-serif`
+    ctx.fillStyle = '#fff'
+    ctx.fillText(text, x + fs * 2.3 * scale, y)
+    x += w + gap * scale
+  })
+  ctx.restore()
+  void s
+}
 
 function plural(label) {
   const l = String(label).toLowerCase()

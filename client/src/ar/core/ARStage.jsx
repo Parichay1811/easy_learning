@@ -788,6 +788,16 @@ export default function ARStage({ game, onExit, onNext, level: requestedLevel = 
             <div className={styles.introIcon}><game.icon /></div>
             <h1 className={styles.introTitle}>{title}</h1>
             <p className={styles.introHow}>{how}</p>
+            {game.howTo?.length > 0 && (
+              <ol className={styles.introSteps} aria-label={t('ar.stage.howToPlay', 'How to play')}>
+                {game.howTo.map((step, i) => (
+                  <li key={step.text}>
+                    <span className={styles.introStepIcon} aria-hidden>{step.icon}</span>
+                    {tGame(game.id, `howTo${i + 1}`, step.text)}
+                  </li>
+                ))}
+              </ol>
+            )}
 
             {journeyOn && progress && (
               <div className={styles.introLevels}>

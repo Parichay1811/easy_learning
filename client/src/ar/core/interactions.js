@@ -179,77 +179,10 @@ export class HoldTimer {
 }
 
 /**
- * Grab + drag: pinch (or closed fist, for children who cannot oppose the thumb)
- * picks an object up, releasing drops it. Used by the sorting / tidying games.
+ * Grab + drag lives in grab.js: pure, and tested, because letting go has to be
+ * a decision rather than a flicker of the hand tracker.
  */
-export class GrabController {
-  constructor(opts = {}) {
-    this.grabRadiusScale = opts.grabRadiusScale ?? 1.3
-    this.mode = opts.mode ?? 'pinch' // 'pinch' | 'fist' | 'either'
-    this.held = null // { id, offsetX, offsetY, side, grabbedAt, path: [] }
-  }
-
-  isClosed(hand) {
-    if (!hand) return false
-    if (this.mode === 'pinch') return hand.pinching
-    if (this.mode === 'fist') return hand.gesture === 'fist'
-    return hand.pinching || hand.gesture === 'fist'
-  }
-
-  reset() {
-    this.held = null
-  }
-
-  /**
-   * @returns {{grabbed:object|null, dropped:object|null, held:object|null, position:{x,y}|null}}
-   */
-  step(items, hands, ctx) {
-    const { stageW, stageH, now } = ctx
-
-    if (this.held) {
-      const hand = hands.find((h) => h?.side === this.held.side) || hands[0]
-      if (!hand || !this.isClosed(hand)) {
-        const dropped = { ...this.held, releasedAt: now }
-        this.held = null
-        return { grabbed: null, dropped, held: null, position: dropped.position ?? null }
-      }
-      const position = {
-        x: clamp(hand.palm.x + this.held.offsetX, 0, 1),
-        y: clamp(hand.palm.y + this.held.offsetY, 0, 1),
-      }
-      this.held.position = position
-      this.held.path.push(position)
-      if (this.held.path.length > 400) this.held.path.shift()
-      return { grabbed: null, dropped: null, held: this.held, position }
-    }
-
-    for (const hand of hands) {
-      if (!this.isClosed(hand)) continue
-      let nearest = null
-      for (const item of items) {
-        if (!item || item.disabled) continue
-        const d = aspectDist(hand.palm, item, stageW, stageH)
-        const r = (item.radius ?? 0.09) * this.grabRadiusScale
-        if (d <= r && (!nearest || d < nearest.d)) nearest = { item, d }
-      }
-      if (nearest) {
-        this.held = {
-          id: nearest.item.id,
-          item: nearest.item,
-          side: hand.side,
-          offsetX: nearest.item.x - hand.palm.x,
-          offsetY: nearest.item.y - hand.palm.y,
-          grabbedAt: now,
-          position: { x: nearest.item.x, y: nearest.item.y },
-          path: [{ x: nearest.item.x, y: nearest.item.y }],
-        }
-        return { grabbed: this.held, dropped: null, held: this.held, position: this.held.position }
-      }
-    }
-
-    return { grabbed: null, dropped: null, held: null, position: null }
-  }
-}
+export { GrabController } from './grab.js'
 
 /**
  * Path tracing (Trace the Road, Air Writing, Shape Drawing, AR Maze).

@@ -58,6 +58,17 @@ const DIMS = {
   collect: ['memorySpan', 'choices', 'targetSize', 'distractors'],
 }
 
+/**
+ * How to play a sorting game, in three pictures on the intro card (and in the
+ * game on the first turn): what to do with the hand, which a sentence about
+ * fridges and cupboards never said.
+ */
+const SORT_HOW_TO = [
+  { icon: '✊', text: 'Close your hand on a thing to pick it up.' },
+  { icon: '➡️', text: 'Carry it to the place where it belongs.' },
+  { icon: '🖐️', text: 'Open your hand to let it go — or just hold it there.' },
+]
+
 /** Builds a catalogue entry, filling in everything derivable. */
 function g(entry) {
   return {
@@ -911,7 +922,8 @@ export const GAMES = [
     title: 'Sort the Groceries',
     icon: FaSnowflake,
     color: 'blue',
-    how: 'Pinch to pick it up, then drop it in the fridge, freezer or cupboard.',
+    how: 'Pick up each food and put it where it is kept: the fridge, the freezer or the cupboard.',
+    howTo: SORT_HOW_TO,
     engine: 'collect',
     dims: 'collect',
     domains: ['sequencing', 'visualDiscrimination', 'independence'],
@@ -932,7 +944,8 @@ export const GAMES = [
     title: 'Laundry Sort',
     icon: GiWashingMachine,
     color: 'pink',
-    how: 'Lights in one basket, darks in the other.',
+    how: 'Pick up each piece of washing and put it in the right basket: lights in one, darks in the other.',
+    howTo: SORT_HOW_TO,
     engine: 'collect',
     dims: 'collect',
     domains: ['visualDiscrimination', 'independence'],
@@ -952,7 +965,8 @@ export const GAMES = [
     title: 'Tidy the Room',
     icon: FaBroom,
     color: 'yellow',
-    how: 'Everything goes back to the room it belongs in.',
+    how: 'Pick up each thing and take it to the room it belongs in.',
+    howTo: SORT_HOW_TO,
     engine: 'collect',
     dims: 'collect',
     domains: ['sequencing', 'independence', 'visualDiscrimination'],
