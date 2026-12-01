@@ -36,8 +36,15 @@ export function weekRange(week, lang) {
  * the tooltip beside it).
  */
 export function weekDays(week, lang) {
+  const monday = weekMonday(week);
+  if (!monday) return String(week ?? "");
+  // The two day numbers on their own, "30–6" across two months too (a range
+  // formatter writes "11/30 – 12/6" there, which the chart's edge cut to "12/(").
   // No spaces around the dash: the last label sits at the very edge of the chart.
-  return range(week, lang, { day: "numeric" }).replace(/[\s\u2009\u202f\u00a0]*([\u2013\u2014~\uff5e-])[\s\u2009\u202f\u00a0]*/g, "$1");
+  const make = (l) => new Intl.DateTimeFormat(l || undefined, { day: "numeric", timeZone: "UTC" });
+  let f;
+  try { f = make(lang); } catch { f = make(undefined); }
+  return `${f.format(monday)}\u2013${f.format(new Date(monday.getTime() + 6 * DAY))}`;
 }
 
 function range(week, lang, parts) {
