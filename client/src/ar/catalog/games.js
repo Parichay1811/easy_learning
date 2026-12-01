@@ -253,6 +253,8 @@ export const GAMES = [
     config: {
       trials: 10,
       spriteKind: 'shape',
+      // Four to choose from at every level: one word, one right answer.
+      minChoices: 4,
       makeTrial: askByReading({ sets: ['shapes', 'colors'], spriteKind: 'shape' }),
     },
   }),
@@ -271,6 +273,7 @@ export const GAMES = [
     config: {
       trials: 12,
       captions: false,
+      minChoices: 4,
       makeTrial: askByListening({ sets: ['animals', 'food'], spriteKind: 'emoji' }),
     },
   }),
@@ -493,6 +496,10 @@ export const GAMES = [
     config: {
       trials: 10,
       spriteKind: 'text',
+      // Real choices: at least three letters, and the wrong ones look a bit
+      // like the right one, so it takes remembering rather than spotting.
+      minChoices: 3,
+      minDistractors: 'related',
       makeTrial: askVanishing({ sets: ['lettersUpper'], spriteKind: 'text' }),
     },
   }),
@@ -555,7 +562,7 @@ export const GAMES = [
     title: "What's Missing?",
     icon: GiSchoolBag,
     color: 'yellow',
-    how: 'Look in the school bag, then say what went missing.',
+    how: 'Look in the school bag. One thing falls out — touch the thing that is missing.',
     engine: 'tap',
     dims: 'memory',
     domains: ['workingMemory', 'visualDiscrimination'],
@@ -592,7 +599,7 @@ export const GAMES = [
     domains: ['readingSymbol', 'auditoryComprehension'],
     lifeSkill: 'literacy',
     featured: true,
-    config: { trials: 12, spriteKind: 'text', makeTrial: askPhonics() },
+    config: { trials: 12, spriteKind: 'text', minChoices: 3, makeTrial: askPhonics() },
   }),
   g({
     id: 'beginning-sound',
@@ -605,7 +612,7 @@ export const GAMES = [
     dims: 'discriminate',
     domains: ['readingSymbol', 'auditoryComprehension'],
     lifeSkill: 'literacy',
-    config: { trials: 10, captions: true, makeTrial: askBeginningSound({ sets: ['words'] }) },
+    config: { trials: 10, captions: true, minChoices: 3, makeTrial: askBeginningSound({ sets: ['words'] }) },
   }),
   g({
     id: 'word-builder',
@@ -632,7 +639,7 @@ export const GAMES = [
     dims: 'discriminate',
     domains: ['readingSymbol', 'visualDiscrimination'],
     lifeSkill: 'literacy',
-    config: { trials: 10, makeTrial: askWordPicture({ direction: 'wordToPicture' }) },
+    config: { trials: 10, minChoices: 3, makeTrial: askWordPicture({ direction: 'wordToPicture' }) },
   }),
   g({
     id: 'air-writing',
