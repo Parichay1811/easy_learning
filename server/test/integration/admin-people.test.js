@@ -75,6 +75,10 @@ test('import: map columns, dry run finds duplicates and bad emails, import, re-i
   assert.equal(go.body.result.created, 4)
   assert.equal(go.body.result.parentsCreated, 3)
   assert.equal((await app.call('POST', `/api/admin/import/${up.body.importId}/commit`, { token: A, body: { kind: 'students', mapping: up.body.mapping } })).status, 409)
+  // SEC-002: imported emails wait for each learner's yes; nothing is linked yet.
+  assert.equal(await app.db.admin.collection('students').countDocuments({ email: { $nin: ['', null] } }), 0)
+  assert.equal(await app.db.admin.collection('students').countDocuments({ pendingEmail: 'aarav@kids.test' }), 1)
+  assert.equal(await app.acceptJoins('aarav@kids.test', 'bina@kids.test', 'chen@kids.test'), 3)
   const aarav = await app.db.admin.collection('students').findOne({ email: 'aarav@kids.test' })
   const s4a = await app.db.admin.collection('orgunits').findOne({ _id: aarav.unitId })
   assert.equal(s4a.name, '4A')

@@ -64,12 +64,30 @@ async function start({ port: fixedPort, clientUrl, env: extraEnv = {}, preload =
     return { status: res.status, body: json }
   }
 
+  // A school or teacher that types a learner's email gets a link only when the learner
+  // accepts (SEC-002). This signs in as each learner and accepts every join request
+  // waiting for them, as they would from Dashboard → My people. -> accepted count
+  async function acceptJoins(...emails) {
+    let n = 0
+    for (const email of emails.flat()) {
+      const token = tokens.student(email, email.split('@')[0])
+      const inbox = await call('GET', '/api/dashboard/links', { token })
+      for (const r of inbox.body?.incoming || []) {
+        if (r.kind !== 'enrol' && r.kind !== 'class') continue
+        const ok = await call('POST', `/api/dashboard/links/${r.id}/accept`, { token })
+        if (ok.status !== 200) throw new Error(`accepting ${r.id} for ${email}: ${ok.status} ${JSON.stringify(ok.body)}`)
+        n++
+      }
+    }
+    return n
+  }
+
   const stop = async () => {
     child.kill()
     await Promise.all([main.close(), admin.close(), superadmin.close()])
     await mongo.stop()
   }
-  return { url, call, tokens, db: { main, admin, superadmin }, stop, log: () => log }
+  return { url, call, tokens, acceptJoins, db: { main, admin, superadmin }, stop, log: () => log }
 }
 
 module.exports = { start }

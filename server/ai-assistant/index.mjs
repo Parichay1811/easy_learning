@@ -38,6 +38,7 @@ import { loadSimsMeta, loadTopics } from "./lib/sims-meta.mjs";
 import { topicVisual } from "./shared/topic-visuals.js";
 import { setSimsMeta } from "./shared/autoviz.js";
 import { createSpeech } from "./lib/speech.mjs";
+import { operatorAllowed } from "./lib/operator.mjs";
 import { createStore } from "./lib/store.mjs";
 import { buildCards, createIndex } from "./lib/knowledge.mjs";
 import { createEmbedder } from "./lib/embed.mjs";
@@ -792,6 +793,8 @@ export async function createAIAssistant() {
     try {
       const handler = api[`${req.method} ${url.pathname}`];
       if (!handler) return send(res, 404, { error: "not found" });
+      if (!operatorAllowed(url.pathname, req.headers))
+        throw Object.assign(new Error("staff only"), { code: 401 });
       if (req.method !== "GET" && !sameSite(req))
         throw Object.assign(new Error("origin not allowed"), { code: 403 });
       const out = await handler(req, res, url);

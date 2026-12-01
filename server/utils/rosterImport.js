@@ -232,6 +232,7 @@ function unitResolver(orgId, units, { create }) {
 async function applyStudents(org, plan, { treeEnabled, by }) {
   const Student = require('../models/admin/Student')
   const Parent = require('../models/admin/Parent')
+  const links = require('../services/linkRequests')
   const { loadUnits } = require('./orgUnits')
   const units = treeEnabled ? await loadUnits(org._id) : []
   const resolve = unitResolver(org._id, units, { create: true })
@@ -245,16 +246,27 @@ async function applyStudents(org, plan, { treeEnabled, by }) {
       const unit = treeEnabled && v.grade ? await resolve({ campus: v.campus, grade: v.grade, section: v.section }) : null
       if (unit) usedUnits.add(String(unit._id))
       const set = { name: v.name, grade: gradeLabel(v) }
-      if (v.email) set.email = v.email
       if (v.externalId) set.externalId = v.externalId
       if (v.age) set.age = Number(v.age)
       if (unit) set.unitId = unit._id
+      // SEC-002: a typed email waits on the row until the learner accepts the join request.
       let student
+      let ask = ''
       if (r.action === 'update') {
-        student = await Student.findOneAndUpdate({ _id: r.matchId, orgId: org._id }, { $set: set }, { new: true })
-        if (student) res.updated++
+        student = await Student.findOne({ _id: r.matchId, orgId: org._id })
+        if (student) {
+          Object.assign(student, set)
+          if (v.email) ask = links.setRosterEmail(student, v.email)
+          await student.save()
+          res.updated++
+        }
       }
-      if (!student) { student = await Student.create({ ...set, orgId: org._id }); res.created++ }
+      if (!student) {
+        student = await Student.create({ ...set, ...(v.email ? links.rosterEmailFields(v.email) : {}), orgId: org._id })
+        ask = student.pendingEmail
+        res.created++
+      }
+      if (ask) await links.askLearnerToJoin({ org, email: ask, from: { role: 'admin', id: by?.id, email: by?.email, name: by?.name }, name: student.name })
       for (const pe of v.parentEmails || []) {
         let p = parentCache.get(pe)
         if (!p) {
@@ -271,7 +283,6 @@ async function applyStudents(org, plan, { treeEnabled, by }) {
     }
   }
   res.unitsUsed = usedUnits.size
-  void by
   return res
 }
 

@@ -33,7 +33,7 @@ const sharedRoutes        = require('./routes/shared')
 const { rateLimit, accountKey } = require('./middleware/rateLimit')
 const { securityHeaders } = require('./middleware/security')
 const arRoutes            = require('./routes/ar')
-const { createAIAssistant } = require('./services/aiAssistant')
+const { createAIAssistant, operatorGuard } = require('./services/aiAssistant')
 
 // Initialise separate DB connections before routes load models
 require('./db/adminDb')
@@ -50,7 +50,20 @@ const app = express()
 // raw audio) are streamed to it untouched, so it is mounted before CORS and the
 // body parsers. It answers 503 while it loads. AI_ASSISTANT=off leaves it out
 // (e.g. on a machine without the RAM for it).
+// SEC-003: it sits behind its own rate limits (per client address: the page does
+// not sign in), and its operator paths (/admin, /heard, /mcp: what children asked
+// and the corrections they made) need a console session with the content role.
 const aiAssistant = createAIAssistant({ enabled: process.env.AI_ASSISTANT !== 'off' })
+app.set('trust proxy', process.env.TRUST_PROXY ? Number(process.env.TRUST_PROXY) : (process.env.NODE_ENV === 'production' ? 1 : false))
+app.use('/api/ai-assistant', require('./middleware/realIp').realIp)
+// A whole class behind one school address shares these: voice lines and topic
+// suggestions are frequent and cheap; questions and listening are the costly part.
+app.use('/api/ai-assistant', rateLimit({ windowMs: 60_000, max: 1200, message: 'The AI Teacher is busy. Please wait a moment and try again.' }))
+app.use(['/api/ai-assistant/ask', '/api/ai-assistant/asr'], rateLimit({ windowMs: 60_000, max: 120, message: 'Lots of questions at once. Please wait a moment and ask again.' }))
+app.use('/api/ai-assistant', operatorGuard({
+  staffAuth: require('./middleware/superadminAuth'),
+  allowStaff: (req) => ['owner', 'content'].includes(req.superadmin?.staffRole),
+}))
 app.use('/api/ai-assistant', aiAssistant.handle)
 
 const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:5173')
@@ -79,8 +92,8 @@ app.use('/uploads', express.static(path.join(__dirname, 'uploads')))
 
 // ── Abuse protection (FND-074) ────────────────────────────────────────────────
 // Behind nginx the client address is the last X-Forwarded-For hop: without this every
-// visitor would look like 127.0.0.1 and share one limit.
-app.set('trust proxy', process.env.TRUST_PROXY ? Number(process.env.TRUST_PROXY) : (process.env.NODE_ENV === 'production' ? 1 : false))
+// visitor would look like 127.0.0.1 and share one limit. (`trust proxy` is set above,
+// before the AI assistant's own limits.)
 app.use(require('./middleware/realIp').realIp) // nginx sends X-Real-IP; see middleware/realIp.js
 app.use('/api', securityHeaders)
 // Generous overall limit per client; sign-in endpoints get tighter ones.

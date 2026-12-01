@@ -195,8 +195,9 @@ async function planImport(ctx, batch, rows) {
   if (!Array.isArray(rows) || !rows.length) throw new HttpError(400, 'Add at least one student')
   if (rows.length > 500) throw new HttpError(400, 'Up to 500 students at a time')
   const emails = rows.map((r) => clean(r.email, 120).toLowerCase()).filter(Boolean)
-  const existing = await Student.find({ orgId: ctx.orgId, email: { $in: emails } }).lean()
-  const byEmail = new Map(existing.map((s) => [s.email, s]))
+  // Rows waiting for a learner's yes (SEC-002) count as the same student, not a new one.
+  const existing = await Student.find({ orgId: ctx.orgId, $or: [{ email: { $in: emails } }, { pendingEmail: { $in: emails } }] }).lean()
+  const byEmail = new Map(existing.map((s) => [s.email || s.pendingEmail, s]))
   const inGroup = new Set(batch.studentIds.map(idStr))
   const seen = new Set()
   const out = rows.map((r, i) => {
@@ -242,9 +243,11 @@ const importRoster = handle(async (req, res) => {
   const cap = problems.find((p) => p.code === 'CAPACITY')
   if (cap) throw new HttpError(409, cap.message, { capacity: cap })
 
+  // SEC-002: a typed email waits on the row until the learner accepts the join request.
+  const links = require('../services/linkRequests')
   const created = []
   for (const r of plan.rows.filter((x) => x.status === 'new')) {
-    const s = await Student.create({ name: r.name, email: r.email, grade: r.grade, age: r.age, orgId: ctx.orgId })
+    const s = await Student.create({ name: r.name, ...links.rosterEmailFields(r.email), grade: r.grade, age: r.age, orgId: ctx.orgId })
     created.push(s)
     r.studentId = String(s._id)
   }
@@ -254,6 +257,10 @@ const importRoster = handle(async (req, res) => {
   } catch (err) {
     await Student.deleteMany({ _id: { $in: created.map((s) => s._id) } })
     throw err
+  }
+
+  for (const s of created) {
+    if (s.pendingEmail) await links.askLearnerToJoin({ org: ctx.org, email: s.pendingEmail, from: { role: 'teacher', ...req.teacher }, group: batch, name: s.name })
   }
 
   let invited = 0

@@ -13,37 +13,102 @@ const OFFLINE = /failed to fetch|networkerror|load failed|network request failed
 
 // Student sign in (and "create an account"): Google, or email + password, or
 // a class code with picture password for young learners (ManagedLogin).
+// Email + password never signs in until a 6-digit code sent to the address is
+// typed back (SEC-001): sign-up, and sign-in to an account whose address was
+// never confirmed, both go on to the "code" step. "Forgot password?" sends a
+// code too, then asks for the code and a new password ("reset").
 const Login = () => {
   const [isSignup, setIsSignup] = useState(false);
+  const [step, setStep] = useState("form"); // form | code | forgot | reset
   const [classCode, setClassCode] = useState(false); // young learners: code + picture password
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
+  const [code, setCode] = useState("");
+  const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
-  const { loginManual, registerManual } = useAuth();
+  const { loginManual, registerManual, verifyCode, requestReset, resetPassword } = useAuth();
   const { t } = useTranslation();
 
-  const handleSubmit = async (ev) => {
-    ev.preventDefault();
+  const showError = (err) => {
+    const msg = err?.message || "";
+    setError(OFFLINE.test(msg) ? t("login.networkError") : msg || t("login.errorDefault"));
+  };
+  const enter = () => {
+    sfx.enter();
+    haptic("success");
+    navigate("/home");
+  };
+  const run = async (work) => {
     setError("");
+    setNote("");
     setLoading(true);
     try {
-      if (isSignup) {
-        await registerManual(name, email, password);
-      } else {
-        await loginManual(email, password);
-      }
-      sfx.enter();
-      haptic("success");
-      navigate("/home");
+      await work();
     } catch (err) {
-      const msg = err?.message || "";
-      setError(OFFLINE.test(msg) ? t("login.networkError") : msg || t("login.errorDefault"));
+      if (err?.verify) {
+        setCode("");
+        setStep("code");
+      } else showError(err);
     } finally {
       setLoading(false);
     }
+  };
+  const goTo = (next) => {
+    setError("");
+    setNote("");
+    setCode("");
+    setStep(next);
+  };
+
+  const handleSubmit = (ev) => {
+    ev.preventDefault();
+    run(async () => {
+      if (isSignup) {
+        await registerManual(name, email, password);
+        setCode("");
+        setStep("code");
+      } else {
+        await loginManual(email, password);
+        enter();
+      }
+    });
+  };
+
+  const handleCode = (ev) => {
+    ev.preventDefault();
+    run(async () => {
+      await verifyCode(email, code);
+      enter();
+    });
+  };
+
+  // A new code for the step on screen: sign-up and sign-in ask again the same way.
+  const resend = () => run(async () => {
+    if (step === "reset") await requestReset(email);
+    else if (isSignup) await registerManual(name, email, password);
+    else await loginManual(email, password);
+    setNote(t("entry.code.resent", "A new code is on its way. It can take a minute."));
+  });
+
+  const handleForgot = (ev) => {
+    ev.preventDefault();
+    run(async () => {
+      await requestReset(email);
+      setCode("");
+      setPassword("");
+      setStep("reset");
+    });
+  };
+
+  const handleReset = (ev) => {
+    ev.preventDefault();
+    run(async () => {
+      await resetPassword(email, code, password);
+      enter();
+    });
   };
 
   const handleGoogle = async () => {
@@ -81,6 +146,84 @@ const Login = () => {
     setIsSignup((prev) => !prev);
     setError("");
   };
+
+  const codeField = (
+    <EntryField
+      icon={FaKey}
+      label={t("entry.code.label", "6-digit code")}
+      type="text"
+      inputMode="numeric"
+      autoComplete="one-time-code"
+      pattern="[0-9]{6}"
+      maxLength={6}
+      value={code}
+      onChange={(ev) => setCode(ev.target.value.replace(/\D/g, "").slice(0, 6))}
+      required
+      autoFocus
+    />
+  );
+  const backButton = (
+    <button className={e.link} onClick={() => { setIsSignup(false); goTo("form"); }} type="button" data-sound="tab">
+      {t("entry.code.backToSignIn", "Back to sign in")}
+    </button>
+  );
+  const resendButton = (
+    <button className={e.link} onClick={resend} type="button" disabled={loading} data-sound="tab">
+      {t("entry.code.resend", "Send a new code")}
+    </button>
+  );
+
+  if (step !== "form") {
+    const screens = {
+      code: {
+        title: t("entry.code.title", "Check your email"),
+        subtitle: t("entry.code.subtitle", { email, defaultValue: "We sent a 6-digit code to {{email}}. Type it here." }),
+        onSubmit: handleCode,
+        fields: codeField,
+        button: t("entry.code.confirm", "Confirm"),
+        links: <>{resendButton}{backButton}</>,
+      },
+      forgot: {
+        title: t("entry.code.forgotTitle", "Set a new password"),
+        subtitle: t("entry.code.forgotSubtitle", "Type your email. We will send you a code."),
+        onSubmit: handleForgot,
+        fields: (
+          <EntryField icon={FaEnvelope} label={t("login.emailPlaceholder", "Email address")} type="email" autoComplete="email"
+            inputMode="email" value={email} onChange={(ev) => setEmail(ev.target.value)} required autoFocus />
+        ),
+        button: t("entry.code.send", "Send code"),
+        links: backButton,
+      },
+      reset: {
+        title: t("entry.code.forgotTitle", "Set a new password"),
+        subtitle: t("entry.code.subtitle", { email, defaultValue: "We sent a 6-digit code to {{email}}. Type it here." }),
+        onSubmit: handleReset,
+        fields: (
+          <>
+            {codeField}
+            <PasswordField icon={FaLock} label={t("entry.code.newPassword", "New password (at least 8 characters)")}
+              autoComplete="new-password" minLength={8} value={password} onChange={(ev) => setPassword(ev.target.value)} required />
+          </>
+        ),
+        button: t("entry.code.save", "Save and sign in"),
+        links: <>{resendButton}{backButton}</>,
+      },
+    };
+    const screen = screens[step];
+    return (
+      <EntryShell role="student" title={screen.title} subtitle={screen.subtitle} error={error}
+        footer={<div className={e.footRow}>{screen.links}</div>}>
+        <form onSubmit={screen.onSubmit} className={e.form}>
+          {screen.fields}
+          {note && <p role="status">{note}</p>}
+          {error && <EntryError>{error}</EntryError>}
+          <button type="submit" className={e.primary} disabled={loading} data-sound="none">
+            {loading ? t("login.loading") : screen.button}
+          </button>
+        </form>
+      </EntryShell>
+    );
+  }
 
   const footer = (
     <>
@@ -142,12 +285,19 @@ const Login = () => {
 
           <PasswordField
             icon={FaLock}
-            label={t("login.passwordPlaceholder", "Password")}
+            label={isSignup ? t("entry.code.newPassword", "New password (at least 8 characters)") : t("login.passwordPlaceholder", "Password")}
             autoComplete={isSignup ? "new-password" : "current-password"}
+            minLength={isSignup ? 8 : undefined}
             value={password}
             onChange={(ev) => setPassword(ev.target.value)}
             required
           />
+
+          {!isSignup && (
+            <button className={e.link} onClick={() => goTo("forgot")} type="button" data-sound="tab">
+              {t("entry.code.forgot", "Forgot password?")}
+            </button>
+          )}
 
           {error && <EntryError>{error}</EntryError>}
 

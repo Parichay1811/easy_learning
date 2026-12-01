@@ -427,7 +427,9 @@ async function loadImport(req) {
 
 async function existingFor(req, kind) {
   if (kind === 'teachers') return { teachers: await Tutor.find({ orgId: req.org._id }).select('email').lean() }
-  return { students: await Student.find({ orgId: req.org._id }).select('name email externalId grade status').lean() }
+  // A row waiting for a learner's yes (SEC-002) matches by the address it waits for.
+  const students = await Student.find({ orgId: req.org._id }).select('name email pendingEmail externalId grade status').lean()
+  return { students: students.map((s) => ({ ...s, email: s.email || s.pendingEmail || '' })) }
 }
 
 const importPreview = h(async (req, res) => {
@@ -454,7 +456,7 @@ const importCommit = h(async (req, res) => {
     const full = await assertSeats(req.org._id, plan.summary.create)
     if (full) return res.status(409).json({ success: false, ...full })
   }
-  const opts = { treeEnabled: await treeOn(req), by: req.actor.email }
+  const opts = { treeEnabled: await treeOn(req), by: req.actor }
   const result = kind === 'students' ? await roster.applyStudents(req.org, plan, opts) : await roster.applyTeachers(req.org, plan, opts)
   s.committedAt = new Date(); s.result = result; await s.save()
   await audit(req, 'people.import', { targetType: kind, targetId: s._id, orgId: req.org._id, meta: { filename: s.filename, rows: plan.summary.total, created: result.created, updated: result.updated, skipped: result.skipped } })

@@ -630,12 +630,15 @@ const createStudent = async (req, res) => {
 
     const { name, email, age, grade, parentName, parentEmail } = req.body
 
+    const links = require('../services/linkRequests')
     if (email) {
-      const dup = await Student.findOne({ orgId: org._id, email: email.toLowerCase() })
+      const dup = await Student.findOne(links.byRosterEmail(org._id, email))
       if (dup) return res.status(409).json({ success: false, message: 'A student with this email already exists' })
     }
 
-    const student = await Student.create({ name, email: email || '', age: age || null, grade: grade || '', orgId: org._id })
+    // SEC-002: the email waits until the learner accepts; nothing is shared before.
+    const student = await Student.create({ name, ...links.rosterEmailFields(email), age: age || null, grade: grade || '', orgId: org._id })
+    if (student.pendingEmail) await links.askLearnerToJoin({ org, email: student.pendingEmail, from: { role: 'admin', ...req.admin }, name })
     // Their parent too, by email: linked (and notified) if they use Learnigo, invited if not.
     if (!parentEmail) return res.status(201).json({ success: true, student })
     const parent = await linkParentRecord(org, { name: parentName, email: parentEmail }, [student._id])
@@ -654,22 +657,25 @@ const updateStudent = async (req, res) => {
 
     const { name, email, age, grade, status } = req.body
 
+    const links = require('../services/linkRequests')
     if (email) {
-      const dup = await Student.findOne({ orgId: org._id, email: email.toLowerCase(), _id: { $ne: req.params.id } })
+      const dup = await Student.findOne({ ...links.byRosterEmail(org._id, email), _id: { $ne: req.params.id } })
       if (dup) return res.status(409).json({ success: false, message: 'A student with this email already exists' })
     }
 
-    const update = {}
-    if (name !== undefined) update.name = name
-    if (email !== undefined) update.email = email
-    if (age !== undefined) update.age = age === '' || age === null ? null : Number(age)
-    if (grade !== undefined) update.grade = grade
-    if (status !== undefined) update.status = status
-
-    const student = await Student.findOneAndUpdate({ _id: req.params.id, orgId: org._id }, update, { new: true, runValidators: true })
+    const student = await Student.findOne({ _id: req.params.id, orgId: org._id })
     if (!student) return res.status(404).json({ success: false, message: 'Student not found' })
+    if (name !== undefined) student.name = name
+    // SEC-002: a new address waits for the learner's yes, and the old link ends.
+    const ask = email !== undefined ? links.setRosterEmail(student, email) : ''
+    if (age !== undefined) student.age = age === '' || age === null ? null : Number(age)
+    if (grade !== undefined) student.grade = grade
+    if (status !== undefined) student.status = status
+    await student.save()
+    if (ask) await links.askLearnerToJoin({ org, email: ask, from: { role: 'admin', ...req.admin }, name: student.name })
     res.json({ success: true, student })
   } catch (err) {
+    if (err.name === 'ValidationError') return res.status(400).json({ success: false, message: err.message })
     console.error('updateStudent error:', err)
     res.status(500).json({ success: false, message: 'Internal server error' })
   }

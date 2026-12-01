@@ -22,7 +22,8 @@ const FAMILIES = [
   { role: 'student', secret: 'JWT_SECRET', claim: undefined, expiresEnv: 'JWT_EXPIRES_IN',
     still: (p) => (p.managed
       ? require('../models/ManagedLearner').exists({ _id: p.id, status: 'active' })
-      : require('../models/User').exists({ _id: p.id })) },
+      // A password account renews only once its address is proven (SEC-001).
+      : require('../models/User').exists({ _id: p.id, emailVerified: true })) },
 ]
 
 const DROP = new Set(['iat', 'exp', 'nbf', 'jti'])

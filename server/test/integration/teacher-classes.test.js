@@ -278,6 +278,10 @@ test('roster import: preview first, plan limit shown and enforced, then created 
   assert.equal(apply.status, 200, JSON.stringify(apply.body))
   assert.equal(apply.body.created, 3)
   assert.equal(apply.body.invited, 1)
+  // SEC-002: typed emails wait for each learner's yes, then the rows are linked.
+  assert.equal((await app.db.admin.collection('students').findOne({ pendingEmail: 'lina@kids.test' }))?.email, '')
+  assert.equal(await app.acceptJoins('lina@kids.test', 'omar@kids.test'), 2)
+  assert.ok(await app.db.admin.collection('students').findOne({ email: 'lina@kids.test', pendingEmail: '' }))
   const again = await app.call('POST', `/api/teacher/groups/${g1._id}/roster`, { token: solo.token, body: { rows: good.slice(0, 1), dryRun: true } })
   assert.equal(again.body.rows[0].status, 'in_group')
   const audit = await app.db.main.collection('auditevents').findOne({ action: 'roster.import' })
