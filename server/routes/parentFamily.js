@@ -79,6 +79,9 @@ module.exports = function mountParentFamily(router) {
   router.post('/children/:id/report-shares', own, deepWhenOld((req) => req.body?.from), ins.createShare)
   router.delete('/children/:id/report-shares/:shareId', own, ins.revokeShare)
 
+  // The child's school, class and teachers (top of the School tab)
+  router.get('/children/:id/school', own, ins.school)
+
   // Privacy centre (PAR-090, FND-071)
   router.get('/children/:id/privacy', own, ins.privacy)
   router.get('/children/:id/export', own, ins.exportData)

@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
-import { ChartCard, EmptyState, Skeleton, SubTabs, SubPanel, usePane } from "../../components/dashboard";
+import { FaSchool } from "react-icons/fa";
+import { Button, ChartCard, EmptyState, Skeleton, SubTabs, SubPanel, usePane } from "../../components/dashboard";
 import { AnnouncementsPanel } from "../../components/comms";
 import { useLoad } from "./parentApi";
 import s from "./parent.module.css";
@@ -12,6 +13,7 @@ export default function ParentSchool({ api, child }) {
   const { t, i18n } = useTranslation();
   const T = (k, d, o) => t(`parent.school.${k}`, { defaultValue: d, ...o });
   const tests = useLoad(api.get, `/children/${child._id}/tests`);
+  const school = useLoad(api.get, `/children/${child._id}/school`);
   const d = tests.data;
   const [pane, setPane] = usePane(["work", "notices"]);
   const todo = d ? d.assigned.length + d.upcoming.length : 0;
@@ -21,6 +23,7 @@ export default function ParentSchool({ api, child }) {
 
   return (
     <>
+      <SchoolCard schools={school.data?.schools} child={child} T={T} />
       <SubTabs label={T("tabs", "School")} value={pane} onChange={setPane}
         tabs={[
           { id: "work", label: T("tab.work", "Tests and results"), short: T("tab.workShort", "Tests"), badge: todo || undefined },
@@ -83,5 +86,33 @@ export default function ParentSchool({ api, child }) {
         <AnnouncementsPanel role="parent" compact title={T("notices", "Notices from school")} />
       </SubPanel>
     </>
+  );
+}
+
+// Which school has the child on its list, their class, groups and teachers (PAR-050), and the
+// way to reach them. Nothing yet: a line on how the school connects.
+function SchoolCard({ schools, child, T }) {
+  if (!schools) return null;
+  const first = child.name.split(" ")[0];
+  if (!schools.length) {
+    return <p className={`${s.muted} ${s.small}`} style={{ margin: 0 }}>{T("noSchool", "{{name}} is not on a school's list on Learnigo yet. When the school adds you as their parent, the school and its notices show up here.", { name: first })}</p>;
+  }
+  return (
+    <section className={`${s.card} ${s.schoolCard}`} aria-label={T("cardLabel", "{{name}}'s school", { name: first })}>
+      {schools.map((sc) => {
+        const teachers = [...new Set(sc.groups.flatMap((g) => g.teachers.map((x) => (x.subject ? `${x.name} (${x.subject})` : x.name))))];
+        return (
+          <div key={sc.name} className={s.schoolHead}>
+            {sc.logoUrl ? <img src={sc.logoUrl} alt="" width="48" height="48" className={s.schoolLogo} /> : <span className={s.schoolLogo} aria-hidden="true"><FaSchool /></span>}
+            <span className={s.schoolWho}>
+              <strong>{sc.name}</strong>
+              {(sc.grade || sc.groups.length > 0) && <span className={s.schoolMeta}>{[sc.grade, ...sc.groups.map((g) => g.name)].filter(Boolean).join(" · ")}</span>}
+              {teachers.length > 0 && <span className={s.schoolMeta}>{T("teachers", "Teachers: {{names}}", { names: teachers.join(", ") })}</span>}
+            </span>
+          </div>
+        );
+      })}
+      <Button variant="soft" size="sm" to={`/parent-dashboard?tab=messages&child=${child._id}`}>{T("message", "Message the school")}</Button>
+    </section>
   );
 }

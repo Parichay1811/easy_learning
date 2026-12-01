@@ -133,6 +133,36 @@ const publicReport = async (req, res) => {
   }
 }
 
+// ── School (PAR-050) ─────────────────────────────────────────────────────────
+
+// GET /children/:id/school : the schools that have the child on their roster, with the class
+// (grade), groups and teachers, for the top of the parent's School tab.
+const school = handle(async (req, res) => {
+  const Student = require('../models/admin/Student')
+  const Organization = require('../models/admin/Organization')
+  const Batch = require('../models/admin/Batch')
+  const Tutor = require('../models/admin/Tutor')
+  const rows = await Student.find({ email: req.child.email, status: 'active' }).select('orgId batchIds grade').lean()
+  if (!rows.length) return ok(res, { schools: [] })
+  const [orgs, batches] = await Promise.all([
+    Organization.find({ _id: { $in: rows.map((r) => r.orgId) } }).select('name logoUrl').lean(),
+    Batch.find({ _id: { $in: rows.flatMap((r) => r.batchIds || []) }, status: { $ne: 'inactive' } }).select('name orgId tutorIds directTutorIds').lean(),
+  ])
+  const tutors = await Tutor.find({ _id: { $in: batches.flatMap((b) => [...(b.tutorIds || []), ...(b.directTutorIds || [])]) } }).select('name subject').lean()
+  const tmap = new Map(tutors.map((t) => [String(t._id), t]))
+  ok(res, {
+    schools: orgs.map((o) => ({
+      name: o.name,
+      logoUrl: o.logoUrl || '',
+      grade: rows.find((r) => String(r.orgId) === String(o._id))?.grade || '',
+      groups: batches.filter((b) => String(b.orgId) === String(o._id)).map((b) => ({
+        name: b.name,
+        teachers: [...new Set([...(b.tutorIds || []), ...(b.directTutorIds || [])].map(String))].map((id) => tmap.get(id)).filter(Boolean).map((t) => ({ name: t.name, subject: t.subject || '' })),
+      })),
+    })),
+  })
+})
+
 // ── Privacy centre (PAR-090, FND-070, FND-071) ───────────────────────────────
 
 // GET /children/:id/privacy
@@ -218,5 +248,5 @@ const cancelDelete = handle(async (req, res) => {
 
 module.exports = {
   sources, trends, skills, aiTeacher, screenTime, ar, milestones, insights, year, answers, activityCsv,
-  report, createShare, listShares, revokeShare, publicReport, privacy, exportData, requestDelete, cancelDelete,
+  report, createShare, listShares, revokeShare, publicReport, school, privacy, exportData, requestDelete, cancelDelete,
 }
