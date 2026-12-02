@@ -8,6 +8,8 @@ const schema = new mongoose.Schema({
   date: { type: String, required: true }, // YYYY-MM-DD in the learner's timezone
   tz: { type: String, default: 'UTC' },
   minutes: { type: Number, default: 0 },
+  // The part of `minutes` spent on questions the microphone could not hear (time, not learning).
+  unheardMinutes: { type: Number, default: 0 },
   sessions: { type: Number, default: 0 },
   answered: { type: Number, default: 0 },
   correct: { type: Number, default: 0 },

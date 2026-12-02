@@ -314,13 +314,17 @@ export function useQuestionRound({ module, subject, warriorSeconds: baseSeconds 
     setAnswered(true);
     const correct = Boolean(o.correct);
     const xp = correct ? (q?.points || 10) : 0;
+    // Skipped because the microphone could not hear the learner: time spent, never an answer.
+    const unheard = o.status === "uncertain" && !correct;
     // The answer's XP and its real minutes (not a session: the round is one).
-    // The server works the XP out itself from the question (questionId) and the score.
+    // The server works the XP out itself from the question (questionId) and the score;
+    // `unheard` minutes count as time but never make a learning day on their own.
     dispatch(logDashboardSession({
       kind: "answer", questionId: q?.id,
       module, subject: subject || "general",
       durationMinutes: minutesSince(Date.parse(questionStartRef.current), ANSWER_MAX_MINUTES),
       xpEarned: xp, score: correct ? 100 : 0, startTime: questionStartRef.current,
+      ...(unheard ? { unheard: true } : {}),
     }));
     roundXpRef.current += xp;
     const at = idx;
@@ -357,7 +361,7 @@ export function useQuestionRound({ module, subject, warriorSeconds: baseSeconds 
     // Warrior: an open question (nothing to mark: status "ungraded") is not
     // scored either: no star, and left out of the pass mark. In Practice it
     // stays a star, as it always was.
-    if (o.status === "uncertain" && !correct) {
+    if (unheard) {
       roundUnheardRef.current += 1;
     } else if (mode === "warrior" && (o.status === "ungraded" || o.open)) {
       roundUnscoredRef.current += 1;

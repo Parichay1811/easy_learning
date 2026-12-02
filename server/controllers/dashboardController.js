@@ -59,8 +59,9 @@ const MAX_ROUND_QUESTIONS = 50
 function calcStreak(activityDocs, todayMs = dayKey().getTime()) {
   if (!activityDocs.length) return 0
   // Days up to today, newest first (a day keyed ahead of the learner's today, from before days
-  // were the learner's own, never breaks the run).
-  const dates = [...new Set(activityDocs.map(a => dayMs(a.date)))]
+  // were the learner's own, never breaks the run). Only days with learning in them: a day of
+  // only skipped items (the microphone heard nothing) is no streak credit.
+  const dates = [...new Set(activityDocs.filter(StudentActivity.learnedOn).map(a => dayMs(a.date)))]
     .filter(d => d <= todayMs)
     .sort((a, b) => b - a)
 
@@ -80,7 +81,7 @@ function daysThisWeek(activityDocs, todayMs = dayKey().getTime()) {
   const days = new Set()
   for (const a of activityDocs) {
     const d = dayMs(a.date)
-    if (d >= since && d <= todayMs && ((a.totalSessions || 0) > 0 || (a.totalMinutes || 0) > 0 || (a.totalXP || 0) > 0)) days.add(d)
+    if (d >= since && d <= todayMs && StudentActivity.learnedOn(a)) days.add(d)
   }
   return days.size
 }
@@ -94,10 +95,13 @@ async function checkAndAwardAchievements(email) {
 
   const totalSessions = allActivity.reduce((s, a) => s + a.totalSessions, 0)
 
+  // Lessons count only when something in them was scored: a round where every item was skipped
+  // (score null, utils/moduleStars.js) is time spent, not a lesson completed.
   const moduleCounts = {}
   const subjects = new Set()
   allActivity.forEach(day => {
     day.sessions.forEach(s => {
+      if (s.score === null) return
       moduleCounts[s.module] = (moduleCounts[s.module] || 0) + 1
       if (s.subject && s.subject !== 'general') subjects.add(s.subject)
     })
@@ -154,13 +158,16 @@ const logSession = async (req, res) => {
     // send neither kind nor real minutes and keep the old behaviour.
     if (req.body.kind === 'answer') {
       const minutes = clampNum(req.body.durationMinutes, 0, ANSWER_MAX_MINUTES)
-      const xp = xpEarned
+      // A question skipped because the microphone could not hear (`unheard`): its minutes are time
+      // spent, kept apart so they never make a learning day on their own; it earns no XP.
+      const unheard = req.body.unheard === true
+      const xp = unheard ? 0 : xpEarned
       await StudentActivity.findOneAndUpdate(
         { email, date: day },
-        { $inc: { totalMinutes: minutes, totalXP: xp } },
+        { $inc: { totalMinutes: minutes, totalXP: xp, ...(unheard ? { unheardMinutes: minutes } : {}) } },
         { upsert: true, new: true }
       )
-      await recordSession({ email, module: mod, subject, minutes, xp, ts: now, countSession: false, ...contextFrom(req) })
+      await recordSession({ email, module: mod, subject, minutes, xp, ts: now, countSession: false, unheardMinutes: unheard ? minutes : 0, ...contextFrom(req) })
       return res.json({ success: true, newAchievements: [] })
     }
 
@@ -409,14 +416,19 @@ const logRound = async (req, res) => {
     // its real length, and its XP and minutes are not added again (each answer already added its own).
     const questions = Number.isInteger(req.body.questions) && req.body.questions > 0 ? Math.min(req.body.questions, MAX_ROUND_QUESTIONS) : null
     // Never more stars than questions (an older client's round was 10 questions).
-    const stars = Math.round(clampNum(req.body.stars, 0, questions || OLD_ROUND_QUESTIONS))
-    const bonusStars = Math.round(clampNum(req.body.bonusStars, 0, questions || OLD_ROUND_QUESTIONS))
-    const totalStars = Math.round(clampNum(req.body.totalStars, 0, stars + bonusStars))
+    let stars = Math.round(clampNum(req.body.stars, 0, questions || OLD_ROUND_QUESTIONS))
+    let bonusStars = Math.round(clampNum(req.body.bonusStars, 0, questions || OLD_ROUND_QUESTIONS))
+    let totalStars = Math.round(clampNum(req.body.totalStars, 0, stars + bonusStars))
     const passed = typeof req.body.passed === 'boolean' ? req.body.passed : null
     // What the round's score is out of (newer clients): its questions less the ones the microphone could
     // not hear (never marked wrong) and, in Warrior, the open ones. 0 = nothing could be scored: the round
     // has no score, so it does not pull the learner's average down. Older clients: every question.
     const scored = questions && Number.isInteger(req.body.scored) && req.body.scored >= 0 ? Math.min(req.body.scored, questions) : questions
+    // Nothing could be scored (the microphone heard nothing and every item was skipped): the round
+    // is time spent, never a round of answers. No stars or XP, no session or learning day (streak
+    // credit), and no badges; its minutes still count as time.
+    const nothingScored = questions != null && scored === 0
+    if (nothingScored) { stars = 0; bonusStars = 0; totalStars = 0 }
 
     await StudentRound.create({
       email,
@@ -427,6 +439,7 @@ const logRound = async (req, res) => {
       bonusStars,
       totalStars,
       passed,
+      ...(questions ? { scored } : {}),
     })
 
     const day = dayKey(new Date(), tzOf(req))
@@ -439,11 +452,11 @@ const logRound = async (req, res) => {
         { email, date: day },
         {
           $push: { sessions: { startTime: new Date(now - minutes * 60000), endTime: now, durationMinutes: minutes, module: mod || 'unknown', subject: subject || 'general', xpEarned, score: scored ? Math.round((Math.min(right, scored) / scored) * 100) : null } },
-          $inc: { totalSessions: 1 },
+          $inc: { totalSessions: nothingScored ? 0 : 1 },
         },
         { upsert: true, new: true }
       )
-      await recordRound({ email, module: mod, subject, mode: mode || 'practice', stars, totalStars, countSession: true, ...contextFrom(req) })
+      await recordRound({ email, module: mod, subject, mode: mode || 'practice', stars, totalStars, countSession: !nothingScored, ...contextFrom(req) })
     } else {
       // Older clients: 10 XP per correct answer + 2 per bonus star, a fixed 5 minutes.
       const xpEarned = stars * XP_PER_STAR + bonusStars * XP_PER_BONUS_STAR
@@ -460,7 +473,8 @@ const logRound = async (req, res) => {
     }
 
     // The page shows new badges when the round ends (badges: what it needs to show them).
-    const newAchievements = await checkAndAwardAchievements(email)
+    // A round with nothing scored earns none.
+    const newAchievements = nothingScored ? [] : await checkAndAwardAchievements(email)
     res.json({ success: true, newAchievements, badges: badgeCards(newAchievements) })
   } catch (err) {
     console.error('logRound error:', err)

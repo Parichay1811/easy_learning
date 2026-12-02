@@ -88,10 +88,11 @@ export default function RoundComplete({ module: mod, subject, mode, stars, total
   const navigate = useNavigate();
   const location = useLocation();
   // A stop of today's adventure (?adventure=<id>.<stop>, LOOP-003): the round is told to the
-  // server, and the one next step is back to the adventure on Home.
+  // server, and the one next step is back to the adventure on Home. A round where nothing
+  // could be heard (total 0) does not finish the stop: it is not a learning day either.
   const [advTag] = useState(() => adventureTag(location.search));
   const [next, setNext] = useState(() => (advTag ? { href: "/home", title: t("adventure.backTo", "Back to my adventure"), adventure: true } : null));
-  useEffect(() => { if (advTag) reportStop(advTag, "round"); }, [advTag]);
+  useEffect(() => { if (advTag && total > 0) reportStop(advTag, "round"); }, [advTag, total]);
   useEffect(() => {
     if (!signedIn() || challenge || advTag) return undefined;
     let on = true;
@@ -125,7 +126,8 @@ export default function RoundComplete({ module: mod, subject, mode, stars, total
     return () => window.removeEventListener("keydown", key);
   }, [onBack]);
 
-  const shownBadges = (Array.isArray(badges) ? badges : []).filter((b) => b && b.id).slice(0, 3);
+  // Badges belong to answers: a round with nothing heard shows none.
+  const shownBadges = total > 0 ? (Array.isArray(badges) ? badges : []).filter((b) => b && b.id).slice(0, 3) : [];
 
   const subtitle = `${challenge ? t("journey.challenge.title", "Mini challenge") : t(`subjectPage.modules.${mod}.label`, { defaultValue: mod })} · ${t(`subjectPage.${subject}.label`, { defaultValue: subject })}`;
 
