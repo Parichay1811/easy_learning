@@ -72,9 +72,9 @@ export function cardSheetHtml({ cards = [], heading = "", signInUrl = "", labels
   .name{font-size:26px;font-weight:700;line-height:1.1;margin-top:-30px;max-width:72%;overflow-wrap:anywhere}
   .label{font-size:13px;color:#555;margin-top:4px}
   .code{font-family:"Lexend","Courier New",ui-monospace,monospace;font-size:32px;font-weight:700;letter-spacing:.14em;line-height:1.1}
-  .pics{list-style:none;display:flex;gap:16px;margin:2px 0 0;padding:0;counter-reset:pic}
+  .pics{list-style:none;display:flex;gap:24px;margin:2px 0 0;padding:0;counter-reset:pic}
   .pics li{display:flex;flex-direction:column;align-items:center;counter-increment:pic;position:relative}
-  .pics li::before{content:counter(pic);position:absolute;top:-2px;left:-10px;font-size:12px;font-weight:700;color:#fff;background:#6c5ce7;border-radius:50%;width:18px;height:18px;line-height:18px}
+  .pics li::before{content:counter(pic);position:absolute;top:0;left:-16px;font-size:12px;font-weight:700;color:#fff;background:#6c5ce7;border-radius:50%;width:18px;height:18px;line-height:18px}
   .emoji{font-size:38px;line-height:1.1}
   .word{font-size:13px;font-weight:600}
   footer{font-size:11px;color:#444;margin-top:4px}
@@ -88,7 +88,7 @@ export function cardSheetHtml({ cards = [], heading = "", signInUrl = "", labels
     .name{font-size:19pt;margin-top:-8mm}
     .label{font-size:9pt;margin-top:1mm}
     .code{font-size:23pt}
-    .emoji{font-size:24pt}
+    .emoji{font-size:26pt}
     .word{font-size:9pt}
     .group{font-size:9pt}
     footer{font-size:8pt;margin-top:auto}

@@ -112,7 +112,7 @@ export default function LoginCardsTab({ group, onDone }) {
             </label>
             <div className={s.row}>
               <Button icon={FaIdCard} onClick={create} disabled={busy || !learners.length || learners.length > d.max}>
-                {T("create", "Make {{count}} login cards", { count: learners.length, defaultValue_one: "Make 1 login card" })}
+                {learners.length ? T("create", "Make {{count}} login cards", { count: learners.length, defaultValue_one: "Make 1 login card" }) : T("createNone", "Make login cards")}
               </Button>
               {learners.length > d.max && <span className={s.muted}>{T("tooMany", "Up to {{max}} at a time.", { max: d.max })}</span>}
             </div>
