@@ -10,7 +10,10 @@ import QuestionCard from "../QuestionCard/QuestionCard";
 import ExplainCard from "../QuestionCard/ExplainCard";
 import ResumePrompt from "./ResumePrompt";
 import ClockMenu from "./ClockMenu";
-import GrowthToast from "../journey/GrowthToast";
+import Momentum from "../Momentum/Momentum";
+import BreakCard from "../BreakCard/BreakCard";
+import { breakOffer, lastStretch, noteStretch } from "../../utils/breakTriggers";
+import { noteRoundDone, showModeSwitch } from "../../utils/roundsPlayed";
 import RoundComplete from "../RoundComplete/RoundComplete";
 import VideoBackground from "../VideoBackground/VideoBackground";
 import ProgressBar from "../ProgressBar/ProgressBar";
@@ -79,11 +82,26 @@ export default function ModulePlayer({ module, warriorSeconds = 30, icon, accent
     data, status, noOrgQuestions, current, idx, mode, setMode, timeLeft, roundDone, roundResult,
     totalScore, recordAnswer, advance, handlePlayAgain, retry, paused, userPaused, togglePause, clockRunning, timedOut,
     warriorSeconds: clockSeconds, noClock, learn, choicePool, voiceBusy, answered,
-    resumeOffer, acceptResume, startFresh, starting, explainNow, doneExplaining, newBadges, challenge,
+    resumeOffer, acceptResume, startFresh, starting, explainNow, doneExplaining, newBadges, challenge, learned, streak, missRun,
   } = round;
-  // Badges earned in the round are shown quietly when it ends (never mid-question):
-  // how many have been shown, so badges arriving a moment later still get theirs.
-  const [badgesSeen, setBadgesSeen] = useState(0);
+  // Badges earned in the round appear in the round's end screen (LOOP-002), never mid-question.
+  // Each finished round is counted on this device: the Practice / Warrior switch waits for three.
+  useEffect(() => { if (roundDone) noteRoundDone(); }, [roundDone]);
+
+  // A movement break or the calm corner (MOV-003): offered after an answer, never in a
+  // Warrior round (it has its own clock), at most one of each a round.
+  const [breakKind, setBreakKind] = useState(null);
+  const offeredRef = useRef({});
+  useEffect(() => { if (idx === 0 && !answered) offeredRef.current = {}; }, [idx, answered]);
+  useEffect(() => {
+    if (!answered || roundDone || mode === "warrior") return undefined;
+    const kind = breakOffer({ answered: idx + 1, total: data.length, missRun, offered: offeredRef.current, lastStretchAt: lastStretch() });
+    if (!kind) return undefined;
+    offeredRef.current = { ...offeredRef.current, [kind]: true };
+    if (kind === "stretch") noteStretch();
+    const id = setTimeout(() => setBreakKind(kind), 900); // after the answer's own feedback
+    return () => clearTimeout(id);
+  }, [answered]); // eslint-disable-line react-hooks/exhaustive-deps
   // The question card shows the teacher's words in place (and has its own
   // Read to me / pause), so the floating caption bar steps aside here.
   useVoiceBarHost(true);
@@ -223,7 +241,7 @@ export default function ModulePlayer({ module, warriorSeconds = 30, icon, accent
           </span>
         </div>
         {/* A mini challenge is never a Warrior round: no switch there. */}
-        {!challenge && !wantsChallenge && (
+        {!challenge && !wantsChallenge && showModeSwitch(mode) && (
           <div className={styles.modeSlot}>
             <ModeToggle mode={mode} onChange={setMode} compact={compactHud} />
           </div>
@@ -352,14 +370,14 @@ export default function ModulePlayer({ module, warriorSeconds = 30, icon, accent
             module={module} subject={subject || "general"} mode={roundResult.mode || mode}
             stars={roundResult.stars} total={roundResult.total || data.length} challenge={challenge}
             best={roundResult.best} newBest={roundResult.newBest}
-            onPlayAgain={() => { handlePlayAgain(); setExtraKey((k) => k + 1); setBadgesSeen(0); }}
+            learned={learned} badges={newBadges}
+            onPlayAgain={() => { handlePlayAgain(); setExtraKey((k) => k + 1); }}
             onBack={leave}
           />
         )}
       </AnimatePresence>
-      {roundDone && newBadges.length > badgesSeen && (
-        <GrowthToast key={badgesSeen} badges={newBadges.slice(badgesSeen)} onDone={() => setBadgesSeen(newBadges.length)} />
-      )}
+      {!roundDone && <Momentum streak={streak} />}
+      {breakKind && !roundDone && <BreakCard kind={breakKind} onDone={() => setBreakKind(null)} />}
     </>
   );
 }

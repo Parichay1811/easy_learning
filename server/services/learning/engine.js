@@ -336,6 +336,8 @@ async function processAnswer(email, body, { tz = 'UTC', now = new Date() } = {})
       ...(events ? {} : { notCounted: cls.why }),
       mastery: Math.round((s.mastery || 0) * 100) / 100,
       state: skillState(s, now),
+      // This answer made the skill mastered (LOOP-002: the round's "what you can do now").
+      newlyMastered: Boolean(events?.newlyMastered),
       supportStep: s.supportStep | 0,
       strategy: cfg.strategies[s.supportStep | 0],
       message,

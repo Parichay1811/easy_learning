@@ -26,6 +26,7 @@ import { VideoBackgroundHost } from "./components/VideoBackground/VideoBackgroun
 import Navbar from "./components/Navbar/Navbar";
 import Footer from "./components/Footer/Footer";
 import CompanionStage from "./companion/CompanionStage";
+import OutboxNote from "./components/OutboxNote/OutboxNote";
 import SignedInGate from "./components/SignedInGate";
 import { renewSessions, noteRoleForPath } from "./utils/session";
 import ViewAsBanner from "./components/ViewAs/ViewAsBanner";
@@ -374,6 +375,7 @@ function AppLayout() {
       <IntentPreload />
       <LearnerWarmUp />
       {!companionOff && <CompanionStage />}
+      <OutboxNote />
       <ViewAsBanner />
       <StatusBanner />
       {/* The one meadow film behind every page that asks for it (<VideoBackground />): it

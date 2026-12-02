@@ -1,0 +1,37 @@
+/* Movement break and calm corner (MOV-003). Calm colours, big words, no flashing. */
+.overlay {
+  position: fixed; inset: 0; z-index: 55; display: grid; place-items: center;
+  padding: 16px; background: rgba(20, 34, 60, 0.45);
+}
+.card {
+  width: min(460px, 100%); display: flex; flex-direction: column; align-items: center; gap: 14px;
+  padding: clamp(18px, 4vw, 28px); border-radius: 26px; background: #fff; text-align: center;
+  box-shadow: 0 24px 48px -16px rgba(0, 0, 0, 0.35); font-family: var(--d-font, "Fredoka", system-ui, sans-serif); color: #1f2a44;
+}
+.title { margin: 0; font-size: clamp(1.35rem, 3.4vw, 1.7rem); }
+.text { margin: 0; line-height: 1.45; font-size: 1.05rem; }
+.big { margin: 0; font-size: clamp(1.25rem, 3.6vw, 1.6rem); font-weight: 700; line-height: 1.3; }
+.actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.primary, .secondary {
+  min-height: 52px; padding: 8px 22px; border: 0; border-radius: 999px; cursor: pointer; font: 700 1.05rem inherit;
+}
+.primary { background: linear-gradient(180deg, #37b24d, #2b8a3e); box-shadow: 0 4px 0 #1e6b2f; color: #fff; }
+.primary:active { transform: translateY(3px); box-shadow: 0 1px 0 #1e6b2f; }
+.secondary { background: #eef2f8; color: #1f2a44; }
+.link { min-height: 44px; border: 0; background: none; color: #1c7ed6; text-decoration: underline; font: 600 0.95rem inherit; cursor: pointer; }
+.primary:focus-visible, .secondary:focus-visible, .link:focus-visible { outline: 3px solid #1c7ed6; outline-offset: 3px; }
+.move { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.moveIcon { font-size: 4rem; line-height: 1; }
+.dots { display: flex; gap: 6px; }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: #dbe4f0; }
+.dotOn { background: #37b24d; }
+.circle {
+  width: 120px; height: 120px; border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #d0ebff, #74c0fc);
+  box-shadow: 0 0 0 10px rgba(116, 192, 252, 0.18);
+}
+.grow { animation: grow 4s ease-in-out both; }
+.shrink { animation: shrink 4s ease-in-out both; }
+@keyframes grow { from { transform: scale(0.7); } to { transform: scale(1.1); } }
+@keyframes shrink { from { transform: scale(1.1); } to { transform: scale(0.7); } }
+@media (prefers-reduced-motion: reduce) { .grow, .shrink { animation: none; } }

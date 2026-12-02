@@ -1,4 +1,5 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit'
+import { post as outboxPost } from '../../utils/outbox'
 
 const BASE = import.meta.env.VITE_API_BASE_URL
 
@@ -70,11 +71,8 @@ export const logDashboardAnswer = createAsyncThunk(
   'dashboard/logAnswer',
   async (answerData, { rejectWithValue }) => {
     try {
-      return await apiFetch(`${BASE}/dashboard/log-answer`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...authHeaders() },
-        body: JSON.stringify(answerData),
-      })
+      // SPD-006: kept on the device and sent again until it arrives; counted once.
+      return await outboxPost(`/dashboard/log-answer`, answerData)
     } catch (e) { return rejectWithValue(e.message) }
   }
 )
@@ -103,11 +101,8 @@ export const logDashboardSession = createAsyncThunk(
   'dashboard/logSession',
   async (sessionData, { rejectWithValue }) => {
     try {
-      return await apiFetch(`${BASE}/dashboard/log-session`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...authHeaders() },
-        body: JSON.stringify(sessionData),
-      })
+      // SPD-006: kept on the device and sent again until it arrives; counted once.
+      return await outboxPost(`/dashboard/log-session`, sessionData)
     } catch (e) { return rejectWithValue(e.message) }
   }
 )
@@ -116,11 +111,8 @@ export const logRoundResult = createAsyncThunk(
   'dashboard/logRound',
   async (roundData, { rejectWithValue }) => {
     try {
-      return await apiFetch(`${BASE}/dashboard/log-round`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...authHeaders() },
-        body: JSON.stringify(roundData),
-      })
+      // SPD-006: kept on the device and sent again until it arrives; counted once.
+      return await outboxPost(`/dashboard/log-round`, roundData)
     } catch (e) { return rejectWithValue(e.message) }
   }
 )

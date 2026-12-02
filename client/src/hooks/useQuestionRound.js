@@ -132,6 +132,10 @@ export function useQuestionRound({ module, subject, warriorSeconds: baseSeconds 
   const [totalScore, setTotalScore] = useState(0);
   // The server's reply per question (personal message, level change).
   const [learnById, setLearnById] = useState({});
+  // Right answers in a row this round (G-103, LOOP-002): only ever shown going up; a miss resets it quietly.
+  const [streak, setStreak] = useState(0);
+  // Wrong answers in a row (MOV-003: three offer the calm corner).
+  const [missRun, setMissRun] = useState(0);
   // "Carry on from question N?" while it is being asked: { position, total }.
   const [resumeOffer, setResumeOffer] = useState(null);
   // Explanations of an idea that keeps tripping the learner up, shown before a
@@ -343,6 +347,11 @@ export function useQuestionRound({ module, subject, warriorSeconds: baseSeconds 
       setTotalScore((s) => s + 1);
       roundStarsRef.current += 1;
     }
+    // Momentum counts right answers only; an open or unheard answer leaves it as it is.
+    if (o.status !== "ungraded" && o.status !== "uncertain") {
+      setStreak((n) => (correct ? n + 1 : 0));
+      setMissRun((n) => (correct ? 0 : n + 1));
+    }
   };
 
   // What else the server's reply says: new growth badges (kept for the end of
@@ -396,6 +405,8 @@ export function useQuestionRound({ module, subject, warriorSeconds: baseSeconds 
     setTimedOut(false);
     setUserPaused(false);
     setLearnById({});
+    setStreak(0);
+    setMissRun(0);
     setNewBadges([]);
     setExplained(new Set());
     setResumeOffer(null);
@@ -441,6 +452,8 @@ export function useQuestionRound({ module, subject, warriorSeconds: baseSeconds 
     recordAnswer, advance, handlePlayAgain, retry,
     paused, userPaused, togglePause, clockRunning, timedOut, voiceBusy,
     learn: current?.id ? learnById[current.id] || null : null,
+    // What this round taught (one engine reply per question) and the momentum (LOOP-002).
+    learned: Object.values(learnById), streak, missRun,
     choicePool, adaptive,
     // Continuity, explanations, growth badges and challenges (contract §2-3).
     roundId, resumeOffer, acceptResume, startFresh, starting,

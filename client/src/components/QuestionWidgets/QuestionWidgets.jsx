@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FaCheck, FaTimes, FaUndo } from "react-icons/fa";
 import { sfx } from "../../utils/sounds";
@@ -59,12 +59,32 @@ function PieceMark({ ok, rightText, wrongText }) {
 
 // tap_mcq, true_false, drag_to_blank — tap one option, compare to correct_answer.
 export function SingleChoice({ question, onSubmit, disabled, feedback }) {
-  const options = question.options || [];
+  const options = useMemo(() => question.options || [], [question.options]);
   const order = useMemo(() => shuffledIndices(options.length), [question.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const [picked, setPicked] = useState(null);
   const accepted = useMemo(() => acceptedSet(question), [question]);
   const judged = feedback?.result;
   const two = options.length >= 4 && options.every((o) => String(o).length <= 18);
+  // Keys answer too: 1, 2, 3… or the letter on the tile (A, B, C…), as they appear on
+  // screen. Not while typing in a box, and not once the answer is in.
+  useEffect(() => {
+    if (disabled) return undefined;
+    const key = (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const el = e.target;
+      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+      let position = -1;
+      if (/^[1-9]$/.test(e.key)) position = Number(e.key) - 1;
+      else if (/^[a-z]$/i.test(e.key) && e.key.toUpperCase() !== "H") position = e.key.toUpperCase().charCodeAt(0) - 65;
+      if (position < 0 || position >= order.length) return;
+      e.preventDefault();
+      const value = options[order[position]];
+      setPicked(value);
+      onSubmit(value);
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [disabled, order, options, onSubmit]);
   return (
     <div className={`${styles.options} ${two ? styles.twoUp : ""}`} role="group">
       {order.map((i, position) => {

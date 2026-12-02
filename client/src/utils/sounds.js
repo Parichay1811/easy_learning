@@ -197,6 +197,8 @@ export const sfx = {
   /** Not quite: two soft, low notes going down. Kind, not a buzzer. */
   wrong: () => play((c) => { note(c, N.G4, { dur: 0.16, gain: 0.3, type: "triangle" }); note(c, N.E4, { at: 0.14, dur: 0.24, gain: 0.26, type: "triangle" }); }),
   /** A star or a coin lands. */
+  /** Right answers in a row (G-103): a short run up the scale that starts higher the longer the run. */
+  streak: (n = 3) => play((c) => { const up = [N.C5, N.E5, N.G5, N.C6, N.E6, N.G6]; const from = Math.min(3, Math.max(0, Math.floor((n - 3) / 2))); up.slice(from, from + 3).forEach((f, i) => mallet(c, f, { at: i * 0.07, gain: 0.26 })); note(c, up[Math.min(up.length - 1, from + 3)] || N.C6, { at: 0.22, dur: 0.35, gain: 0.08 }); }),
   star: () => play((c) => { [N.E6, N.G6, 2093].forEach((f, i) => note(c, f, { at: i * 0.05, dur: 0.22, gain: 0.16, pan: (i - 1) * 0.4 })); }),
   /** A round or a level finished: a small fanfare. */
   levelUp: () => play((c) => { [N.C5, N.E5, N.G5, N.C6].forEach((f, i) => mallet(c, f, { at: i * 0.11, gain: 0.3 })); note(c, N.E6, { at: 0.44, dur: 0.6, gain: 0.12 }); note(c, N.G6, { at: 0.5, dur: 0.6, gain: 0.08 }); }),
