@@ -160,7 +160,7 @@ function ListTab({ group, onDone }) {
           <div className={s.tableWrap}>
             <table className={s.table}>
               <caption className="d-sr-only">{t("teacher.list.previewCaption", { defaultValue: "Preview of the students to add" })}</caption>
-              <thead><tr><th>#</th><th>{t("teacher.name", { defaultValue: "Name" })}</th><th>{t("teacher.email", { defaultValue: "Email" })}</th><th>{t("teacher.list.parent", { defaultValue: "Parent email" })}</th><th>{t("teacher.list.status", { defaultValue: "Status" })}</th></tr></thead>
+              <thead><tr><th>#</th><th>{t("teacher.name", { defaultValue: "Name" })}</th><th>{t("teacher.list.email", { defaultValue: "Email" })}</th><th>{t("teacher.list.parent", { defaultValue: "Parent email" })}</th><th>{t("teacher.list.status", { defaultValue: "Status" })}</th></tr></thead>
               <tbody>
                 {preview.rows.map((r) => (
                   <tr key={r.row} className={r.status === "error" ? s.rowError : ""}>
