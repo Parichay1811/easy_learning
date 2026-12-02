@@ -159,20 +159,27 @@
 }
 
 /* The companion's seat beside the card (wide screens only; there is no room on smaller
-   ones, where it visits the answer sheet instead). Never covers the card: the card is
-   at most 760px wide and centred, so from 1180px there are 190px+ on each side. */
+   ones, where it visits the answer sheet instead). A column of its own in the arena's
+   row, so the card is laid out beside it and can never cover it: some boards (Read's
+   two panes) are much wider than 760px, and an absolutely placed seat in the bottom
+   corner left the dog behind the board with its head hidden. Its width leaves room for
+   the ears and paws that reach past the seat (the clip's frame is wider than the body). */
 .buddy { display: none; }
 @media (min-width: 1180px) and (min-height: 620px) {
   .buddy {
-    display: block;
-    position: absolute;
-    z-index: 1;
-    left: clamp(20px, 3vw, 64px);
-    bottom: max(clamp(14px, 3vh, 40px), env(safe-area-inset-bottom));
     --buddy-size: clamp(116px, 10vw, 168px);
+    display: flex;
+    flex: none;
+    align-items: flex-end;
+    justify-content: center;
+    position: relative;
+    z-index: 1;
+    width: calc(var(--buddy-size) * 1.2);
+    padding-bottom: max(clamp(14px, 3vh, 40px), env(safe-area-inset-bottom));
     pointer-events: none;
   }
-  .buddyRight { left: auto; right: clamp(20px, 3vw, 64px); }
+  .slot { order: 1; }
+  .buddyRight { order: 2; }
 }
 
 /* The card's container: the card reads its size (container units/queries). */

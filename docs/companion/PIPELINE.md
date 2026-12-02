@@ -83,6 +83,8 @@ Before this, s2 to s5 had only the ten seated clips, so a grown dog never walked
 
 Cost of this round: 8 walk poses $0.08; 8 moves (walk + sit-down) $0.48; 4 sit-down retakes $0.24; 1 s5 walk retake $0.06. $0.86 in all.
 
+**The grown stages' talk (Dec 2026).** QA saw the dog's head jump while the voice spoke: in s2 to s4 the "small head nods" of the talk prompt came out as deep ducks of the head (10 to 22% of the frame) twice a clip. A retake with a "head stays up, no nodding" prompt (`grownPrompt`, `talk-b`, seed 404, $0.24) tilted it instead. Shipped: each talk cut to its longest run of frames near the home pose (head within 1.2% of the frame, colour within 8), taken round from the clip's end to its start (`build.py` `range` takes several pairs; picks in `story-selection.json` "talkCut"): s2 43 frames, s3 31, s4 39. s5's talk was already steady.
+
 ## Settings that matter
 
 - `matte.key_alpha`: green dominance `G − max(R, B)`, opaque below 0.05 and transparent above 0.28. The character has no green or yellow-green, so `despill` also warms any "greener than red, little blue" pixel back to fur.

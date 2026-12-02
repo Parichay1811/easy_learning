@@ -165,12 +165,15 @@ if (cmd === "stages") {
     }
   } else if (kind === "companion") {
     // The seated companion set (clips.json) for each grown stage, first and last frame on its home pose.
-    const seated = C.clips.filter((c) => !c.from && !c.to && !c.move);
+    // --clips talk: only those (a retake). "grownPrompt" replaces "prompt" for a grown dog
+    // (the talk's "small head nods" became deep ducks of the head on s2 to s4).
+    const only2 = (opt("--clips", "") || "").split(",").filter(Boolean);
+    const seated = C.clips.filter((c) => !c.from && !c.to && !c.move && (!only2.length || only2.includes(c.id)));
     for (const st of S.stages.filter((s) => !s.keep && pick(s.id))) {
       await mkdir(`${W}/clips/${tag}/companion/${st.id}`, { recursive: true });
       const common = C.common.replace("A cute 3D cartoon puppy with golden fur and a blue bandana with a yellow star", `The 3D cartoon character in the image, ${st.look},`).replace("The puppy", "The dog");
       for (const c of seated) {
-        videoJob({ out: `${W}/clips/${tag}/companion/${st.id}/${c.id}.mp4`, prompt: `${common} ${c.prompt.replace(/[Pp]uppy/g, "dog")}`, image: stageRef(st.id), last: stageRef(st.id), seconds: c.seconds, seed: c.seed ?? seed0 });
+        videoJob({ out: `${W}/clips/${tag}/companion/${st.id}/${c.id}.mp4`, prompt: `${common} ${(c.grownPrompt || c.prompt).replace(/[Pp]uppy/g, "dog")}`, image: stageRef(st.id), last: stageRef(st.id), seconds: c.seconds, seed: c.seed ?? seed0 });
       }
     }
   } else if (kind === "moves") {
