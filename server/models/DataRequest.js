@@ -7,9 +7,21 @@ const mongoose = require('mongoose')
 //           The super admin approves it (status 'processing') or rejects it;
 //           services/dataRights.js runDueDeletions() erases the learner once an
 //           approved request is past dueAt, then marks it 'done'.
+//
+// Who is erased (CMP-001): `subjectType` says which kind of account, `subjectId` which one.
+//   learner  subjectEmail is the learner's email (subjectId unused)
+//   parent   subjectId is the ParentAccount id
+//   teacher  subjectId is the teacher's email (every workspace they teach in)
+//   admin    subjectId is the OrgAdmin id
+//   staff    subjectId is the school staff member's email
+//   org      subjectId is the organisation's id (admin database)
+// subjectEmail is always the person's email so the queue can show it; after the
+// erasure it is replaced by a pseudonym, so the request stays as proof without naming anyone.
 const schema = new mongoose.Schema({
   subjectEmail: { type: String, required: true, lowercase: true, trim: true, index: true },
   subjectName: { type: String, default: '' },
+  subjectType: { type: String, enum: ['learner', 'parent', 'teacher', 'admin', 'staff', 'org'], default: 'learner', index: true },
+  subjectId: { type: String, default: '' },
   requestedByRole: { type: String, required: true },
   requestedById: { type: String, required: true },
   orgId: { type: String, default: null },

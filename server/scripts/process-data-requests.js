@@ -1,4 +1,5 @@
-// Erases learners whose approved deletion request has passed its 30-day grace
+// Erases everyone (learners, parents, teachers, admins, staff, organisations: CMP-001)
+// whose approved deletion request has passed its 30-day grace
 // period (FND-071). Run daily, e.g. from cron:
 //   node scripts/process-data-requests.js            (dry run: lists what is due)
 //   node scripts/process-data-requests.js --apply    (erases and marks them done)
@@ -14,10 +15,10 @@ const { runDueDeletions } = require('../services/dataRights')
   if (!process.argv.includes('--apply')) {
     const due = await DataRequest.find({ kind: 'delete', status: 'processing', dueAt: { $lte: new Date() } }).lean()
     console.log(`${due.length} deletion(s) due. Re-run with --apply to erase them.`)
-    due.forEach((r) => console.log(`  ${r._id}  ${r.subjectName || ''}  due ${r.dueAt.toISOString()}`))
+    due.forEach((r) => console.log(`  ${r._id}  ${r.subjectType || 'learner'}  ${r.subjectName || ''}  due ${r.dueAt.toISOString()}`))
   } else {
     const done = await runDueDeletions()
-    console.log(`Erased ${done.length} learner(s).`)
+    console.log(`Erased ${done.length} account(s) or organisation(s).`)
     done.forEach((d) => console.log(`  ${d.id}  ${JSON.stringify(d.counts)}`))
   }
   await mongoose.disconnect()

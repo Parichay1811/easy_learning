@@ -7,6 +7,7 @@ import { useLoad, avatarOf, STICKERS, sendChildRequest, childRequestFor } from "
 import { useLinks, RequestInbox } from "../../components/links";
 import AddChildSheet from "./AddChildSheet";
 import LoginCard from "./LoginCard";
+import AccountDeletion from "../../components/comms/AccountDeletion";
 import s from "./parent.module.css";
 
 const STATUS = { verified: ["pillGood", "✓", "Linked"], pending: ["pillWait", "⏳", "Waiting to accept"], revoked: ["pillOff", "✕", "Removed"] };
@@ -131,6 +132,8 @@ export default function ParentFamily({ api, kids, child, invites, onChanged, onS
             })}
           </div>
         )}
+        {/* Leaving Learnigo (CMP-001): the parent's own account; each child's is in their privacy centre. */}
+        <div style={{ marginTop: 24 }}><AccountDeletion role="parent" /></div>
       </SubPanel>
 
       <SubPanel id="requests" value={pane}>

@@ -2,7 +2,7 @@
 // action; export; and check the hash chain end to end (tamper evidence).
 const AuditEvent = require('../../models/AuditEvent')
 const SAOrg = require('../../models/superadmin/Organization')
-const { audit, digest } = require('../../utils/audit')
+const { audit, contentOk: eventOk } = require('../../utils/audit')
 const { h, paging, rx, sendCsv, isId } = require('./util')
 const { escapeRegex } = require('../../utils/regex')
 
@@ -59,7 +59,7 @@ const verify = h(async (req) => {
   let firstBreak = null
   const cursor = AuditEvent.find().sort({ at: 1, _id: 1 }).lean().cursor()
   for await (const e of cursor) {
-    const contentOk = e.hash === digest(e, e.prevHash)
+    const contentOk = eventOk(e)
     const linkOk = prev === null ? true : e.prevHash === prev.hash
     if (!contentOk || !linkOk) {
       firstBreak = { id: String(e._id), at: e.at, action: e.action, problem: !contentOk ? 'The event was changed after it was written.' : 'An event before this one is missing or was changed.' }
