@@ -36,7 +36,24 @@ function clientWords() {
   return out
 }
 
-const pending = () => JSON.parse(read('client/i18n-pending/LOOP-003.json'))
+// The adventure's translations, now in the locale files (they were first written to
+// client/i18n-pending/LOOP-003.json): every key under these roots, in all 14 languages.
+const ADVENTURE_KEYS = ['learn.adventure.', 'adventure.', 'guide.home.adventure', 'guide.round.adventure']
+const LOCALES = ['en', 'de', 'es', 'fr', 'id', 'it', 'ja', 'ko', 'nl', 'pt', 'ru', 'tr', 'vi', 'zh']
+function nest(entries) {
+  const out = {}
+  for (const [k, v] of entries) {
+    const parts = k.split('.')
+    let node = out
+    for (const part of parts.slice(0, -1)) node = node[part] ||= {}
+    node[parts.at(-1)] = v
+  }
+  return out
+}
+const pending = () => Object.fromEntries(LOCALES.map((lang) => {
+  const all = flatten(JSON.parse(read(`client/public/locales/${lang}/translation.json`)))
+  return [lang, nest(all.filter(([k]) => ADVENTURE_KEYS.some((p) => k === p || k.startsWith(p))))]
+}))
 
 test('every word of the adventure is short and kind', () => {
   const all = [
