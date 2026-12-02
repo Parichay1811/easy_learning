@@ -19,6 +19,7 @@ const genericAck = () => ({ say: GENERIC_ACKS[ackTurn++ % GENERIC_ACKS.length], 
 import { findTopic, bestFaq, tokens } from './packs.mjs';
 import { converse, isRealQuestion, YES, NO } from './converse.mjs';
 import { followUp, subjectOf, nextQuestions } from './followup.mjs';
+import { isOtherLanguage, languagePlan } from './language.mjs';
 
 // The kinds of answer that are about something (a follow-up can refer back to them).
 const CONTENT = new Set(['explain', 'faq', 'chat', 'quiz', 'solve']);
@@ -373,7 +374,16 @@ export async function respond(text, options = {}) {
   return tier;
 }
 
-async function answer(text, { context = {}, history = [], packs, kb, llm, fast, wiki, opendata, videos, onTodo, emit, signal, seed = Date.now() } = {}) {
+// lang: the site's language (the page sends it). A question in that language
+// that nothing here answers gets a kind line in it, with topics to tap
+// (lib/language.mjs), instead of "Sorry, I didn't catch that" or a missing
+// lesson. strings: where its words are (tests).
+async function answer(text, { context = {}, history = [], packs, kb, llm, fast, wiki, opendata, videos, onTodo, emit, signal, seed = Date.now(), lang = 'en', strings } = {}) {
+  const foreign = isOtherLanguage(lang, text);
+  const otherLanguage = (near = []) => {
+    emit({ type: 'plan', ...languagePlan(lang, { packs, context, near, dir: strings }), tier: 'talk' });
+    return 'talk';
+  };
   text = fixHeard(String(text).trim());
   // A topic picked from the question box's suggestions: that lesson, as it is.
   const picked = context.open ? packs.get(context.open) : null;
@@ -442,6 +452,8 @@ async function answer(text, { context = {}, history = [], packs, kb, llm, fast, 
     t = normalize(text);
   }
   const q = skipCard || tapped ? null : quick(text, { context, packs, seed, faq: !kb });
+  // "Didn't catch that" for words that are simply not English: the language line.
+  if (q?.tier === 'unclear' && foreign) return otherLanguage();
   if (q) { emit({ type: 'plan', ...q.plan, tier: q.tier }); return q.tier; }
 
   // The first line ("Good question…") is said while answers are looked up.
@@ -463,7 +475,8 @@ async function answer(text, { context = {}, history = [], packs, kb, llm, fast, 
 
   // The knowledge base: checked answers found by meaning, no model needed.
   // A search that takes a while (a small, busy server): say the first line meanwhile.
-  const slowSearch = kb ? setTimeout(ackNow, 600) : null;
+  // (Not for a question in another language: an English "let me think" before the line in its own.)
+  const slowSearch = kb && !foreign ? setTimeout(ackNow, 600) : null;
   const hits = kb ? (await kb.find(text, 8)).filter((h) => h.card.id !== skipCard) : [];
   clearTimeout(slowSearch);
   // A card must cover the question's key words: "earth's radius" is not
@@ -487,6 +500,10 @@ async function answer(text, { context = {}, history = [], packs, kb, llm, fast, 
   // A card comparing two things does not answer a question about one of them.
   const comparing = best && /\b(difference between|compare|versus|vs\.?)\b/i.test(`${best.card.q || ''} ${best.card.label || ''}`) && !/\b(differen|compare|versus|vs\.?|and)\b/i.test(text);
   if (best && !comparing && best.score >= ACCEPT && coversKeys(text, best.card)) { emit({ type: 'plan', ...cardPlan(best.card, { text, packs, seed }), tier: 'kb', score: +best.score.toFixed(2) }); return 'kb'; }
+  // Not English, and no lesson for it. With only the lessons to answer from
+  // (a child's session) nothing further can: the language line now, its
+  // closest lesson first among the topics, before any English "Do you mean…?".
+  if (foreign && !wiki && !llm && !opendata) return otherLanguage(best && best.score >= CLARIFY ? [best.card.pack] : []);
   const ack = ackNow();
   if (found && !found.first && await fromData()) return 'data';
   if (best && !comparing && !follow.kind && best.score >= CLARIFY && best.card.kind !== 'tool' && !skipCard && !namesMissing(text, best.card) && keyCover(text, best.card, packs) >= 0.5) {
@@ -648,6 +665,8 @@ async function answer(text, { context = {}, history = [], packs, kb, llm, fast, 
   if (web) return readWiki();
 
   await ack;
+  // Not English: not a missing lesson for the team, the language line.
+  if (foreign) return otherLanguage();
   onTodo?.(text, { answered: false });
   // Not in any notes: a good video on it, on the board, while the team adds a lesson.
   const topic = wiki ? wiki.subject(text) : text;

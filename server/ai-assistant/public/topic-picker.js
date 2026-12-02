@@ -13,6 +13,11 @@
 // Enter work as on any page; the arrow keys, Home and End move along the rows
 // as well, Enter in the box opens the first topic found, and Escape empties
 // the box, then closes the list and returns to the button.
+//
+// Its words are the site's language (i18n.js); the topics' titles are the
+// lessons' own (English), and the subjects have the site's names for them
+// where it has one (the subject's English name stays its key for the API).
+import { t, plural, subjectName, currentLang } from "./i18n.js";
 
 // Who a topic is for, from its levels (factory/build-packs.mjs LEVELS).
 const AGES = { EY: [4, 5], P1: [6, 7], P2: [8, 10], L: [11, 14], M: [14, 16], U: [16, 18], E: [16, 18] };
@@ -20,15 +25,15 @@ const AGES = { EY: [4, 5], P1: [6, 7], P2: [8, 10], L: [11, 14], M: [14, 16], U:
 export function ageLabel(levels = []) {
   const spans = levels.map((l) => AGES[l]).filter(Boolean);
   const older = levels.includes("H") || levels.includes("PRO");
-  if (!spans.length) return levels.includes("H") ? "University" : levels.includes("PRO") ? "For adults" : "";
+  if (!spans.length) return levels.includes("H") ? t("picker.university") : levels.includes("PRO") ? t("picker.adults") : "";
   const from = Math.min(...spans.map((s) => s[0]));
   const to = Math.max(...spans.map((s) => s[1]));
-  return older || to >= 18 ? `Ages ${from}+` : `Ages ${from}–${to}`;
+  return older || to >= 18 ? t("picker.agesFrom", { from }) : t("picker.agesRange", { from, to });
 }
 /** "139 topics · Ages 4–10" under a subject's name. */
 export function areaLine(area) {
   const ages = ageLabel(area.levels);
-  return `${area.count} ${area.count === 1 ? "topic" : "topics"}${ages ? ` · ${ages}` : ""}`;
+  return `${plural("picker.count", area.count)}${ages ? ` · ${ages}` : ""}`;
 }
 
 // ── Finding a topic from what is typed (pure, checked in Node) ─────────────
@@ -197,6 +202,11 @@ export function createTopicPicker({ button, panel, search, list, status, iconFor
   const query = () => search.value.trim();
 
   const note = (text, cls = "empty") => el("li", { className: cls, textContent: text });
+  // The lessons' own words (titles, groups) are English: said so, on a page in another language.
+  const english = (node, yes = true) => {
+    if (yes && currentLang() !== "en") node.setAttribute("lang", "en");
+    return node;
+  };
   function rowButton(cls, onClick, ...kids) {
     const b = el("button", { type: "button", className: cls }, ...kids);
     b.addEventListener("click", onClick);
@@ -207,11 +217,20 @@ export function createTopicPicker({ button, panel, search, list, status, iconFor
     search.value = "";
     onPick(t.id, t.title);
   };
-  const topicRow = (t, typed = "") => {
-    const kids = [typed ? marked(t.title, typed) : el("span", { className: "pk-title", textContent: t.title })];
-    const ages = ageLabel(t.levels);
+  const topicRow = (topic, typed = "") => {
+    const title = typed ? marked(topic.title, typed) : el("span", { className: "pk-title", textContent: topic.title });
+    english(title);
+    const kids = [title];
+    const ages = ageLabel(topic.levels);
     if (ages) kids.push(el("span", { className: "pk-ages", textContent: ages }));
-    return rowButton("pk-topic", () => pick(t), ...kids);
+    return rowButton("pk-topic", () => pick(topic), ...kids);
+  };
+  // A subject's name: the site's own when it has one, else the lessons' (English).
+  const subject = (tag, name, props = {}) => {
+    const shown = subjectName(name);
+    const node = el(tag, { ...props, textContent: shown });
+    if (shown === name) english(node);
+    return node;
   };
   // After a tap on a row the row is gone: the first row of the new list takes the focus.
   function show(label, rows, focus) {
@@ -221,40 +240,40 @@ export function createTopicPicker({ button, panel, search, list, status, iconFor
     if (focus) (list.querySelector("button") || search).focus();
   }
   const failed = (again) => [
-    note("The topics did not load. You can type a topic in the question bar."),
-    rowButton("pk-back", again, "Try again"),
+    note(t("picker.failed")),
+    rowButton("pk-back", again, t("picker.tryAgain")),
   ];
   const askRow = (typed) =>
     rowButton("pk-ask", () => {
       toggle(false);
       search.value = "";
       onAsk(typed);
-    }, deco("pk-icon", "💬"), el("span", { className: "pk-text" }, el("b", { textContent: `Ask the teacher about “${typed}”` })));
+    }, deco("pk-icon", "💬"), el("span", { className: "pk-text" }, el("b", { textContent: t("picker.ask", { typed }) })));
 
   async function showAreas(focus) {
     view = "areas";
     const mine = ++seq;
-    const back = related.length ? [rowButton("pk-back", () => showRelated(true), "‹ Topics like this lesson")] : [];
-    if (!areas) show("Subjects", [...back, note("Finding the topics…")], focus);
+    const back = related.length ? [rowButton("pk-back", () => showRelated(true), t("picker.backRelated"))] : [];
+    if (!areas) show(t("picker.subjects"), [...back, note(t("picker.finding"))], focus);
     areas ||= json(API);
     let data;
     try {
       data = await areas;
     } catch {
       areas = null;
-      if (mine === seq) show("Subjects", [...back, ...failed(() => showAreas(true))], focus);
+      if (mine === seq) show(t("picker.subjects"), [...back, ...failed(() => showAreas(true))], focus);
       return;
     }
     if (mine !== seq) return;
-    show("Subjects", [
+    show(t("picker.subjects"), [
       ...back,
-      note("Pick a subject", "pk-head"),
+      note(t("picker.pickSubject"), "pk-head"),
       ...data.areas.map((a) =>
         rowButton(
           "pk-area",
           () => showArea(a.name, true),
           deco("pk-icon", iconFor(a.name)),
-          el("span", { className: "pk-text" }, el("b", { textContent: a.name }), el("small", { textContent: areaLine(a) })),
+          el("span", { className: "pk-text" }, subject("b", a.name), el("small", { textContent: areaLine(a) })),
           deco("pk-go", "›"),
         ),
       ),
@@ -264,33 +283,35 @@ export function createTopicPicker({ button, panel, search, list, status, iconFor
   async function showArea(name, focus) {
     view = { area: name };
     const mine = ++seq;
-    const back = rowButton("pk-back", () => showAreas(true), "‹ All subjects");
-    if (!topics.has(name)) show(`Topics in ${name}`, [back, note(name, "pk-head"), note("Finding the topics…")], focus);
+    const back = rowButton("pk-back", () => showAreas(true), t("picker.backSubjects"));
+    const label = () => t("picker.topicsIn", { name: subjectName(name) });
+    const head = () => english(note(subjectName(name), "pk-head"), subjectName(name) === name);
+    if (!topics.has(name)) show(label(), [back, head(), note(t("picker.finding"))], focus);
     if (!topics.has(name)) topics.set(name, json(`${API}?area=${encodeURIComponent(name)}`));
     let data;
     try {
       data = await topics.get(name);
     } catch {
       topics.delete(name);
-      if (mine === seq) show(`Topics in ${name}`, [back, ...failed(() => showArea(name, true))], focus);
+      if (mine === seq) show(label(), [back, ...failed(() => showArea(name, true))], focus);
       return;
     }
     if (mine !== seq) return;
     const many = data.groups.length > 1;
-    show(`Topics in ${name}`, [
+    show(label(), [
       back,
-      note(name, "pk-head"),
-      ...data.groups.flatMap((g) => [...(many && g.name ? [note(g.name, "pk-group")] : []), ...g.topics.map((t) => topicRow(t))]),
+      head(),
+      ...data.groups.flatMap((g) => [...(many && g.name ? [english(note(g.name, "pk-group"))] : []), ...g.topics.map((topic) => topicRow(topic))]),
     ], focus);
   }
 
   function showRelated(focus) {
     view = null;
     seq++;
-    show("Topics like this lesson", [
-      rowButton("pk-browse", () => showAreas(true), deco("pk-icon", "🧭"), el("span", { className: "pk-text" }, el("b", { textContent: "Browse all topics" }))),
-      note("More like this lesson", "pk-head"),
-      ...related.map((t) => topicRow(t)),
+    show(t("picker.related"), [
+      rowButton("pk-browse", () => showAreas(true), deco("pk-icon", "🧭"), el("span", { className: "pk-text" }, el("b", { textContent: t("picker.browse") }))),
+      note(t("picker.moreLikeThis"), "pk-head"),
+      ...related.map((topic) => topicRow(topic)),
     ], focus);
   }
 
@@ -301,27 +322,27 @@ export function createTopicPicker({ button, panel, search, list, status, iconFor
     let all = null;
     try {
       const ready = loadIndex();
-      if (!(await Promise.race([ready, null]))) show("Topics found", [note("Finding the topics…")], false);
+      if (!(await Promise.race([ready, null]))) show(t("picker.found"), [note(t("picker.finding"))], false);
       all = await ready;
     } catch {
-      if (mine === seq) show("Topics found", [...failed(() => showFound(true)), askRow(typed)], focus);
+      if (mine === seq) show(t("picker.found"), [...failed(() => showFound(true)), askRow(typed)], focus);
       return;
     }
     if (mine !== seq) return;
     const found = searchIndex(all, typed);
-    status.textContent = found.total ? `${found.total} ${found.total === 1 ? "topic" : "topics"} found` : "No topic found";
+    status.textContent = found.total ? plural("picker.foundCount", found.total) : t("picker.noneFound");
     if (!found.total) {
-      show("Topics found", [note(`No topic called “${typed}” yet.`), askRow(typed)], focus);
+      show(t("picker.found"), [note(t("picker.noneCalled", { typed })), askRow(typed)], focus);
       return;
     }
     const shown = found.areas.reduce((n, a) => n + a.topics.length, 0);
-    show("Topics found", [
-      ...(found.fuzzy ? [note("Did you mean one of these?", "pk-head")] : []),
+    show(t("picker.found"), [
+      ...(found.fuzzy ? [note(t("picker.didYouMean"), "pk-head")] : []),
       ...found.areas.flatMap((a) => [
-        el("li", { className: "pk-subject" }, deco("pk-icon", iconFor(a.name)), el("span", { textContent: a.name })),
-        ...a.topics.map((t) => topicRow(t, found.fuzzy ? "" : typed)),
+        el("li", { className: "pk-subject" }, deco("pk-icon", iconFor(a.name)), subject("span", a.name)),
+        ...a.topics.map((topic) => topicRow(topic, found.fuzzy ? "" : typed)),
       ]),
-      ...(found.total > shown ? [note(`${shown} of ${found.total} shown. Type more letters to find yours.`)] : []),
+      ...(found.total > shown ? [note(t("picker.shownOf", { shown, total: found.total }))] : []),
     ], focus);
   }
 
