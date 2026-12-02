@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { AnimatePresence } from "framer-motion";
 import { useCalmMotion } from "../../utils/useCalmMotion";
 import * as FramerMotion from "framer-motion";
-import { FaArrowLeft, FaStar, FaRedo, FaTimes, FaHome, FaCompass, FaRegClock, FaChevronDown } from "react-icons/fa";
+import { FaArrowLeft, FaStar, FaRedo, FaTimes, FaHome, FaCompass, FaRegClock, FaChevronDown, FaSignInAlt, FaPlay } from "react-icons/fa";
 import { useQuestionRound } from "../../hooks/useQuestionRound";
 import QuestionCard from "../QuestionCard/QuestionCard";
 import ExplainCard from "../QuestionCard/ExplainCard";
@@ -29,6 +29,10 @@ import { useVoiceBarHost } from "../VoiceBar/useNarration";
 import { sfx } from "../../utils/sounds";
 import { backTargetFor } from "../../utils/navMemory";
 import { signedIn } from "../journey/journeyApi";
+import { useAuth } from "../../context/AuthContext";
+import { firebaseConfigured } from "../../firebase/auth";
+import { sessionFor } from "../../utils/session";
+import { loginFor } from "../../utils/returnTo";
 import styles from "./ModulePlayer.module.css";
 
 const COMPACT_QUERY = "(max-width: 359px), (orientation: landscape) and (max-height: 500px)";
@@ -63,7 +67,66 @@ function useCompactHud() {
  * `extra` adds an optional side panel ({ label, icon, render(reset) }): shown
  * beside the card on big screens and behind a HUD button elsewhere.
  */
-export default function ModulePlayer({ module, warriorSeconds = 30, icon, accent = "#6c63ff", loadingKey = "modules.loadingQ", extra }) {
+export default function ModulePlayer(props) {
+  const access = useLessonAccess();
+  if (access === "in") return <ModuleRound {...props} />;
+  return <SignInToPlay accent={props.accent} waiting={access === "wait"} />;
+}
+
+// Rounds need a signed-in learner (the questions and the learning engine are behind
+// sign-in): "in", "out", or "wait" while the Google sign-in is still being checked.
+function useLessonAccess() {
+  const { user } = useAuth() || {};
+  if (sessionFor("student") || user) return "in";
+  if (user === null || !firebaseConfigured) return "out";
+  return "wait";
+}
+
+// A signed-out visitor on a lesson page (LOOP-006): "Sign in to play", and back to
+// this lesson afterwards (utils/returnTo.js). Or play the short round with no account.
+function SignInToPlay({ accent = "#6c63ff", waiting }) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const { pathname, search } = useLocation();
+  const reduce = useCalmMotion();
+  const [backTo] = useState(() => backTargetFor(pathname));
+  return (
+    <FramerMotion.motion.div
+      className={styles.stage}
+      style={{ "--accent": accent }}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: reduce ? 0.15 : 0.3 }}
+    >
+      <VideoBackground />
+      <div className={styles.shade} aria-hidden="true" />
+      <div className={styles.message}>
+        <Mascot size={120} mood={waiting ? "idle" : "wave"} />
+        {waiting ? (
+          <p className={styles.messageText} role="status">{t("modules.loadingQ")}</p>
+        ) : (
+          <>
+            <h1 className={styles.messageTitle}>{t("modules.signIn.title", "Sign in to play")}</h1>
+            <p className={styles.messageText}>{t("modules.signIn.text", "Sign in and your stars are kept. You come straight back here.")}</p>
+            <div className={styles.messageActions}>
+              <button type="button" className={styles.primaryBtn} onClick={() => { sfx.enter(); navigate(loginFor(`${pathname}${search}`)); }} data-sound="none">
+                <FaSignInAlt aria-hidden="true" /> {t("modules.signIn.button", "Sign in")}
+              </button>
+              <button type="button" className={styles.retryBtn} onClick={() => { sfx.tap(); navigate("/play"); }} data-sound="none">
+                <FaPlay aria-hidden="true" /> {t("modules.signIn.tryFirst", "Play a quick game first")}
+              </button>
+              <button type="button" className={styles.backBtn} onClick={() => { sfx.back(); navigate(backTo || "/"); }} data-sound="none">
+                <FaArrowLeft aria-hidden="true" /> {t("modules.back")}
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </FramerMotion.motion.div>
+  );
+}
+
+function ModuleRound({ module, warriorSeconds = 30, icon, accent = "#6c63ff", loadingKey = "modules.loadingQ", extra }) {
   const { subject } = useParams();
   const navigate = useNavigate();
   const { pathname } = useLocation();

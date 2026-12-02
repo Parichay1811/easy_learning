@@ -1,0 +1,229 @@
+/* "Play now" (/play): the lesson's own game screen (ModulePlayer.module.css .stage),
+   full height (no navbar here), with white picture panels for the comfort
+   choices, the camera stop and the end. Phone first: one column, big buttons. */
+
+/* div.: wins over ModulePlayer's .stage whichever stylesheet loads last. */
+div.stage {
+  top: var(--banner-h, 0px);
+  padding-top: env(safe-area-inset-top);
+}
+
+.step {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+/* Room under a panel for the teacher's caption bar (VoiceBar) while she speaks. */
+.panelStep {
+  padding-bottom: calc(env(safe-area-inset-bottom) + 84px);
+}
+
+/* ── a panel ──────────────────────────────────────────────────────────── */
+.panel {
+  width: min(520px, calc(100% - 32px));
+  margin: auto;
+  padding: clamp(16px, 3vh, 26px) clamp(16px, 4vw, 26px);
+  border-radius: 28px;
+  background: #fff;
+  color: #1d3b66;
+  box-shadow: 0 6px 0 #c9d8ea, 0 24px 44px -20px rgba(0, 0, 0, 0.6);
+  display: flex;
+  flex-direction: column;
+  gap: clamp(10px, 1.8vh, 16px);
+  margin-block: clamp(12px, 3vh, 32px);
+}
+
+.panelHead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.panelTitle {
+  margin: 0;
+  font-size: clamp(1.35rem, calc(3.2vh * var(--lp-text-scale, 1)), 1.9rem);
+  font-weight: 800;
+  line-height: 1.15;
+  color: #1d3b66;
+}
+
+.kicker {
+  margin: 0 0 2px;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #a65f00;
+}
+
+.lead {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.small {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1.4;
+  color: #3d5072;
+  text-align: center;
+}
+
+/* ── the three comfort choices ───────────────────────────────────────── */
+.choice {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.choiceQ {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.choiceRow {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 60px;
+  padding: 8px 12px;
+  border: 3px solid #d3e2f2;
+  border-radius: 20px;
+  background: #f4f8fd;
+  color: #1d3b66;
+  font-family: inherit;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.15s, border-color 0.15s, background 0.15s;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.option:active { transform: scale(0.97); }
+.option:focus-visible { outline: 4px solid #0b4ea2; outline-offset: 2px; }
+
+.optionOn {
+  border-color: #ff8a3d;
+  background: #fff1e4;
+  box-shadow: 0 3px 0 #d9480f;
+}
+
+.optionPic {
+  flex: none;
+  font-size: 1.6rem;
+  line-height: 1;
+}
+
+.pic_big { font-size: 1.9rem; font-weight: 800; }
+.pic_small { font-size: 1.05rem; font-weight: 700; }
+
+.optionText {
+  min-width: 0;
+  line-height: 1.2;
+  text-align: start;
+}
+
+/* ── buttons ─────────────────────────────────────────────────────────── */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.actions > * { flex: 1 1 180px; }
+
+.primary,
+.secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 10px 20px;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 1.125rem;
+  font-weight: 800;
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.15s;
+}
+
+.primary {
+  border: none;
+  background: #c4410b;
+  box-shadow: 0 4px 0 #8a2d06;
+  color: #fff;
+}
+
+.primary:active { transform: translateY(3px); box-shadow: 0 1px 0 #8a2d06; }
+
+.secondary {
+  border: 3px solid #d3e2f2;
+  background: #fff;
+  color: #1d3b66;
+  font-size: 1rem;
+}
+
+.secondary:active { transform: scale(0.97); }
+.primary:focus-visible,
+.secondary:focus-visible { outline: 4px solid #0b4ea2; outline-offset: 3px; }
+
+/* ── the end ─────────────────────────────────────────────────────────── */
+.starRow {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  font-size: clamp(1.8rem, 5vh, 2.4rem);
+}
+
+.starOn { color: #f5b400; filter: drop-shadow(0 2px 0 #c98f00); }
+.starOff { color: #c9d4e3; }
+
+.adds {
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: #f4f8fd;
+}
+
+.addsTitle {
+  margin: 0 0 6px;
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.addsList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.addsList li { display: flex; gap: 8px; align-items: baseline; }
+.tick { flex: none; color: #2b8a3e; }
+
+@media (prefers-reduced-motion: reduce) {
+  .option, .primary, .secondary { transition: none; }
+}

@@ -68,6 +68,9 @@ let sessionSeq = 0
 
 export function startSession(meta) {
   const settings = getSettings()
+  // The "Play now" demo (client/src/play): the round is shown to the child and
+  // then forgotten. Nothing is kept for a later upload, nothing is sent.
+  const localOnly = Boolean(meta.localOnly)
   const startedAt = Date.now()
   const startPerf = performance.now()
 
@@ -260,8 +263,10 @@ export function startSession(meta) {
         points: session.pointsAwarded,
       })
 
-      persistLocal(session)
-      void upload(session)
+      if (!localOnly) {
+        persistLocal(session)
+        void upload(session)
+      }
       return session
     },
   }

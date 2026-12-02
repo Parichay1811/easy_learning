@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { basenameFor, routeLang } from "../../seo/routeLocale";
 import s from "./ManagedLogin.module.css";
 
 const API = (import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api").replace(/\/api\/?$/, "");
@@ -12,7 +13,8 @@ const EMOJI = Object.fromEntries(PICTURES.map(([id, e]) => [id, e]));
 
 // "I have a class code" (FND-011): a young child signs in with the code on their
 // card and three pictures, tapped in order. No email, no typing a password.
-export default function ManagedLogin({ onClose }) {
+// `next`: the page to open once signed in (a path of this site, from utils/returnTo.js).
+export default function ManagedLogin({ onClose, next: returnTo = null }) {
   const { t } = useTranslation();
   const T = (k, d, o) => t(`managedLogin.${k}`, { defaultValue: d, ...o });
   const [code, setCode] = useState("");
@@ -48,7 +50,7 @@ export default function ManagedLogin({ onClose }) {
       const d = await r.json().catch(() => ({}));
       if (r.ok && d.token) {
         localStorage.setItem("jwt_token", d.token);
-        window.location.assign("/home");
+        window.location.assign(returnTo ? `${basenameFor(routeLang) || ""}${returnTo}` : "/home");
         return;
       }
       setError(d.message || T("fail", "That didn't match. Try again!"));
