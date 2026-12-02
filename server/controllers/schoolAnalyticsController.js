@@ -19,12 +19,9 @@ const h = (fn) => async (req, res) => {
   }
 }
 
-// Optional models other features add later (tests). Feature detection, never a crash.
-function optionalModel(...paths) {
-  for (const p of paths) { try { return require(p) } catch { /* not built yet */ } }
-  return null
-}
-const testModel = () => optionalModel('../models/Test', '../models/tests/Test', '../models/admin/Test')
+// Teacher tests (TCH-030..): built, so always there. `testsAvailable` stays in the answers for
+// older clients that still ask.
+const testModel = () => require('../models/tests/Test')
 
 async function scopeOf(req, opts = {}) {
   const scope = await forAdmin(req.admin, opts)
@@ -208,14 +205,12 @@ const teachers = h(async (req) => {
     { $group: { _id: '$submittedByTutorId', uploads: { $sum: 1 }, questions: { $sum: '$rowCount' }, approved: { $sum: { $cond: [{ $eq: ['$status', 'approved'] }, '$rowCount', 0] } }, reviewed: { $sum: { $cond: [{ $ne: ['$status', 'pending'] }, '$rowCount', 0] } } } },
   ])
   const up = new Map(uploads.map((u) => [String(u._id), u]))
+  // Each teacher's tests in this school: archived ones left out, and how many are published.
   const Test = testModel()
-  const testCounts = new Map()
-  if (Test) {
-    try {
-      const rows = await Test.aggregate([{ $match: { orgId: { $in: [req.org._id, String(req.org._id)] } } }, { $group: { _id: '$ownerTutorId', n: { $sum: 1 } } }])
-      for (const r of rows) testCounts.set(String(r._id), r.n)
-    } catch { /* different shape: leave empty */ }
-  }
+  const testCounts = new Map((await Test.aggregate([
+    { $match: { orgId: String(req.org._id), status: { $ne: 'archived' } } },
+    { $group: { _id: '$ownerTutorId', n: { $sum: 1 }, published: { $sum: { $cond: [{ $eq: ['$status', 'published'] }, 1, 0] } } } },
+  ])).map((r) => [String(r._id), r]))
   const pooled = (map, emails) => {
     let a = 0, c = 0
     for (const e of emails) { const r = map.get(e); if (r) { a += r.answered || 0; c += r.correct || 0 } }
@@ -231,7 +226,7 @@ const teachers = h(async (req) => {
       engagement: g.engagement, activePct: g.activePct, minutesPerStudent: g.minutesPerLearner,
       accuracy: nowAcc, startingAccuracy: thenAcc, growth: nowAcc != null && thenAcc != null ? nowAcc - thenAcc : null,
       questions: u ? u.questions : 0, approvalRate: u && u.reviewed ? pct(u.approved, u.reviewed) : null,
-      tests: Test ? (testCounts.get(String(t._id)) || 0) : 0, testsAvailable: Boolean(Test),
+      tests: testCounts.get(String(t._id))?.n || 0, testsPublished: testCounts.get(String(t._id))?.published || 0, testsAvailable: true,
       markingTurnaround: null, parentReplyTime: null,
       lastActive: t.lastLoginAt || null, signedIn: t.authStatus === 'active',
     }
