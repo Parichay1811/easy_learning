@@ -57,6 +57,8 @@ const GamesPage = lazyPage(() => import("./pages/GamesPage"));
 // Learning together (friends, rounds together, my team, prizes) and the Shorts feed.
 const Together = lazyPage(() => import("./pages/together/Together"));
 const MatchRound = lazyPage(() => import("./pages/together/MatchRound"));
+// The puppy's story (PUP-001, PUP-003 to PUP-005, docs/learning/PUPPY-STORY.md).
+const PuppyPage = lazyPage(() => import("./puppy/PuppyPage"));
 const Shorts = lazyPage(() => import("./pages/shorts/Shorts"));
 const AITeacher = lazyPage(() => import("./pages/AITeacher"));
 const ContactUs = lazyPage(() => import("./pages/ContactUs"));
@@ -121,6 +123,7 @@ const ROUTES = (
     <Route path="/ai-teacher" element={<AITeacher />} />
     <Route path="/together" element={<Together />} />
     <Route path="/together/round/:id" element={<MatchRound />} />
+    <Route path="/puppy" element={<PuppyPage />} />
     <Route path="/shorts" element={<Shorts />} />
     {/* Camera (MediaPipe) games. `/games/ar/insights` is matched before the
         :gameId route so it cannot be swallowed as a game id. */}

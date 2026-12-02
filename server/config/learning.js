@@ -200,5 +200,25 @@ module.exports = {
   // Where a round was started from by the learner's own choice (?source= on the round): counted in
   // the evidence as `activity.chosen` (with challenge / discovery rounds and the daily discovery).
   CHOICE_SOURCES: ['next', 'welcome', 'journey', 'explore', 'challenge', 'discovery'],
+  // ── The puppy's story (PUP-001, docs/learning/PUPPY-STORY.md) ──────────────
+  // The puppy grows only from skills mastered (SkillMastery, mastery.isMastered). Nothing
+  // here may ever read dates, days in a row or minutes: a test fails if it does. What
+  // the puppy reached is kept (PuppyState), so a later miss never shrinks it.
+  puppy: {
+    // Stage s1 is where everyone starts; each later stage needs all of its conditions.
+    stages: [
+      { id: 's1', name: 'Tiny pup', mastered: 0, areas: 0 },
+      { id: 's2', name: 'Curious pup', mastered: 1, areas: 1 },
+      { id: 's3', name: 'Brave explorer', mastered: 4, areas: 2 },
+      { id: 's4', name: 'Clever companion', mastered: 10, areas: 4 },
+      { id: 's5', name: 'Hero dog', mastered: 20, areas: 4, wholeWorld: true },
+    ],
+    // A power (one per skill area) has a level from the skills mastered in that area.
+    powerLevels: [1, 3, 6], // >= 1 mastered -> level 1, >= 3 -> 2, >= 6 -> 3
+    // Chapter n of a world and skill area opens with this many skills mastered there.
+    chapterNeeds: { 1: 1, 2: 2, 3: 4 },
+    // The names a child picks from (a list, so no child types a real name or anything unkind).
+    names: ['Biscuit', 'Sunny', 'Pip', 'Maple', 'Comet', 'Noodle', 'Pepper', 'Toffee', 'Ziggy', 'Honey', 'Scout', 'Bramble'],
+  },
   limits: { goals: 10, goalText: 120, overrides: 30, misconceptions: 3, misconceptionText: 160, history: 26, rightItems: 6, journalWeeks: 26, discoveryLog: 30 },
 }

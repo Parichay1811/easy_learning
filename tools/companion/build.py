@@ -114,7 +114,8 @@ def key_clip(spec):
 
 
 def main():
-    sel = json.load(open(os.path.join(HERE, "selection.json")))
+    # COMPANION_SELECTION builds another set the same way (the story stages, growth clips).
+    sel = json.load(open(os.environ.get("COMPANION_SELECTION") or os.path.join(HERE, "selection.json")))
     width = sel.get("width", 480)
     pad = sel.get("pad", 16)
     os.makedirs(OUT, exist_ok=True)
@@ -166,7 +167,8 @@ def main():
         print(f"  {cid:10s} {len(rgba):4d} frames  {os.path.getsize(out) / 1024:6.1f} KB")
 
     # 3. Poster: the home pose (first frame of idle), transparent WebP, plus a 2x PNG for print.
-    home = cv2.resize(keyed["idle"][0][0][y0:y1, x0:x1], (width, height), interpolation=cv2.INTER_AREA)
+    first = keyed["idle"] if "idle" in keyed else next(iter(keyed.values()))
+    home = cv2.resize(first[0][0][y0:y1, x0:x1], (width, height), interpolation=cv2.INTER_AREA)
     cv2.imwrite(os.path.join(OUT, "poster.webp"), cv2.cvtColor(home, cv2.COLOR_RGBA2BGRA), [cv2.IMWRITE_WEBP_QUALITY, 90])
     manifest["poster"] = "poster.webp"
 

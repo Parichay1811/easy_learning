@@ -1,5 +1,6 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { saveData, useLiteMode } from "../utils/useLiteMode";
+import { savedStage, companionBase, STAGE_EVENT } from "../puppy/puppyApi";
 
 // Mount once, inside the router and outside the error boundary (the companion can
 // then come and comfort the learner on the error screen).
@@ -14,6 +15,14 @@ import { saveData, useLiteMode } from "../utils/useLiteMode";
 export default function CompanionStage() {
   const lite = useLiteMode();
   const on = !lite && !saveData() && typeof window !== "undefined" && !window.__LEARNIGO_NO_COMPANION__;
+  // The puppy's growth stage (PUP-003): a grown puppy plays its own clip set
+  // (public/companion/<stage>/). Remembered on this device; puppyApi announces changes.
+  const [stage, setStage] = useState(savedStage);
+  useEffect(() => {
+    const changed = (e) => setStage(e.detail);
+    window.addEventListener(STAGE_EVENT, changed);
+    return () => window.removeEventListener(STAGE_EVENT, changed);
+  }, []);
 
   useEffect(() => {
     if (!on) return undefined;
@@ -28,6 +37,7 @@ export default function CompanionStage() {
       .then(({ startCompanion }) => {
         if (gone) return;
         dog = startCompanion({
+          base: companionBase(stage),
           onState: (st) => {
             if (gone) return;
             if ("live" in st) root.companionLive = String(st.live);
@@ -47,7 +57,7 @@ export default function CompanionStage() {
       delete root.companionClip;
       delete root.companionBeat;
     };
-  }, [on]);
+  }, [on, stage]);
 
   return null;
 }

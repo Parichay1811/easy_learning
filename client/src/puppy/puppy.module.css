@@ -1,0 +1,218 @@
+/* "My puppy" (PUP-001, PUP-003 to PUP-005): the same toy-like white cards on the meadow
+   as Together (pages/together/Together.module.css). Movement is transforms and opacity
+   only; no backdrop blur. */
+
+.page {
+  position: fixed;
+  top: var(--nav-h, 64px);
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  overflow: hidden;
+  font-family: var(--d-font, "Fredoka", system-ui, sans-serif);
+  color: var(--d-ink, #1f2a44);
+}
+.shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(220, 239, 255, 0.72), rgba(242, 248, 255, 0.86));
+  pointer-events: none;
+}
+.scroll {
+  position: relative;
+  z-index: 1;
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.column {
+  max-width: 1040px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(10px, 1.8vh, 16px);
+  padding: clamp(10px, 1.8vh, 18px) max(16px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+
+/* ── Header ── */
+.hud { display: flex; align-items: center; gap: 12px; }
+.back {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 44px; min-width: 44px; padding: 6px 16px;
+  border: 2px solid #fff; border-radius: 999px; background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 3px 0 rgba(31, 64, 120, 0.14); color: var(--d-ink); cursor: pointer;
+}
+.hudIcon {
+  display: grid; place-items: center; width: 46px; height: 46px; border-radius: 16px;
+  background: linear-gradient(135deg, #f59f00, #e8590c); box-shadow: 0 4px 0 #a33f06; color: #fff; font-size: 1.3rem;
+}
+.hudTitle { margin: 0; font: 700 clamp(1.3rem, 3vw, 1.8rem)/1.15 var(--d-font); }
+
+/* ── Cards ── */
+.card {
+  position: relative;
+  min-width: 0;
+  margin: 0;
+  padding: clamp(14px, 2.2vw, 22px);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: rgba(255, 255, 255, 0.95);
+  border: 2px solid #fff;
+  border-radius: clamp(18px, 2.2vw, 26px);
+  box-shadow: 0 5px 0 rgba(31, 64, 120, 0.13), 0 18px 36px -22px rgba(31, 64, 120, 0.55);
+}
+.h2 { margin: 0; font: 700 clamp(1.05rem, 1.9vw, 1.3rem)/1.2 var(--d-font); }
+.h3 { margin: 6px 0 0; font: 700 1rem/1.2 var(--d-font); color: var(--d-muted, #5b6b85); }
+.small { margin: 0; color: var(--d-muted, #5b6b85); font-size: 0.92rem; line-height: 1.45; }
+
+/* ── The puppy ── */
+.hero { flex-direction: row; align-items: center; gap: clamp(12px, 3vw, 28px); flex-wrap: wrap; }
+.heroPic { width: clamp(140px, 26vw, 220px); height: auto; flex: none; filter: drop-shadow(0 8px 10px rgba(31, 64, 120, 0.25)); }
+.heroText { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.heroName { margin: 0; font: 700 clamp(1.5rem, 3.4vw, 2.1rem)/1.1 var(--d-font); }
+.stageBadge {
+  margin: 0; align-self: flex-start; padding: 4px 12px; border-radius: 999px;
+  background: #fff4e6; color: #a33f06; font-weight: 700; font-size: 0.95rem;
+}
+.next { margin: 0; line-height: 1.45; }
+.names { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.names .small { flex-basis: 100%; }
+.nameChip {
+  min-height: 44px; padding: 6px 16px; border: 0; border-radius: 999px; cursor: pointer;
+  background: #fff; box-shadow: inset 0 0 0 2px #d9e4f2, 0 2px 0 #d9e4f2;
+  font: 600 0.95rem var(--d-font); color: var(--d-ink);
+}
+.nameOn { background: #fff4e6; box-shadow: inset 0 0 0 2px #f59f00, 0 2px 0 #f59f00; }
+
+.stages { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.stage { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; font-size: 0.85rem; font-weight: 600; }
+.stage img { width: 100%; max-width: 110px; height: auto; }
+.stageLater img { filter: brightness(0) opacity(0.18); }
+.stageLater span { color: var(--d-muted, #5b6b85); }
+
+.powers { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+.power {
+  display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto auto; column-gap: 10px;
+  padding: 10px 12px; border-radius: 16px; background: #f5f8fd;
+}
+.powerIcon { grid-row: 1 / 4; font-size: 1.8rem; align-self: center; }
+.powerName { font-weight: 700; }
+.powerArea { font-size: 0.85rem; color: var(--d-muted, #5b6b85); }
+.powerDots { display: flex; gap: 6px; margin-top: 4px; }
+.powerDot { width: 14px; height: 14px; border-radius: 50%; background: #dbe4f0; }
+.powerDotOn { background: #f59f00; box-shadow: 0 0 0 2px #fff4e6; }
+
+/* ── Story ── */
+.world { display: flex; flex-direction: column; gap: 8px; }
+.chapters, .contests { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.contests { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.chapter, .contest {
+  position: relative; display: flex; flex-direction: column; gap: 4px; padding: 6px 6px 10px;
+  border: 0; border-radius: 16px; background: #fff; text-align: left; color: var(--d-ink);
+  box-shadow: inset 0 0 0 2px #d9e4f2, 0 3px 0 #d9e4f2; font-family: var(--d-font);
+}
+button.chapter, button.contest { cursor: pointer; transition: transform 0.14s ease; }
+button.chapter:active, button.contest:active { transform: translateY(2px); }
+.chapter img, .contest img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 11px; background: #eef2f8; }
+.chapterTitle { font-weight: 700; font-size: 0.95rem; line-height: 1.2; padding: 0 4px; }
+.chapterMeta { font-size: 0.82rem; color: var(--d-muted, #5b6b85); padding: 0 4px; display: flex; gap: 6px; align-items: center; }
+.contest .small { padding: 0 4px; }
+.newBadge { padding: 1px 8px; border-radius: 999px; background: #2f9e44; color: #fff; font-size: 0.75rem; }
+.locked { background: #f5f8fd; box-shadow: inset 0 0 0 2px #e3eaf4; justify-content: center; min-height: 140px; padding: 10px; }
+.lock { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: #e3eaf4; color: #7a8aa5; }
+.locked .small { font-size: 0.8rem; }
+
+/* ── Buttons ── */
+.primary, .secondary {
+  min-height: 48px; padding: 8px 22px; border: 0; border-radius: 999px; cursor: pointer;
+  font: 700 1.05rem var(--d-font); touch-action: manipulation;
+}
+.primary { background: linear-gradient(180deg, #f76707, #c2410c); box-shadow: 0 4px 0 #8a2d06; color: #fff; }
+.primary:active { transform: translateY(3px); box-shadow: 0 1px 0 #8a2d06; }
+.primary:disabled { opacity: 0.55; cursor: default; }
+.secondary { background: #eef2f8; color: var(--d-ink); }
+.link { align-self: flex-start; min-height: 44px; padding: 0 2px; border: 0; background: none; color: #1c7ed6; font: 600 0.95rem var(--d-font); text-decoration: underline; cursor: pointer; }
+.back:focus-visible, .nameChip:focus-visible, .chapter:focus-visible, .contest:focus-visible, .primary:focus-visible,
+.secondary:focus-visible, .link:focus-visible, .close:focus-visible, .hear:focus-visible, .playClip:focus-visible {
+  outline: 3px solid #1c7ed6; outline-offset: 3px;
+}
+
+/* ── Overlays: the growth moment and the chapter player ── */
+.overlay {
+  position: fixed; inset: 0; z-index: 60; display: grid; place-items: center;
+  padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+  background: rgba(20, 34, 60, 0.55);
+}
+.growCard, .player {
+  width: min(560px, 100%); max-height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; align-items: center;
+  padding: clamp(16px, 3vw, 26px); border-radius: 26px; background: #fff; box-shadow: 0 24px 48px -16px rgba(0, 0, 0, 0.4);
+  text-align: center;
+}
+.player { width: min(760px, 100%); align-items: stretch; text-align: left; }
+.growCanvas { width: min(320px, 70vw); aspect-ratio: 1; }
+.growPics { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.growBefore { width: min(120px, 28vw); opacity: 0.75; }
+.growAfter { width: min(180px, 40vw); }
+.growArrow { font-size: 2rem; color: #f59f00; }
+.growTitle { margin: 0; font: 700 clamp(1.4rem, 3.2vw, 1.9rem)/1.15 var(--d-font); }
+.growText { margin: 0; max-width: 40ch; line-height: 1.45; }
+
+.playerHead { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.playerTitle { margin: 0; font: 700 clamp(1.15rem, 2.6vw, 1.5rem)/1.2 var(--d-font); }
+.close {
+  flex: none; width: 44px; height: 44px; border: 0; border-radius: 50%; background: #eef2f8;
+  font-size: 1.6rem; line-height: 1; cursor: pointer; color: var(--d-ink);
+}
+.frame { position: relative; margin: 0; display: flex; flex-direction: column; gap: 10px; }
+.media { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 18px; background: #eef2f8; }
+.playClip {
+  position: absolute; top: calc(50% - 40px); left: calc(50% - 32px); width: 64px; height: 64px; border: 0; border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92); box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25); font-size: 1.6rem; color: #e8590c; cursor: pointer;
+}
+.caption { display: flex; align-items: flex-start; gap: 10px; font-size: clamp(1.05rem, 2.2vw, 1.25rem); line-height: 1.45; }
+.caption span { flex: 1; }
+.hear { flex: none; width: 44px; height: 44px; border: 0; border-radius: 50%; background: #fff4e6; font-size: 1.2rem; cursor: pointer; }
+.endCard { display: flex; flex-direction: column; gap: 10px; align-items: center; text-align: center; }
+.endPic { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 18px; }
+.endText { margin: 0; font-size: 1.2rem; font-weight: 600; }
+.playerNav { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.navButtons { display: flex; gap: 8px; margin-left: auto; }
+.dots { display: flex; gap: 6px; }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: #dbe4f0; }
+.dotOn { background: #f59f00; }
+
+@media (max-width: 560px) {
+  .stages { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+  .stage { font-size: 0.72rem; }
+  .hero { flex-direction: column; text-align: center; }
+  .heroText { align-items: center; }
+  .stageBadge, .link { align-self: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  button.chapter, button.contest, .primary { transition: none; }
+}
+
+/* ── The buddy race (PUP-005), in a round's result ── */
+.race { margin: 0; width: 100%; display: flex; flex-direction: column; gap: 6px; align-items: center; }
+.track {
+  position: relative; width: 100%; max-width: 420px; height: 112px; border-radius: 18px; overflow: hidden;
+  background: linear-gradient(180deg, #d3f9d8 0%, #b2f2bb 50%, #e8590c 50%, #e8590c 53%, #ffa8a8 53%, #ff8787 100%);
+}
+.flag { position: absolute; right: 10px; top: 10px; font-size: 1.8rem; }
+.runner { position: absolute; width: 62px; height: auto; left: calc(100% - 120px); animation: run 2.4s cubic-bezier(0.3, 0.7, 0.4, 1) both; }
+.runnerYou { bottom: 2px; }
+.runnerThem { bottom: 60px; width: 50px; left: calc(100% - 112px); animation-delay: 0.15s; }
+@keyframes run {
+  0% { transform: translateX(-300px) translateY(0); }
+  20% { transform: translateX(-240px) translateY(-6px); }
+  40% { transform: translateX(-170px) translateY(0); }
+  60% { transform: translateX(-100px) translateY(-6px); }
+  80% { transform: translateX(-35px) translateY(0); }
+  100% { transform: translateX(0) translateY(0); }
+}
+.raceCalm .runner, html[data-lite] .runner { animation: none; }
+.raceText { font-weight: 700; }
+@media (prefers-reduced-motion: reduce) { .runner { animation: none; } }

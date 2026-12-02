@@ -7,6 +7,7 @@ const validate = require('../services/learning/validate')
 const { validTz } = require('../analytics/record')
 
 const STATUSES = ['correct', 'close', 'incorrect', 'uncertain', 'ungraded']
+const puppy = require('../services/learning/puppy')
 const emailOf = (req) => String(req.user?.email || '').toLowerCase()
 const LANG_RE = /^[a-z]{2}(-[a-z]{2})?$/
 
@@ -15,6 +16,7 @@ const handle = (fn) => async (req, res) => {
     if (!emailOf(req)) return res.status(401).json({ success: false, message: 'Unauthorized' })
     await fn(req, res)
   } catch (err) {
+    if (err instanceof puppy.PuppyError) return res.status(err.status).json({ success: false, message: err.message, ...(err.code ? { code: err.code } : {}) })
     if (err instanceof actions.LearnError) return res.status(err.status).json({ success: false, message: err.message, ...(err.code ? { code: err.code } : {}) })
     if (err?.name === 'ValidationError' || err?.name === 'CastError') return res.status(400).json({ success: false, message: err.message })
     console.error('learn route error:', err)
@@ -188,7 +190,19 @@ const getCompanion = handle(async (req, res) => {
   res.json({ success: true, ...(await actions.companion(emailOf(req), req.user?.name)) })
 })
 
+// The puppy's story (PUP-001): GET the puppy; PUT its name; POST what was watched.
+const getPuppy = handle(async (req, res) => res.json({ success: true, puppy: await puppy.view(emailOf(req)) }))
+const putPuppyName = handle(async (req, res) => res.json({ success: true, puppy: await puppy.setName(emailOf(req), req.body?.name) }))
+const postPuppySeen = handle(async (req, res) => {
+  const b = req.body || {}
+  const stage = typeof b.stage === 'string' ? b.stage : undefined
+  const chapter = typeof b.chapter === 'string' ? b.chapter : undefined
+  if (stage === undefined && chapter === undefined) return res.status(400).json({ success: false, message: 'Send stage or chapter' })
+  res.json({ success: true, puppy: await puppy.markSeen(emailOf(req), { stage, chapter }) })
+})
+
 module.exports = {
+  getPuppy, putPuppyName, postPuppySeen,
   getProfile, putProfile, deleteProfile, answerSuggestion, getRound, getBaseline, postBaseline, getCompanion, handle, roundQuery,
   deleteResume, getWelcome, getNext, getDiscovery, getJourney, getDecisions,
 }

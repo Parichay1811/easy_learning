@@ -7,8 +7,12 @@ import { basename, extname } from "node:path";
 const API = "https://api.replicate.com/v1";
 
 function token() {
+  // tools/companion/.env (git-ignored, mode 600) may hold it, so a run needs no export.
+  if (!process.env.REPLICATE_API_TOKEN) {
+    try { process.loadEnvFile(new URL("./.env", import.meta.url)); } catch { /* no file */ }
+  }
   const t = process.env.REPLICATE_API_TOKEN;
-  if (!t) throw new Error("Set REPLICATE_API_TOKEN in the environment (never commit it).");
+  if (!t) throw new Error("Set REPLICATE_API_TOKEN in the environment or tools/companion/.env (never commit it).");
   return t;
 }
 
