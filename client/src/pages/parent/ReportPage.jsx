@@ -23,7 +23,7 @@ export function ParentReportPage() {
   const to = params.get("to") || iso(new Date());
   const [state, setState] = useState({ loading: true });
 
-  useEffect(() => { if (!parentUser && parentUser !== undefined) navigate("/parent-login"); }, [parentUser, navigate]);
+  useEffect(() => { if (!parentUser && parentUser !== undefined) navigate("/parent-login", { replace: true }); }, [parentUser, navigate]);
   useEffect(() => {
     if (!child) return;
     let live = true;

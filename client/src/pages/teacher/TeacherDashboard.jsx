@@ -72,7 +72,7 @@ const TeacherDashboard = () => {
   const [wsKey, setWsKey] = useState(0);
 
   useEffect(() => {
-    if (!teacherUser) navigate("/teacher-login");
+    if (!teacherUser) navigate("/teacher-login", { replace: true });
   }, [teacherUser, navigate]);
 
   const ws = useLoad(() => (token ? get("/workspace") : Promise.resolve({ ok: false })), [token, wsKey]);

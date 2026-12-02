@@ -29,6 +29,7 @@ import Footer from "./components/Footer/Footer";
 import CompanionStage from "./companion/CompanionStage";
 import OutboxNote from "./components/OutboxNote/OutboxNote";
 import SignedInGate from "./components/SignedInGate";
+import RequireRole from "./components/RequireRole";
 import { renewSessions, noteRoleForPath } from "./utils/session";
 import ViewAsBanner from "./components/ViewAs/ViewAsBanner";
 import StatusBanner from "./components/StatusBanner/StatusBanner";
@@ -159,20 +160,20 @@ const ROUTES = (
     <Route path="/parent-login" element={<SignedInGate role="parent"><ParentLogin /></SignedInGate>} />
     <Route path="/dashboard" element={<Dashboard />} />
     <Route path="/discovery" element={<Discovery />} />
-    <Route path="/admin-dashboard" element={<AdminDashboard />} />
-    <Route path="/admin-school/*" element={<SchoolApp />} />
-    <Route path="/superadmin-dashboard" element={<SuperAdminConsole />} />
-    <Route path="/superadmin-classic" element={<SuperAdminDashboard />} />
+    <Route path="/admin-dashboard" element={<RequireRole role="admin"><AdminDashboard /></RequireRole>} />
+    <Route path="/admin-school/*" element={<RequireRole role="admin"><SchoolApp /></RequireRole>} />
+    <Route path="/superadmin-dashboard" element={<RequireRole role="superadmin"><SuperAdminConsole /></RequireRole>} />
+    <Route path="/superadmin-classic" element={<RequireRole role="superadmin"><SuperAdminDashboard /></RequireRole>} />
     <Route path="/view-as" element={<ViewAsLanding />} />
     <Route path="/status" element={<StatusPage />} />
-    <Route path="/teacher-dashboard" element={<TeacherDashboard />} />
+    <Route path="/teacher-dashboard" element={<RequireRole role="teacher"><TeacherDashboard /></RequireRole>} />
     <Route path="/teach" element={<SoloSignup />} />
     <Route path="/join/:code" element={<JoinGroup />} />
     <Route path="/tutor/:slug" element={<TutorPage />} />
-    <Route path="/parent-dashboard" element={<ParentDashboard />} />
-    <Route path="/parent/report" element={<ParentReportPage />} />
+    <Route path="/parent-dashboard" element={<RequireRole role="parent"><ParentDashboard /></RequireRole>} />
+    <Route path="/parent/report" element={<RequireRole role="parent"><ParentReportPage /></RequireRole>} />
     <Route path="/shared-report/:token" element={<SharedReportPage />} />
-    <Route path="/teacher/tests/*" element={<TeacherTestsApp />} />
+    <Route path="/teacher/tests/*" element={<RequireRole role="teacher"><TeacherTestsApp /></RequireRole>} />
     <Route path="/test/:id" element={<TestPlayer />} />
     {DEV_PAGES && <Route path="/dev/dashboard-kit" element={<DashboardKit />} />}
     {DEV_PAGES && <Route path="/dev/comms" element={<CommsGallery />} />}

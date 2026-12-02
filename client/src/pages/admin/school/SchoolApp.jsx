@@ -134,7 +134,7 @@ export default function SchoolApp() {
 
   const logout = () => {
     try { localStorage.removeItem("admin_jwt"); } catch { /* ignore */ }
-    navigate("/admin-login");
+    navigate("/admin-login", { replace: true });
   };
 
   if (access.error) {
