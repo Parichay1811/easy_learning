@@ -146,7 +146,7 @@ All six are covered by **AIX-001**. The recommendation on the AI Teacher's scope
 
 Fix under **OPS-005**, and add an audit step to CI so this list cannot grow unseen.
 
-### 3.5 Children's data: three things to say plainly
+### 3.5 Children's data: four things to say plainly
 
 1. **Speaking questions send the child's voice to Google in Chrome.** The Speak module
    uses the browser's built-in speech recognition (`client/src/hooks/useSpeech.js`), and
@@ -159,6 +159,13 @@ Fix under **OPS-005**, and add an audit step to CI so this list cannot grow unse
 3. **Emotion recognition from a camera is prohibited in education settings under the EU
    AI Act** (Article 5(1)(f)). The camera games do not do this. Never add it, including
    as "engagement detection".
+4. **The puppy's pictures and clips are made with no child's data** (PUP-002). They
+   are generated ahead of time on Replicate from the developer's machine; no child's
+   name, photo, voice or drawing is ever sent, and the child's name is added in the app
+   as text and voice. The Replicate token lives only in `REPLICATE_API_TOKEN` in that
+   developer's environment: never in the repository (which is public), CI, the server or
+   a log. A token pasted into a chat, ticket or document counts as exposed: rotate it in
+   the Replicate account and use the new one.
 
 ### 3.6 Where security should be in six months
 

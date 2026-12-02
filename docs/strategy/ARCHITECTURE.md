@@ -290,6 +290,16 @@ until the new one is ready.
 
 **Turned down:** more generated video; a full game engine.
 
+**Revised, 2 December 2026.** The owner chose to build the puppy's growth and story
+with pictures and clips generated on Replicate, extending the pipeline that already
+makes today's companion (`tools/companion/`). That works because growth stages and
+chapters are fixed content: about 12 clips per stage and three pictures and a clip per
+chapter, generated once and reviewed (PUP-002 to PUP-004). What video still cannot do
+is show every item a child picks on every move, so worn items are overlays on stills in
+"my world" and the reward moment. The Rive rig stays the option if smooth moods and
+worn items in motion become important. Nothing is generated while a child uses the app,
+and nothing about a child is sent to Replicate.
+
 ### Decision 8: One evidence contract for every activity
 
 **Decide:** every activity that can show learning sends the same event:

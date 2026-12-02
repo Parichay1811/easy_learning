@@ -89,8 +89,19 @@ evidence for helping dyslexia. Keep offering the choice and make no clinical cla
 |---|---|---|---|---|---|
 | **Motion 14** with `LazyMotion` ([docs](https://motion.dev/docs/react-reduce-bundle-size)) | 14.14.0, 13 November 2026. The project is on framer-motion 12 | SPD-003. All interface motion | The full library is 131 KB in the first load today; the lazy form is about 5 KB + 24 KB | M · breaking changes from 12 are (U) | MIT · free |
 | **Rive** ([runtime docs](https://rive.app/docs/runtimes/web/web-js)) | Web runtime 2.40 | LOOP-004. The companion as one rigged character: moods, mouth movement, unlocked items, growth | Today's puppy is pre-made video and cannot change. One Rive file reacts to app state | M for code, plus an animator's time · runtime size (U); load after first paint | Runtime MIT. The editor is paid: free tier has 3 files and a splash; $9 per seat a month |
+| **Replicate** ([pricing](https://replicate.com/pricing), [data retention](https://replicate.com/docs/topics/predictions/data-retention)) | In use: `tools/companion/` already makes the puppy's clips with it | PUP-002. Runs the three models below from the developer's machine, never from the server or a child's session | One API for image, edit and video models; pay per run; no GPU to run | S · API outputs are deleted after one hour, so the pipeline copies them at once; 600 new predictions a minute, much less on low credit | Terms (1 April 2026): we own inputs and outputs and may use them commercially; outputs must not be passed off as made by people. Token in `REPLICATE_API_TOKEN`, never committed |
+| **`prunaai/p-image-edit`** ([model](https://replicate.com/prunaai/p-image-edit)) | Model page updated November 2026 | PUP-002, PUP-003. Every picture with the puppy, edited from the approved reference so it stays the same dog | Takes several images, so the reference puppy and a scene go in together (how many: (U)) | S · "under one second" (claim) | About $0.01 a run (page summary; no price table shown) · licence not shown: confirm with PrunaAI |
+| **`prunaai/z-image-turbo`** ([model](https://replicate.com/prunaai/z-image-turbo)) | 6B model from Tongyi-MAI, optimised by PrunaAI | PUP-002. Backgrounds, props and early sketches; text only, so never the puppy itself | Very cheap and fast for scenery | S · best at 1024×1024, 9 steps, guidance 0 (page) | $0.0025 up to 0.5 MP, $0.005 up to 1 MP, $0.01 up to 2 MP · Apache 2.0 (per the page) |
+| **`prunaai/p-video`** ([model](https://replicate.com/prunaai/p-video)) | In use in `tools/companion/` since November 2026 | PUP-002 to 005. 5-second clips from approved stills, with first and last frame set | Text, image or audio to video in one model; a draft mode for cheap previews | S · 1–10 s, 720p or 1080p, 24 or 48 fps; weak at multi-scene stories and extreme motion (page) | $0.02 a second at 720p, $0.005 in draft; $0.04 and $0.01 at 1080p · licence not shown: confirm with PrunaAI |
 | **dotLottie** ([repo](https://github.com/LottieFiles/dotlottie-web)) | Active | The fallback for the companion if Rive is not wanted; one-off celebration animations | Open format, many ready-made files | S–M | MIT · free |
 | **canvas-confetti** ([repo](https://github.com/catdad/canvas-confetti)) | 12.9k stars | LOOP-002. The reward moment | Runs in a worker | S · set `disableForReducedMotion` (it is off by default) | ISC · free |
+
+**Generated art, and what it does not replace.** The puppy's growth stages and story
+chapters are fixed content, so generating them ahead of time and reviewing them suits
+them well. Items the child puts on the puppy multiply with every clip, so they stay as
+overlays on stills (PUP-003); Rive remains the option if the companion later needs
+smooth moods and worn items in motion. No picture or clip carries words, so one set
+serves all 14 languages.
 
 **Sound.** `client/src/utils/sounds.js` already makes its sounds with the Web Audio API.
 Keep it; Howler would add a library for nothing.
@@ -329,6 +340,10 @@ Scores are 1 (poor) to 5 (excellent) for this product and this team.
 ---
 
 ## 10. Sources
+
+**Generated art (checked 2 December 2026)**
+- https://replicate.com/prunaai/p-image-edit, https://replicate.com/prunaai/z-image-turbo, https://replicate.com/prunaai/p-video
+- https://replicate.com/pricing, https://replicate.com/docs/topics/predictions/data-retention, https://replicate.com/docs/topics/predictions/rate-limits, https://replicate.com/terms
 
 **Speed and delivery**
 - https://react.dev/blog/2026/09/09/react-19-3

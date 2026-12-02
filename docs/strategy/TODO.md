@@ -12,9 +12,9 @@ Learnigo already has two backlogs, and both stay:
 - [docs/learning/GAME-ROADMAP.md](../learning/GAME-ROADMAP.md) plans the game (ids
   `G-`). It has 53 open items.
 
-This file covers what cuts across both: security, speed, the return loop, content, AI,
-operations and trust. Where an item here finishes an item there, the "Also closes"
-column says so. Tick both.
+This file covers what cuts across both: security, speed, the return loop and the
+puppy's story, content, AI, operations and trust. Where an item here finishes an item
+there, the "Also closes" column says so. Tick both.
 
 ## How to use it
 
@@ -61,6 +61,9 @@ column says so. Tick both.
 | LOOP-004 | A companion and a world that grow | P1 | L | G-104, G-204, G-205, G-206 |
 | LOOP-005 | Grown-ups bring children back | P1 | M | PAR-070, G-503, G-534, TCH-073 |
 | LOOP-006 | The first five minutes | P1 | M | G-604 |
+| PUP-001 | The puppy's story and how it grows | P1 | S–M | G-206 |
+| PUP-002 | Story pictures and clips, generated and reviewed | P1 | M | |
+| PUP-003 | The puppy grows on screen | P1 | M | |
 | CNT-001 | Enough questions | P1 | L | |
 | CNT-002 | A content pipeline with review | P1 | M | FND-042, SUP-030 |
 | UX-001 | Phone and layout pass on learner screens | P1 | S | |
@@ -70,6 +73,8 @@ column says so. Tick both.
 | UX-002 | One design system, three looks, dark mode | P2 | L | G-601, G-302, G-303, G-606 |
 | UX-003 | Accessibility programme | P2 | M | FND-091, G-605 |
 | UX-004 | World maps and story | P2 | L | G-201, G-203 |
+| PUP-004 | Story chapters: the puppy learns too | P2 | L | |
+| PUP-005 | Friendly puppy contests | P2 | M | |
 | UX-005 | Motion and sound system | P2 | M | G-105 |
 | UX-006 | Command palette and keys | P2 | S | |
 | UX-007 | Live updates instead of polling | P2 | M | |
@@ -617,6 +622,12 @@ column says so. Tick both.
   it returns, and the round shows once in the history.
 - **Tests:** A browser test in offline mode; a server test that the same key twice
   makes one record.
+- **Status (2 Dec 2026):** built, not deployed. Client `client/src/utils/outbox.js` (per
+  learner, `localStorage` rather than IndexedDB, capped at 2,000) behind the three
+  logging thunks, with `OutboxNote`; server `middleware/idempotent.js` and
+  `IdempotencyKey` (72-hour TTL) on log-session, log-answer and log-round. Tests:
+  `client/src/utils/outbox.test.mjs`, `server/test/integration/outbox.test.js`. Not done:
+  (4) one request per answer; camera sessions; a browser test in offline mode.
 - **Measure:** Answers that arrive more than a minute late (the outbox at work);
   double-counted answers: 0.
 
@@ -742,6 +753,13 @@ column says so. Tick both.
   with reduced motion; it passes an accessibility check.
 - **Tests:** Component tests; a reduced-motion screenshot; axe.
 - **Measure:** "Next quest" tapped on at least half of round ends; rounds per visit.
+- **Status (2 Dec 2026):** built, not deployed, except (3) the golden moment. The round
+  end shows what the child can do now (the engine's new `newlyMastered`), badges in
+  place, and the first of `/api/learn/next` as the main button; focus stays inside and
+  Escape goes back. "3 in a row!" (`components/Momentum`, `sfx.streak`). The Practice /
+  Warrior switch waits for three finished rounds (`utils/roundsPlayed.js`). Also built
+  from the delight list: keys 1–9 and A–D answer, Space reads aloud, H gives a hint.
+  Browser-checked; no component or axe test yet.
 
 ### - [ ] LOOP-003 · Today's adventure, one home `P1` `M–L`
 
@@ -983,6 +1001,130 @@ column says so. Tick both.
   forged "correct" for a wrong answer is recorded as wrong.
 - **Tests:** Integration tests for each case.
 - **Measure:** Requests refused by a schema, by route.
+
+### - [ ] PUP-001 · The puppy's story and how it grows `P1` `S–M`
+
+- **Do:** The storyline in [FEATURE_IDEAS.md](FEATURE_IDEAS.md#26-the-storyline-grow-your-puppy).
+  (1) A story bible in `docs/learning/PUPPY-STORY.md`: the five stages, the four powers
+  (Listen, Read, Write, Speak), the 36 chapters (3 worlds × 4 skills × 3) and what the
+  puppy learns in each, the puppy's look at each stage, and tone rules (never sad, hungry,
+  guilty or needy; never "I missed you"). (2) Growth rules in `server/config/learning.js`
+  on top of LOOP-001: the stage comes from skills mastered, each power from mastery in its
+  skill area. (3) A `CompanionState` per learner (stage, powers, chapters opened), always
+  recomputable from the evidence. (4) `GET /api/learn/companion`: stage, powers, chapters
+  open, and the next step ("Master 2 more skills to grow"). (5) Time away changes nothing;
+  after a gap the puppy wakes from a nap and recaps the last chapter.
+- **Problem:** The puppy is decoration. Nothing is unfinished and nothing grows, the two
+  strongest safe reasons to come back.
+- **Value:** A character that is the child's own and a story they want to see the end of;
+  growth a parent can see too.
+- **Use:** The LOOP-001 progression engine and the `Unlock` model from LOOP-004.
+- **Or:** Growth from stars. Simpler, but it rewards quantity, not learning.
+- **Needs:** LOOP-001. The owner approves the bible.
+- **Effort:** S–M.
+- **Risks:** Thresholds too slow (no growth in week one) or too fast (nothing left by
+  month two). Aim for the first stage change in the second or third visit; tune on the
+  demo learners.
+- **Done when:** Stage and powers come only from evidence; thirty days away leave them
+  unchanged; the bible is approved.
+- **Tests:** Unit tests for the rules, including the LOOP-004 guard that fails if any
+  rule reads dates, days in a row or minutes; an integration test that a learner away
+  for 30 days has the same stage and powers.
+- **Measure:** New learners whose puppy grows in their first week ≥ 70%.
+- **Status (2 Dec 2026):** built, not yet deployed. The bible is written
+  ([docs/learning/PUPPY-STORY.md](../learning/PUPPY-STORY.md)); rules in
+  `server/config/learning.js` (`puppy`) and `server/services/learning/puppy.js`; state in
+  `PuppyState` (in the learner's export and erasure); API `GET /api/learn/puppy`,
+  `PUT /api/learn/puppy/name`, `POST /api/learn/puppy/seen`. Tests:
+  `server/test/puppy.test.js` (including the no-time guard) and
+  `server/test/integration/puppy.test.js`. The thresholds still need tuning on real data.
+
+### - [ ] PUP-002 · Story pictures and clips, generated and reviewed `P1` `M`
+
+- **Do:** Extend the existing pipeline in `tools/companion/` (`replicate.mjs`,
+  `generate.mjs`, `poses.mjs`, `plates.mjs`, the matte scripts, `selection.json`).
+  (1) A `story.json` spec: per scene its id, stage, prompt, reference images, seed and
+  size. (2) Pictures with the puppy: `prunaai/p-image-edit`, always edited from the
+  approved reference puppy (`.work/home.png`) and the stage's approved still, so it is
+  the same dog in every picture. Backgrounds and props: `prunaai/z-image-turbo`, which is
+  text-only, so never for the puppy itself. (3) Clips: `prunaai/p-video` image-to-video
+  from approved stills, first and last frame set, 5 seconds, 720p, no audio; a draft pass
+  first ($0.005 a second), then the final ($0.02 a second). (4) Copy every output
+  straight away: Replicate deletes API outputs after one hour. Keep a sidecar JSON per
+  take (model, prompt, seed, prediction id, cost). (5) Contact sheets for review; only
+  takes approved in `selection.json` reach the site, encoded as today (480 px web video,
+  a poster still, WebP stills). (6) A `--budget` flag that stops a run when the estimate
+  passes it, and a `--plan` dry run that prints scenes and cost without calling the API.
+  (7) No words inside pictures or clips, so one set serves all 14 languages; narration
+  comes from the voice files (SPD-009).
+- **Problem:** Growth stages and 36 chapters need hundreds of consistent pictures and
+  clips; by hand that is months of an illustrator.
+- **Value:** The whole story for roughly $60–100 of generation (estimate below) plus review
+  time, and repeatable when the story changes.
+- **Use:** Replicate, with the three PrunaAI models above (prices from the model pages,
+  December 2026). The token is `REPLICATE_API_TOKEN` in the developer's own environment
+  only: never in the repository, CI, the server's `.env` or a log. Rotate any token
+  that has been pasted into a chat or ticket.
+- **Or:** `google/nano-banana` for edits, which `plates.mjs` uses today: compare both on
+  ten scenes and keep the better. An illustrator for the five stage portraits only.
+- **Needs:** Nothing to start the tooling; final art needs PUP-001's bible.
+- **Effort:** M.
+- **Risks:** (1) The puppy drifts (colour, markings, breed): always edit from the approved
+  reference, and reject takes that melt or turn away, as `selection.json` already
+  records. (2) `p-video` is weak at multi-scene stories and extreme motion (its own model
+  page): one scene and a small move per clip. (3) Licences: Replicate's terms give us
+  the outputs; `z-image-turbo` is Apache 2.0 per its page; no licence is shown for
+  `p-image-edit` or `p-video`, so confirm with PrunaAI before launch. (4) Replicate's
+  terms forbid passing outputs off as made by people: say on the About page that the
+  pictures are made with AI tools and checked by the team. (5) Nothing about a child
+  ever goes to Replicate: no name, photo, voice or drawing. The child's name appears in
+  the app as text and voice only.
+- **Done when:** One chapter (three stills, one clip) is generated, reviewed and on the
+  site, with its run log and cost recorded, and a second run with the same seeds gives
+  the same result.
+- **Tests:** The `--plan` dry run in CI on `story.json`; a validator that fails a scene
+  with no reference, seed or size.
+- **Measure:** Cost and takes per approved scene.
+- **Status (2 Dec 2026):** tooling done (`tools/companion/story.mjs`, `story.json`,
+  `story-selection.json`, `sheet.py`, `story-export.py`) and everything generated and
+  reviewed: 4 grown stages, 108 chapter pictures, 36 chapter clips, 3 contest scenes
+  and clips, 4 growth moments, 40 companion moves. About $10. Web-ready files are in
+  `tools/companion/.work/story/export/` (git-ignored). Still open: confirm the PrunaAI
+  licences; a CI check of `--plan`.
+- **Cost estimate:** stages: 5 × (stills about $0.25 + 12 clips × 5 s × 3 takes × $0.02 =
+  $3.60) ≈ $20. Chapters: 36 × (4 stills × 4 takes × $0.01 + backgrounds $0.04 + 2 clips
+  × 5 s × 3 takes × $0.02) ≈ $29. Contests ≈ $5. Drafts and retries roughly double it.
+
+### - [ ] PUP-003 · The puppy grows on screen `P1` `M`
+
+- **Do:** (1) For each of the five stages, generate the companion set the site already
+  uses (`tools/companion/clips.json`: idle, hello, cheer, talk, comfort, sleepy, point,
+  look left and right, walk, stand up, sit down), each stage edited from the one before
+  so it is clearly the same dog, older and bigger. (2) A growth moment: a short clip of
+  the puppy growing, then a card saying what it learned and which skills the child
+  mastered. (3) The companion loads only the current stage's clips. (4) Worn items from
+  LOOP-004 are drawn as overlays in "my world" and the reward moment, not baked into
+  video, so items do not multiply the clips.
+- **Problem:** Today there is one puppy, one size, forever.
+- **Value:** Progress the child can see and feel every time the app opens.
+- **Use:** The PUP-002 pipeline; the existing companion player and matte.
+- **Or:** A Rive rig ([Decision 7](ARCHITECTURE.md#decision-7-the-companion-becomes-a-rigged-character),
+  as first planned): smoother items and moods, but it needs an animator.
+- **Needs:** PUP-001, PUP-002.
+- **Effort:** M.
+- **Risks:** Weight: about 12 clips per stage. Keep a stage at 2 MB or less, load it after
+  the first screen, cache it offline (SPD-007); the growth clip loads only when due.
+- **Done when:** A demo learner who reaches a stage sees the growth moment, and the grown
+  puppy everywhere the companion appears.
+- **Tests:** A browser test of the growth moment; a size check per stage in the budget
+  job (SPD-008).
+- **Measure:** New learners who reach their first growth moment within three visits ≥ 70%.
+- **Status (2 Dec 2026):** built, not yet deployed. Clip sets for s2 to s5 in
+  `client/public/companion/<stage>/`; the companion plays the learner's stage
+  (`client/src/companion/CompanionStage.jsx`); the growth moment is
+  `client/src/puppy/GrowthMoment.jsx`, shown on "My puppy" (`/puppy`) and announced by a
+  shortcut on Home. Worn items (LOOP-004) are not built. Browser-checked on phone and
+  desktop; no automated browser test yet.
 
 ---
 
@@ -1351,6 +1493,53 @@ grouped. Expand an item to the full form above before starting it.
 - **Done when · tests · measure:** No missing string in any language · a CI check ·
   share of strings reviewed by a native speaker, by language.
 
+### - [ ] PUP-004 · Story chapters: the puppy learns too `P2` `L`
+
+- **Do:** The 36 chapters of the bible (PUP-001): in each, the puppy learns what the
+  child just learned (hearing rhymes, reading a sign, writing its name with a paw, saying
+  a hard word clearly). Each chapter is three stills and one 5-second clip from PUP-002,
+  narrated from voice files in all 14 languages, with no words in the pictures. A chapter
+  opens when its skill is mastered, never on a date; it ends at a good place to stop and
+  never plays the next one on its own. They are the chapter cards of UX-004.
+- **Problem · value:** There is no story to finish. This is the "unfinished, and I care
+  how it ends" reason to come back.
+- **Use · or:** The PUP-002 pipeline and CNT-002's review · or hand-drawn chapters.
+- **Needs · effort · risks:** PUP-001 to 003, UX-004, SPD-009 · L · review load (about two
+  to three days per world); a scene that shows something wrong, so a teacher checks each
+  chapter too.
+- **Done when · tests · measure:** One world's 12 chapters are live in 14 languages ·
+  browser test that a chapter opens after its skill is mastered and not before · chapters
+  watched to the end; skills mastered in the following week.
+- **Status (2 Dec 2026):** built for all 36 chapters, not yet deployed: "My puppy"
+  (`client/src/puppy/PuppyPage.jsx`) lists them by world, and `ChapterPlayer.jsx` shows
+  the three pictures with lines read aloud and the clip. The page's words are in all 14
+  languages; the chapters' own lines are English only so far (`client/src/puppy/story.js`,
+  keys `puppy.ch.*`), for CNT-005. Not yet on the world maps (UX-004).
+
+### - [ ] PUP-005 · Friendly puppy contests `P2` `M`
+
+- **Do:** Contests between the puppies of friends and classmates the family allowed,
+  built on Together (`server/services/social/`). (1) A buddy race: two friends answer the
+  same round and each puppy runs with its child's right answers. (2) A team relay: a
+  class or team fills one track and every puppy's powers add up. (3) A puppy show run by
+  the teacher: each puppy shows a power it learned. A race has a winner on the day; no
+  ranking is stored or shown, nothing is lost by losing, and each card shows the child's
+  own best. A parent switch turns contests off.
+- **Problem · value:** Competing with friends pulls children in, and Together already
+  has friends and teams. This makes it about the puppy, inside the rule against
+  leaderboards of children.
+- **Use · or:** Together rounds · or team contests only, with no head-to-head.
+- **Needs · effort · risks:** PUP-003, Together · M · a slower child shamed: no ranks, no
+  names on any shared list, the loser's card leads with their own best.
+- **Done when · tests · measure:** Two demo friends race and both get a finish card · an
+  integration test that no endpoint returns a ranking of children · contests played per
+  week; the grown-ups' guardrail question.
+- **Status (2 Dec 2026):** the buddy race is built, not yet deployed: a finished round
+  with a friend shows both children's puppies, each at its own stage, reaching the flag
+  (`client/src/puppy/PuppyRace.jsx`; stages from `server/services/social/matches.js`).
+  The team relay and the puppy show have their pictures and a card on "My puppy" but
+  no game yet; no parent switch yet.
+
 ---
 
 ## P3: competitive differentiation
@@ -1399,6 +1588,10 @@ grouped. Expand an item to the full form above before starting it.
   only between questions.
 - **Done when · tests · measure:** Both offers appear at the right moments and can be
   declined · unit tests for the triggers · rounds finished after a break is taken.
+- **Status (2 Dec 2026):** built, not deployed: `utils/breakTriggers.js` (tested in
+  `breakTriggers.test.mjs`) and `components/BreakCard`, offered from the round player
+  (never in Warrior rounds), in 14 languages. The companion cheers along; it has no
+  stretch animation of its own yet.
 
 ### - [ ] LOOP-007 · Teach the puppy `P3` `M`
 

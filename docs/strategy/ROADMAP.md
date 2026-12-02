@@ -51,23 +51,24 @@ gantt
 
 ## 2. How long this really takes
 
-The backlog has 84 items. Adding up the effort estimates:
+The backlog has 89 items. Adding up the effort estimates:
 
 | Priority | Items | Work, for one developer with a coding agent |
 |---|---|---|
 | P0 | 14 | about 10–14 weeks |
-| P1 | 20 | about 30–35 weeks |
-| P2 | 24 | about 35–45 weeks |
+| P1 | 23 | about 34–40 weeks |
+| P2 | 26 | about 40–52 weeks |
 | P3 | 11 | about 20–25 weeks |
 | P4 and P5 | 15 | only when asked for, or as experiments |
 
-So P0 and P1 together are roughly ten months for one person, or five to six months for
+So P0 and P1 together are roughly eleven months for one person, or six months for
 two working on the two tracks in section 3. The dates above assume two. With one
 person, double them, and protect Phase 1 and the first half of Phase 2 above all else.
 
 Some work is not engineering and runs on the calendar: signatures (BIZ-004), legal
-review (CMP-002), an animator (LOOP-004), reviewers for translations (CNT-005), and a
-study (CMP-003). Start each early, because none can be hurried at the end.
+review (CMP-002), an animator (LOOP-004), a person to review every generated picture
+and clip of the puppy's story (PUP-002 to 004), reviewers for translations (CNT-005),
+and a study (CMP-003). Start each early, because none can be hurried at the end.
 
 ---
 
@@ -80,8 +81,8 @@ separate worktree) rarely collide.
 |---|---|---|
 | **Files** | `server/` middleware, auth, jobs; Nginx; CI; `client/src/api/`; the build | `server/services/learning/`; `client/src/pages/` for learners; `client/src/components/`; content |
 | **Phase 1** | SEC-001, 002, 003, 004 · OPS-001, 002, 005 · SPD-001 · QA-001 · CMP-001 | AIX-001 · OPS-008 · CMP-002 (drafting) · BIZ-004 |
-| **Phase 2** | SPD-002 to 009 · OPS-003 · SEC-005, 006 · BIZ-001 | LOOP-001, 002, 003, 005, 006 · CNT-001, 002 · UX-001 |
-| **Phase 3** | SEC-007 · OPS-004 · DATA-003 · UX-007 · QA-002 · SPD-010, 011 | LOOP-004 · UX-002 to 006 · AIX-002 · CNT-005 |
+| **Phase 2** | SPD-002 to 009 · OPS-003 · SEC-005, 006 · BIZ-001 | LOOP-001, 002, 003, 005, 006 · PUP-001, 002 · CNT-001, 002 · UX-001 |
+| **Phase 3** | SEC-007 · OPS-004 · DATA-003 · UX-007 · QA-002 · SPD-010, 011 | LOOP-004 · PUP-003, 004, 005 · UX-002 to 006 · AIX-002 · CNT-005 |
 | **Shared files, edit with care** | `client/src/App.jsx`, `server/server.js`, the navbar | the same |
 
 ---
@@ -127,8 +128,8 @@ separate worktree) rarely collide.
 
 | Order | Track A | Track B |
 |---|---|---|
-| 1 | SPD-008 (budgets first, so every later gain is kept) · SPD-004 · SPD-003 | LOOP-001 (the spine everything else needs) · UX-001 |
-| 2 | SPD-002 · OPS-003 | LOOP-002 · CNT-002 |
+| 1 | SPD-008 (budgets first, so every later gain is kept) · SPD-004 · SPD-003 | LOOP-001 (the spine everything else needs) · UX-001 · PUP-002 tooling (it needs nothing) |
+| 2 | SPD-002 · OPS-003 | LOOP-002 · CNT-002 · PUP-001 (the story bible and growth rules) |
 | 3 | SPD-005 (learner area) | LOOP-003 · CNT-001 |
 | 4 | SPD-006 · SPD-009 | LOOP-006 |
 | 5 | SPD-007 · SEC-005 · SEC-006 | LOOP-005 |
@@ -153,18 +154,21 @@ separate worktree) rarely collide.
 |---|---|---|
 | 1 | QA-002 | Screenshot tests first: the design-system work is safe only behind them |
 | 2 | UX-002 | Tokens, one kit, retire the two legacy consoles |
-| 3 | LOOP-004 | Needs the animator booked in Phase 2 |
+| 3 | LOOP-004 · PUP-003 | The puppy grows on screen; worn items are overlays. Book the animator only if the Rive option is kept |
 | 4 | UX-003 · CNT-005 | Accessibility and translation quality |
 | 5 | AIX-002 | Read-along, on the voice files from SPD-009 |
 | 6 | SEC-007, then UX-007 | Cookies first; live updates need them |
-| 7 | UX-005 · UX-006 · UX-004 (one world) | Motion, shortcuts, the first explorable map |
+| 7 | UX-005 · UX-006 · UX-004 (one world) · PUP-004 (that world's 12 chapters) | Motion, shortcuts, the first explorable map and its story |
+| 8 | PUP-005 | Friendly puppy contests, on Together |
 | Alongside | OPS-004 · DATA-003 · OPS-006 · OPS-007 · SPD-010 · SPD-011 | |
 
 **Leaves the phase when:**
 
 - No hard-coded colour outside the token files; both legacy consoles are gone.
 - No serious accessibility finding on the 15 key screens.
-- 60% of new learners customise their companion in week one.
+- 60% of new learners customise their companion in week one, and 70% see it grow
+  within three visits.
+- One world's story chapters are live in all 14 languages.
 - No sign-in token in `localStorage`.
 
 ### Phase 4: Smarter
@@ -251,6 +255,12 @@ flowchart TB
   AIX5 --> MOV2["MOV-002 Answer by moving"]
   AIX5 --> MOV1["MOV-001 Projector mode"]
   L4 --> L7["LOOP-007 Teach the puppy"]
+  L1 --> P1["PUP-001 Puppy story and growth"]
+  P2["PUP-002 Generated, reviewed art"] --> P3["PUP-003 Puppy grows on screen"]
+  P1 --> P3
+  P3 --> P4["PUP-004 Story chapters"]
+  UX4 --> P4
+  P3 --> P5["PUP-005 Puppy contests"]
   CNT2["CNT-002 Content pipeline"] --> CNT1["CNT-001 Enough questions"]
   CNT2 --> AIX4["AIX-004 Stories"]
   OPS8["OPS-008 Measure return"] --> L3

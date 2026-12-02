@@ -137,6 +137,56 @@ None of this can be improved without measuring it, and today nothing measures it
 
 If return goes up and a guardrail gets worse, the change is rolled back.
 
+### 2.6 The storyline: grow your puppy
+
+*Added 2 December 2026 at the owner's request.* This gives the return loop its story:
+the companion puppy is the child's own, it grows as the child learns, and it learns
+what the child learns.
+
+**The story in one paragraph.** A small puppy arrives and the child names it. Every
+skill the child masters, the puppy learns too: it learns to hear rhymes when the child
+does, to read a sign, to write its name with a paw, to say a hard word clearly. The more
+the child achieves, the bigger and more capable the puppy grows, through five stages
+from a tiny pup to a grown hero dog. Each world tells its part of the story in short
+chapters, and the next chapter opens when the child has learned what it needs.
+
+| Part | How it works | Backlog |
+|---|---|---|
+| **Growth** | Five stages. A stage is reached by skills mastered, from the evidence the engine already records, never by days, minutes or stars bought | PUP-001, PUP-003 |
+| **Powers** | One power per skill area, each growing with mastery there: big ears (Listen), a glowing book (Read), a paw-pencil (Write), a clear bark (Speak). Powers show in contests and in the story | PUP-001 |
+| **Chapters** | 3 worlds × 4 skills × 3 chapters = 36 short chapters: three pictures and one 5-second clip of the puppy learning, narrated in the child's language. They open with progress, end at a good place to stop, and never play the next one on their own | PUP-004 |
+| **Growth moment** | When a stage is reached: a short clip of the puppy growing, then "Your puppy grew! It learned to read signs because you mastered *sh* words" | PUP-003 |
+| **Competing with others** | Friendly contests with friends and classmates the family allowed (section 3.4): a buddy race, a team relay, a puppy show. A race has a winner on the day; no ranking is kept, nothing is lost by losing, and each child's card shows their own best | PUP-005 |
+| **Pictures and video** | Generated ahead of time with Replicate (`prunaai/p-image-edit`, `prunaai/z-image-turbo`, `prunaai/p-video`), reviewed by a person, then served as files. Nothing is generated while a child is using the app | PUP-002 |
+
+**When the child skips days.** The owner asked for the puppy to become less powerful
+when days are skipped. This plan recommends against it and does not include it:
+
+| | Owner's proposal | Adopted instead |
+|---|---|---|
+| Skipped days | The puppy loses power | The puppy naps. Size, powers and items are never taken away |
+| Coming back | The child earns back what was lost | The puppy wakes up glad, recaps the last chapter ("Last time we learned to read signs!") and the visit starts as usual |
+| Why | It is meant to bring children back every day | It brings them back for the story and the puppy, without loss or guilt |
+
+The reasons:
+
+1. **It is the mechanic the rules name.** The European Commission's Kids Act proposal
+   lists streaks that penalise absence among the practices to ban, and the UK
+   Children's Code (standard 13, nudge techniques) is against designs that push
+   children to stay or return. A companion that weakens while the child is away works
+   the same way as a streak that resets.
+2. **The children it would hurt most are Learnigo's.** Loss aversion turns into worry
+   for many children with ADHD or anxiety. A young child rarely controls which days they
+   can play: illness, holidays and family plans decide.
+3. **It contradicts the plan's own rules.** "A companion that is sad or hungry when the
+   child is away" and "a daily streak" are already rejected (section 6.4), and LOOP-004
+   has a test that fails if any unlock rule reads dates or days in a row.
+4. **Parents and schools buy Learnigo.** A product that makes children anxious about
+   missing a day is easy to criticise in a review, and hard to sell to a school.
+
+If the owner still wants it, get legal advice first and make it a family setting that
+is off by default. The rest of the storyline does not depend on it.
+
 ---
 
 ## 3. The catalogue
@@ -191,6 +241,8 @@ Status: **Built**, **Part** (partly built) or **New**.
 |---|---|---|---|
 | **Answer by moving** | Any multiple-choice question from the bank can be answered by reaching for it on camera. The 1,970 questions become movement games, and children who need to move can learn that way | New | MOV-002 |
 | **Classroom projector mode** | A teacher runs a camera game on the class screen with no pupil accounts: a movement break that teaches | New | MOV-001 |
+| **Grow your puppy** | The puppy grows through five stages and gains a power for each skill area as the child masters skills; it never shrinks. Its story moves on in chapters where it learns what the child learned | New | PUP-001, PUP-003, PUP-004 |
+| **Friendly puppy contests** | A buddy race, a team relay and a puppy show with friends and classmates the family allowed. A winner on the day, no ranking kept, nothing lost | New | PUP-005 |
 | **Teach the puppy** | After mastering a skill, the child "teaches" it to the companion by explaining and correcting its mistakes. Teaching is one of the strongest ways to learn | New | LOOP-007 |
 | Movement breaks inside lessons | After a few questions, a 30-second stretch with the companion; no camera needed | New | MOV-003 |
 | A calm corner | A breathing exercise with the puppy, offered after three misses in a row. Triggered by answers, never by reading the child's face | New | MOV-003 |
@@ -310,6 +362,7 @@ The weights favour what a user feels and what the team can actually finish.
 |---|---|---|---|---|---|---|---|---|---|---|
 | Fix-first security | SEC-001–003 | 9 | 1 | 3 | 10 | 8 | 10 | 9 | 9 | **7.8** |
 | The reward moment | LOOP-002 | 9 | 5 | 6 | 9 | 9 | 8 | 7 | 8 | **7.8** |
+| The puppy grows with the child | PUP-001, PUP-003 | 9 | 7 | 8 | 7 | 8 | 9 | 5 | 5 | **7.5** |
 | Today's adventure, one home | LOOP-003 | 9 | 6 | 7 | 7 | 8 | 9 | 5 | 6 | **7.4** |
 | Answer by moving | MOV-002 | 8 | 9 | 9 | 6 | 8 | 8 | 5 | 6 | **7.4** |
 | Delivery settings | SPD-001 | 7 | 1 | 3 | 10 | 9 | 8 | 10 | 9 | **7.3** |
@@ -329,8 +382,11 @@ The weights favour what a user feels and what the team can actually finish.
 | Never lose an answer | SPD-006 | 8 | 3 | 5 | 7 | 8 | 9 | 6 | 6 | **6.8** |
 | Measure return and learning | OPS-008 | 6 | 2 | 4 | 9 | 8 | 10 | 7 | 7 | **6.8** |
 | Teach the puppy | LOOP-007 | 7 | 8 | 7 | 7 | 8 | 7 | 5 | 6 | **6.8** |
+| Generated story art, reviewed | PUP-002 | 6 | 4 | 6 | 8 | 9 | 8 | 7 | 6 | **6.8** |
 | Evidence programme | CMP-003 | 6 | 3 | 9 | 6 | 8 | 10 | 4 | 7 | **6.7** |
+| Story chapters: the puppy learns too | PUP-004 | 8 | 7 | 7 | 6 | 8 | 8 | 4 | 5 | **6.7** |
 | A content pipeline with review | CNT-002 | 7 | 4 | 6 | 7 | 8 | 9 | 5 | 5 | **6.6** |
+| Friendly puppy contests | PUP-005 | 7 | 6 | 6 | 7 | 8 | 7 | 6 | 6 | **6.6** |
 | Installable, with an offline shell | SPD-007 | 7 | 3 | 5 | 7 | 9 | 8 | 6 | 6 | **6.5** |
 | Better scheduling of reviews | AIX-006 | 6 | 5 | 5 | 7 | 9 | 8 | 6 | 7 | **6.5** |
 | On-device reading coach | MOON-001 | 9 | 10 | 9 | 3 | 7 | 9 | 1 | 3 | **6.5** |
@@ -368,8 +424,10 @@ content pipeline · ship from CI · one API client · one account per person (la
 schedule it after the first two phases).
 
 **The differentiators worth the effort.**
-Today's adventure · answer by moving · read-along · classroom projector mode · a
-companion and a world that grow · teach the puppy · camera games count.
+Today's adventure · the puppy grows with the child · answer by moving · read-along ·
+classroom projector mode · a companion and a world that grow · teach the puppy · camera
+games count. The puppy's story chapters and friendly contests follow once the puppy can
+grow.
 
 **High-risk experiments: try small, with a clear test for stopping.**
 The on-device reading coach · move together · speaking on the device · stories made
@@ -394,6 +452,7 @@ law or both.
 | Leaderboards of children | A written Learnigo rule; evidence of harm to those at the bottom |
 | Coins, a shop, mystery boxes | A written Learnigo rule; named as risks to minors by the European Commission |
 | A companion that is sad or hungry when the child is away | Guilt as a mechanic |
+| A puppy that loses power or size when days are skipped | Penalises absence, like a streak; the owner asked for it, and section 2.6 explains why it is left out |
 | Rewards for minutes played | Rewards time, not learning; the UK code forbids rewarding longer play |
 | Autoplay of the next short or the next round | Already avoided; keep it that way |
 | An AI Teacher with a memory of the child, a persona and "I" statements | England's product-safety standards and the Kids Act proposal both rule out implied personhood and emotional dependence |
