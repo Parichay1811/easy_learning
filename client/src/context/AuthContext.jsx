@@ -61,7 +61,10 @@ function readStoredJWTUser() {
 
 export const AuthProvider = ({ children }) => {
   // user shape: { uid, email, name, photoURL, authType: 'firebase' | 'jwt' }
-  const [user, setUser] = useState(readStoredJWTUser);
+  // undefined = not known yet (Firebase is still saying whether a Google sign-in is active).
+  // Without Firebase (a build with no VITE_FIREBASE_API_KEY) nothing else will answer: no
+  // email session means signed out (null) at once, or pages wait on "Loading…" for ever.
+  const [user, setUser] = useState(() => readStoredJWTUser() ?? (auth ? undefined : null));
 
   useEffect(() => {
     if (!auth) return undefined; // Firebase not configured: only email / JWT sign-in works
