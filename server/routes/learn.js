@@ -20,5 +20,9 @@ router.get('/decisions', c.getDecisions)
 router.get('/baseline', c.getBaseline)
 router.post('/baseline', c.postBaseline)
 router.get('/companion', c.getCompanion)
+// The puppy's story (PUP-001, docs/learning/PUPPY-STORY.md)
+router.get('/puppy', c.getPuppy)
+router.put('/puppy/name', c.putPuppyName)
+router.post('/puppy/seen', c.postPuppySeen)
 
 module.exports = router

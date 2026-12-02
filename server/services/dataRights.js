@@ -28,6 +28,7 @@ function mainCollections() {
     learningProfile: require('../models/learning/LearnerProfile'),
     skillMastery: require('../models/learning/SkillMastery'),
     learningDecisions: require('../models/learning/LearningDecision'),
+    puppy: require('../models/learning/PuppyState'), // the puppy's story (PUP-001)
     // Learning together and Shorts (services/social, services/shorts): the player card, prizes, interests.
     playerCard: require('../models/social/PlayerCard'),
     socialAwards: require('../models/social/SocialAward'),

@@ -28,6 +28,7 @@ const { standing, SocialError, lower } = require('./guard')
 const { ensureCard, publicView, cardsFor } = require('./cards')
 const { areFriends } = require('./friends')
 const awards = require('./awards')
+const puppy = require('../learning/puppy')
 
 const DAY = 86400000
 const isId = (v) => /^[a-f0-9]{24}$/i.test(String(v))
@@ -191,7 +192,7 @@ async function submit(meEmail, id, { results } = {}) {
   const m = await mineById(me, id)
   const p = m.players.find((x) => x.email === me)
   if (!p) throw new SocialError(404, 'Round not found')
-  if (p.playedAt) return view(m, me, await cardsFor(m.emails))
+  if (p.playedAt) return view(m, me, await cardsFor(m.emails), await puppy.stagesOf(m.emails))
   if (!Array.isArray(results)) throw new SocialError(400, 'results must be a list')
   const ids = new Set(m.items.map((x) => String(x.q)))
   const seen = new Set()
@@ -208,12 +209,12 @@ async function submit(meEmail, id, { results } = {}) {
   if (both) { m.status = 'done'; m.doneAt = new Date(); m.expiresAt = new Date(Date.now() + 180 * DAY) }
   await m.save()
   if (both) await settle(m)
-  return view(m, me, await cardsFor(m.emails))
+  return view(m, me, await cardsFor(m.emails), await puppy.stagesOf(m.emails))
 }
 
 // One round as a learner sees it. The other learner's stars stay hidden until I have played
 // (nothing to chase), and a mystery partner is a nickname and a picture, nothing else.
-function view(m, me, cards) {
+function view(m, me, cards, pups = {}) {
   const mine = m.players.find((p) => p.email === me) || null
   const other = m.players.find((p) => p.email !== me) || null
   const played = Boolean(mine?.playedAt)
@@ -226,6 +227,9 @@ function view(m, me, cards) {
     you: publicView(cards.get(me)),
     with: other ? publicView(cards.get(other.email), { name: m.kind !== 'mystery' }) : null,
     me: played ? { stars: mine.stars, total: mine.total, firstTry: mine.firstTry } : null,
+    // Each player's puppy stage (PUP-005 buddy race): the race shows both puppies reaching
+    // the finish. Only the stage, never a name or anything else about the other child.
+    puppies: { you: pups[me]?.stage || 's1', with: other ? pups[other.email]?.stage || 's1' : null },
   }
   if (done && other) {
     out.them = { stars: other.stars, total: other.total }
@@ -242,7 +246,8 @@ async function list(meEmail) {
   const me = lower(meEmail)
   const rows = await BuddyMatch.find({ emails: me }).sort({ createdAt: -1 }).limit(40)
   const cards = await cardsFor(rows.flatMap((m) => m.emails))
-  const all = rows.map((m) => view(m, me, cards))
+  const pups = await puppy.stagesOf([...new Set(rows.flatMap((m) => m.emails))])
+  const all = rows.map((m) => view(m, me, cards, pups))
   return {
     yourTurn: all.filter((m) => m.status === 'your_turn'),
     waiting: all.filter((m) => m.status === 'waiting'),
@@ -253,7 +258,7 @@ async function list(meEmail) {
 async function get(meEmail, id) {
   const me = lower(meEmail)
   const m = await mineById(me, id)
-  return view(m, me, await cardsFor(m.emails))
+  return view(m, me, await cardsFor(m.emails), await puppy.stagesOf(m.emails))
 }
 
 // For a grown-up: what was played with whom, and how it went (no answers).

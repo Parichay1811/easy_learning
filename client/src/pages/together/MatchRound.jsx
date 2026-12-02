@@ -19,6 +19,7 @@ import { tg } from "./api";
 import { Avatar } from "./Together";
 import { STICKERS, words } from "./words";
 import s from "./MatchRound.module.css";
+import PuppyRace from "../../puppy/PuppyRace";
 import { useGuide } from "../../components/guide/useGuide";
 import { nudgeGuide } from "../../components/guide/nudge";
 
@@ -222,6 +223,8 @@ function Result({ match, w, t, calm, onBack, onAgain }) {
             <p className={s.sub}>{friend ? t("together.result.waitFriend", { defaultValue: "Now it is {{name}}'s turn. You will see how you did together when they have played.", name }) : t("together.result.waitMystery", "Your round is waiting for a mystery explorer. You will see the result when someone has played it.")}</p>
           </>
         )}
+
+        {done && friend && match.puppies?.with && <PuppyRace you={match.puppies.you} them={match.puppies.with} calm={calm} />}
 
         <div className={s.sides}>
           <div className={s.side}>

@@ -6,7 +6,7 @@ import logo from "/brand/logo-clean.webp";
 import { sfx, setSoundEnabled } from "../../utils/sounds";
 import { usePrefs } from "../settings/usePrefs";
 import { openComfortSettings } from "../settings/comfortEvents";
-import { FaHome, FaInfoCircle, FaEnvelope, FaSignOutAlt, FaHandPaper, FaLayerGroup, FaGamepad, FaVolumeUp, FaVolumeMute, FaGlobe, FaTags, FaShieldAlt, FaFileContract, FaSlidersH, FaUserFriends, FaPlayCircle } from "react-icons/fa";
+import { FaHome, FaInfoCircle, FaEnvelope, FaSignOutAlt, FaHandPaper, FaLayerGroup, FaGamepad, FaVolumeUp, FaVolumeMute, FaGlobe, FaTags, FaShieldAlt, FaFileContract, FaSlidersH, FaUserFriends, FaPlayCircle, FaPaw } from "react-icons/fa";
 import { RiBarChart2Fill } from "react-icons/ri";
 import { BsStars } from "react-icons/bs";
 import { useAuth } from "../../context/AuthContext";
@@ -34,6 +34,7 @@ const LINKS = [
 
 // Only for a signed-in learner (shown before Dashboard).
 const LEARNER_LINKS = [
+  { to: "/puppy", key: "navbar.puppy", def: "My puppy", Icon: FaPaw, color: "navPuppy" },
   { to: "/together", key: "navbar.together", def: "Together", Icon: FaUserFriends, color: "navTogether" },
   { to: "/shorts", key: "navbar.shorts", def: "Shorts", Icon: FaPlayCircle, color: "navShorts" },
 ];

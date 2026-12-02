@@ -153,6 +153,7 @@ export const AuthProvider = ({ children }) => {
   const logout = async () => {
     localStorage.removeItem(JWT_KEY);
     localStorage.removeItem(FIREBASE_JWT_KEY);
+    localStorage.removeItem("learnigo_puppy_stage"); // the next learner's puppy, not this one's
     if (auth) await signOut(auth);
     await syncSessionCookie(null);
     setUser(null);
