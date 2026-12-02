@@ -3,6 +3,10 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { FaTimes } from 'react-icons/fa';
 import { sfx } from '../../utils/sounds';
+// The kit's tokens (--d-card, --d-overlay, ...): the sheet is also opened outside the dashboards
+// (Comfort settings on every page, Together, Shorts), where nothing else loads them, and it was
+// then see-through, with no backdrop.
+import './tokens.css';
 import s from './sheet.module.css';
 
 // Open sheets, newest last: Escape and the focus trap belong to the top one only.
