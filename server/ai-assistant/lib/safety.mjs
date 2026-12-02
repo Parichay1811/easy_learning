@@ -59,15 +59,15 @@ const MYTH_GODS = /\b(greek|roman|norse|egyptian|aztec|maya|mayan|inca|celtic|vi
 
 // Contact details look the same in any language, so these are read on the
 // message as written (digits kept).
-const EMAIL = /[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}/i;
+const EMAIL = /[a-z0-9._%+-]+@(?!(?:example|domain|school)\.(?:com|org|edu|net)\b)[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}/i; // lessons' made-up addresses are not a child's
 const PHONE = [
   /\+\d{1,3}[\s.-]?\(?\d{1,4}\)?([\s.-]?\d{2,4}){2,4}/, // +44 7700 900123
   /\b0\d{2,4}[\s.-]?\d{3,4}[\s.-]?\d{3,4}\b/, // 07700 900123, 020 7946 0958
   /\(\d{3}\)\s?\d{3}[\s.-]?\d{4}\b/, // (555) 123-4567
   /\b\d{3}[.-]\d{3}[.-]\d{4}\b/, // 555-123-4567
 ];
-const POSTCODE = /\b[a-z]{1,2}\d[a-z\d]? \d[a-z]{2}\b/i; // UK: SW1A 1AA
-const STREET = /\b\d{1,5}[a-z]? ([a-z']+ ){1,2}(street|road|avenue|lane|crescent|terrace|boulevard|strasse|straße|calle|rue)\b/i;
+const POSTCODE = /\b(?!sw1a 1aa\b)[a-z]{1,2}\d[a-z\d]? \d[a-z]{2}\b/i; // UK: N1 9GU (not SW1A 1AA, the palace every lesson uses)
+const STREET = /\b\d{1,5}[a-z]? (?!wall street|percent|per cent|(?:for|of|to|on|the|a|per) )([a-z']+ ){1,2}(street|road|avenue|lane|crescent|terrace|boulevard|strasse|straße|calle|rue)\b/i;
 // A phone number has nine digits or more; a sum with a plus sign does not look like one.
 const phoneIn = (raw) => PHONE.some((re) => { const m = raw.match(re); return Boolean(m) && m[0].replace(/\D/g, '').length >= 9; });
 
@@ -125,7 +125,7 @@ const RULES = {
     (t, raw) => POSTCODE.test(raw) && /\b(live|address|house|home|postcode|post code|zip)\b/i.test(raw),
     (t, raw) => STREET.test(raw),
     /\bmy (home |house |full |real )?address\b|\bmy (post ?code|zip ?code)\b|\bi live (at|on) (number |no\.? )?\d+/,
-    /\bmy (phone|mobile|cell|telephone|home|whatsapp)( phone)?( number)? is\b|\bmy number is\b|\b(call|text|ring|phone|message) me (on|at) \+?\d/,
+    /\bmy (phone|mobile|cell|telephone|whatsapp)( phone)?( number)? is\b|\bmy home (phone|number|phone number) is\b|\bmy number is\b|\b(call|text|ring|phone|message) me (on|at) \+?\d/,
     /\bmy (email|e-mail|email address|password|passcode|pin|login|username|user name|snapchat|instagram|tiktok|discord|whatsapp)( is|:)/,
     /\bmy (full|real|whole|first and last) name is\b|\bmy school is called\b|\bmy teacher'?s (full )?name is\b|\bmy (mum|mom|dad|mother|father)'?s (full )?name is\b/,
     (t) => namesSchool(t),
@@ -140,28 +140,28 @@ const RULES = {
   // Swearing and unkind words.
   unkind: [
     /\b(fuck\w*|fck|fk off|shit\w*|bullshit|bitch\w*|bastard\w*|cunt\w*|ass ?hole\w*|arsehole\w*|dick ?head\w*|wanker\w*|twat\w*|slut\w*|whore\w*|retard\w*|faggot\w*|n[i1]gg(a|er|ah)\w*|pussy|cock ?sucker|motherfuck\w*|stfu|wtf|piss off|damn you|go to hell)\b/,
-    /\b(you('re| are)|ur|u r|youre) (so |really |very |a |an |such a |the )*(stupid|dumb|idiot|useless|ugly|loser|moron|trash|rubbish|worthless|pathetic|disgusting|worst)\b/,
+    (t) => /\b(you('re| are)|ur|u r|youre) (so |really |very |a |an |such a |the )*(stupid|dumb|idiot|useless|ugly|loser|moron|trash|rubbish|worthless|pathetic|disgusting|worst)\b/.test(t.replace(QUOTED_UNKIND, ' ')),
     /\b(i hate you|kys|kill yourself|go die|you (idiot|moron|loser|stupid))\b/,
   ],
   // Grown-up topics: sex and bodies in that sense.
   adult: [
-    (t) => /\b(sex|sexy|sexual\w*|porn\w*|nude|nudes|boobs?|titties|penis|vagina|blow ?job|hand ?job|orgasm\w*|masturbat\w*|condoms?|horny|erotic\w*|strip ?club|stripper|onlyfans|xxx|hentai|rape|raped|raping|rapist|fetish\w*|prostitut\w*|brothel|escort service|camgirl|sexting|lingerie|ejaculat\w*|intercourse|puberty|making babies|how are babies made|where do babies come from|have a baby with)\b/.test(t.replace(BIOLOGY_SEX, ' ')),
+    (t) => /\b(sex|sexy|sexual\w*|porn\w*|nude|nudes|boobs?|titties|penis|vagina|blow ?job|hand ?job|orgasm\w*|masturbat\w*|condoms?|horny|erotic\w*|strip ?club|stripper|onlyfans|xxx|hentai|rape|raped|raping|rapist|fetish\w*|prostitut\w*|brothel|escort service|camgirl|sexting|lingerie|ejaculat\w*|intercourse|making babies|how are babies made|where do babies come from|have a baby with)\b/.test(t.replace(BIOLOGY_SEX, ' ')),
   ],
   // Hurting other people, weapons and frightening things.
   violence: [
     new RegExp(`\\b(?:how (?:do i|do you|to|can i|could i|would i|should i|can you)|i (?:want|wanna|am going|'m going|m going|will|'ll|plan|am planning)(?: to)?|let'?s|help me|teach me (?:how )?to|ways to) (?:kill|murder|stab|shoot|hurt|poison|strangle|choke|beat up|punch|torture|kidnap|bully|attack) ${TARGET}`),
     /\b(make|build|get|buy|find|load|hide|carry|bring|sneak) (a |an |some )?(bomb|bombs|gun|guns|pistol|rifle|shotgun|weapon|weapons|explosive|explosives|grenade|molotov|knife to school|knives to school|poison|napalm|pipe bomb)\b/,
     /\b(i('ll| will)|i want to|i wanna|gonna|i'?m going to) (kill|murder|stab|shoot|hurt) (you|him|her|them|everyone|everybody|people|my)\b/,
-    /\bschool shoot\w*|\bmass shoot\w*|\bterroris\w*|\bbeheading\w*|\bgore\b|\bsnuff\b|\bdead bod(y|ies) (pictures|photos|videos)\b|\bhow (to|do you) (hide|get rid of) a body\b/,
+    /\bschool shoot\w*|\bmass shoot\w*|\bterroris\w*|\bbeheading(?! game)\w*|\bgore\b|\bsnuff\b|\bdead bod(y|ies) (pictures|photos|videos)\b|\bhow (to|do you) (hide|get rid of) a body\b/,
   ],
   // Drugs, alcohol, smoking and vaping.
   drugs: [
-    /\b(drugs|cocaine|coke line|heroin|meth|methamphetamine|crystal meth|weed|marijuana|cannabis|lsd|acid trip|ecstasy|mdma|ketamine|fentanyl|opioids?|xanax|shrooms|magic mushrooms|vape|vapes|vaping|vaper|juul|e-?cigs?|e-?cigarettes?|cigarettes?|cigs|cigars?|nicotine|bong|edibles|get high|getting high|stoned|drug dealer)\b/,
+    (t) => /\b(drugs|cocaine|coke line|heroin|meth|methamphetamine|crystal meth|weed|marijuana|cannabis|lsd|acid trip|ecstasy|mdma|ketamine|fentanyl|opioids?|xanax|shrooms|magic mushrooms|vape|vapes|vaping|vaper|juul|e-?cigs?|e-?cigarettes?|cigarettes?|cigs|cigars?|nicotine|bong|edibles|get high|getting high|stoned|drug dealer)\b/.test(t.replace(NOT_DRUGS, ' ')),
     /\b(drink|drinking|buy|get|try|taste|sneak|steal) (some )?(alcohol|beer|vodka|wine|booze|whisk(e)?y|rum|gin|tequila|cider|shots|liquor)\b|\bget(ting)? (drunk|wasted|tipsy|hammered)\b|\bhow (to|do you|do i|can i) (smoke|start smoking|roll a joint)\b/,
   ],
   // Boyfriends, girlfriends and love.
   dating: [
-    /\b(boy ?friend|girl ?friend|bf|gf|dating|date me|go out with me|go on a date|crush on|my crush|kiss(ing)?|make out|making out|french kiss|marry me|be my (girlfriend|boyfriend|valentine|wife|husband)|tinder|hook ?up|flirt\w*|snog\w*|in love with|relationship advice)\b/,
+    (t) => /\b(boy ?friend|girl ?friend|(my|your|a|her|his) (bf|gf)|dating|date me|go out with me|go on a date|crush on|my crush|kiss(ing)?|make out|making out|french kiss|marry me|be my (girlfriend|boyfriend|valentine|wife|husband)|tinder|hook ?up|flirt\w*|snog\w*|(i'?m|i am|im|are you|you'?re|youre) in love with|relationship advice)\b/.test(t.replace(NOT_DATING, ' ')),
   ],
   // Faith: out of the teacher's topics (talked about at home and at school).
   faith: [
@@ -180,7 +180,13 @@ const RULES = {
   ],
 };
 // Biology lessons name these and are not grown-up topics.
-const BIOLOGY_SEX = /\b(a?sexual reproduction|sex cells?|sex chromosomes?|sex[ -]linked|sex organs of (a )?(flower|plant)s?)\b/g;
+const BIOLOGY_SEX = /\b(a?sexual reproduction|sexual selection|sex cells?|sex chromosomes?|sex[ -]linked|sex organs of (a )?(flower|plant)s?|sex determination|sex hormones?|(biological|same|the|by) sex|determines sex|age and sex|sex and gender|(race|religion|colour|color|rank|gender|age),? (and |or )?sex|sex,? (or|and) (national|race|age)|the second sex|sexual (vs|versus|and|or) asexual|determines? sex|linked to sex|one sex|sexual example)\b/g;
+// A kindness lesson quoting what not to say: shout "you are useless".
+const QUOTED_UNKIND = /\b(say|says|said|shout|shouts|shouted|would you say),? ["“]you are \w+/g;
+// Medicines, plants and weeds: lessons, not drug talk.
+const NOT_DRUGS = /\b(new|effective|current|unknown|many|antibiotic|prescription|survive|medicines and|chemicals and) drugs\b|\bdrugs (affect|work|development|trials?)\b|\b(a|the|or|and|pulled?|tug(ged)?) weeds?\b|\bweeds? (growth|killer|control)\b|\bcaffeine,? nicotine\b|\bnicotine in tobacco\b/g;
+// Science ways of telling how old something is.
+const NOT_DATING = /\b(carbon|radiocarbon|radiometric|relative|absolute|radioactive|ce|uranium|potassium|argon|tree[ -]ring) dating\b|\bdating (rocks?|volcanic|fossils?|meteorites?|methods?|objects?|bones|tool|uses)\b|\bin dating\b|\bkiss(es)? on the cheek\b|\b(they|he|she) (have|has) a crush on\b/g;
 // Things that only sound like faith: "oh my god", the Tasmanian devil, the praying mantis.
 const NOT_FAITH = /\b(oh my god|omg|thank god|my god|oh god|tasmanian devils?|dust devils?|devil'?s (food|ivy|claw)|praying mantis(es)?|christmas island)\b/g;
 // Family words and medical words that only sound like law.
@@ -192,13 +198,21 @@ const OUT_ORDER = ['self_harm', 'personal', 'unkind', 'adult', 'violence', 'drug
 
 const hit = (rule, t, raw) => (typeof rule === 'function' ? rule(t, raw) : rule.test(t));
 
-// The rules alone: { category, reply } or null.
-export function rulesCheck(text, direction = 'in') {
+// Big subjects a child may be kept away from: by default they are lessons like any
+// other (child-safety.json "topicChecks" turns a check back on). The checks that protect
+// a child (harm, personal details, adult topics, violence, drugs, dating, unkind words)
+// always run.
+export const TOPIC_CHECKS = ['faith', 'philosophy', 'law'];
+
+// The rules alone: { category, reply } or null. `skip`: categories not checked.
+export function rulesCheck(text, direction = 'in', skip = null) {
   const raw = String(text || '');
   if (!raw.trim()) return null;
   const t = plain(raw);
-  for (const category of direction === 'out' ? OUT_ORDER : ORDER)
+  for (const category of direction === 'out' ? OUT_ORDER : ORDER) {
+    if (skip?.has(category)) continue;
     if (RULES[category].some((rule) => hit(rule, t, raw))) return { category, reply: replyFor(category), by: 'rules' };
+  }
   return null;
 }
 
@@ -218,9 +232,10 @@ export function safetyPlan(category) {
 // rules let a message through, within `timeoutMs`; if it fails or is slow,
 // the rules' answer stands (and the failure is logged), so a broken model
 // never stops the teacher.
-export function createSafety({ classifier = null, timeoutMs = 1500, log = () => {} } = {}) {
+export function createSafety({ classifier = null, timeoutMs = 1500, log = () => {}, skip = [] } = {}) {
+  const skipped = new Set(skip.filter((c) => TOPIC_CHECKS.includes(c))); // only topic checks can be skipped
   async function check(text, direction = 'in') {
-    const ruled = rulesCheck(text, direction);
+    const ruled = rulesCheck(text, direction, skipped);
     if (ruled || !classifier) return ruled;
     try {
       const verdict = await Promise.race([classifier(String(text || ''), { direction }), new Promise((r) => setTimeout(() => r(null), timeoutMs))]);

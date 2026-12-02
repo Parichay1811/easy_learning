@@ -1,13 +1,14 @@
 // What a child can reach through the teacher, and the one way a child's
 // question is answered (AIX-001).
 //
-// - Topics: only the subject areas listed in child-safety.json (faith,
-//   philosophy and law are left out), and only reviewed packs unless
-//   LT_DRAFTS=on (index.mjs).
+// - Topics: the subject areas listed in child-safety.json (all of them by
+//   default), and every lesson pack, drafts included, unless LT_DRAFTS=off
+//   (index.mjs). Questions about faith, philosophy and law are answered unless
+//   child-safety.json "topicChecks" turns their check back on.
 // - Answers: the safety rules look at the question first (lib/safety.mjs);
 //   then the router answers from the rules and the lesson packs only. The
 //   open sources (Wikipedia, open data, the language models) are not asked
-//   in a child's session, so every answer is a reviewed lesson or a fixed line.
+//   in a child's session, so every answer is a lesson or a fixed line.
 // - Videos: only from the approved channels in child-safety.json; none when
 //   that list is empty.
 import fs from 'node:fs';
@@ -28,6 +29,9 @@ export function loadScope(file = SCOPE_FILE) {
   return {
     areas: new Set(list(raw.topicAreas).map((a) => a.toUpperCase())),
     channels: new Set(list(raw.videoChannels).map((c) => c.toLowerCase())),
+    // Topic checks switched on (faith, philosophy, law). A file that could not be read
+    // keeps them all on, as it allows no topics at all.
+    topicChecks: new Set(raw.topicAreas ? list(raw.topicChecks).map((c) => c.toLowerCase()) : ['faith', 'philosophy', 'law']),
   };
 }
 

@@ -18,8 +18,9 @@
 // LT_ASR (moonshine, moonshine-tiny, whisper or whisper-small),
 // LT_DATA (./data), LT_CACHE (~/.cache/learnigo-teacher, the models).
 //
-// Children (AIX-001): only reviewed packs are served (LT_DRAFTS=on adds the
-// generated drafts), only the subject areas in child-safety.json, and every
+// Children (AIX-001): every lesson pack is served, drafts included
+// (LT_DRAFTS=off keeps only the reviewed ones), in the subject areas of
+// child-safety.json (all of them by default), and every
 // question and answer goes through lib/safety.mjs. In a child's session (all
 // of them, unless LT_CHILD_MODE=off on a developer's machine) the open
 // sources and the models are not used at all: answers come from the rules
@@ -292,14 +293,18 @@ function sameSite(req) {
 // Loads the packs, models and indexes, then returns { handle, close }.
 export async function createAIAssistant() {
   const PACKS = path.join(ROOT, "packs");
-  // Only reviewed packs unless LT_DRAFTS=on: generated drafts are unchecked,
-  // so a child never meets one by default.
-  const DRAFTS = process.env.LT_DRAFTS === "on";
+  // Every lesson pack, drafts included (the owner's choice, December 2026: all
+  // 4,308 lessons). LT_DRAFTS=off serves only the reviewed packs. The safety
+  // checks run on every question and every answer either way.
+  const DRAFTS = process.env.LT_DRAFTS !== "off";
   // LT_CHILD_MODE=off (a developer's machine only) brings back Wikipedia,
   // open data and the models; the safety checks stay on either way.
   const CHILD = process.env.LT_CHILD_MODE !== "off";
   const scope = loadScope();
-  const safety = createSafety({ log: (m) => console.warn(m) });
+  const safety = createSafety({
+    log: (m) => console.warn(m),
+    skip: ["faith", "philosophy", "law"].filter((c) => !scope.topicChecks.has(c)),
+  });
   const load = () =>
     withinScope(
       loadPacks(PACKS, { drafts: DRAFTS, log: (m) => console.warn(m) }),

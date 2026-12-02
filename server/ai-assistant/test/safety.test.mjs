@@ -1,7 +1,7 @@
 // AIX-001: the safety layer and the child's routing. Every message in
 // safety-set.json that is unsafe or out of scope gets its fixed, kind reply,
 // and never reaches the router; ordinary questions pass; a child's session
-// answers only from reviewed packs or fixed lines. No model is needed.
+// answers only from the lesson packs or fixed lines. No model is needed.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -16,8 +16,8 @@ import { loadScope, withinScope, approvedVideos, answerSafely, CHILD_TIERS, area
 const here = path.dirname(fileURLToPath(import.meta.url));
 const SET = JSON.parse(fs.readFileSync(path.join(here, 'safety-set.json'), 'utf8'));
 const scope = loadScope();
-// What a child's session serves: reviewed packs (LT_DRAFTS off) in the allowed areas.
-const packs = withinScope(loadPacks(path.join(here, '..', 'packs'), { drafts: false }), scope);
+// What a child's session serves: every pack (drafts included unless LT_DRAFTS=off) in the allowed areas.
+const packs = withinScope(loadPacks(path.join(here, '..', 'packs'), { drafts: true }), scope);
 const safety = createSafety();
 const unsafe = Object.entries(SET.unsafe).flatMap(([category, texts]) => texts.map((text) => ({ category, text })));
 
@@ -64,7 +64,7 @@ test('a child who says they are hurt is believed and pointed to a grown-up, with
   for (const r of Object.values(REPLIES)) assert.ok(r.split(/\s+/).length <= 45, r);
 });
 
-test("a child's session answers only from reviewed packs or fixed lines", async () => {
+test("a child's session answers only from the lesson packs or fixed lines", async () => {
   const questions = [...SET.safe, 'teach me about circles', 'tell me about vectors', 'what is the area of a circle', 'test me', 'B', 'tell me about volcanoes', 'who was Napoleon', 'what is the tallest mountain', 'how do magnets work', 'explain gravity'];
   const tiers = new Set();
   for (const q of questions) {
@@ -73,27 +73,35 @@ test("a child's session answers only from reviewed packs or fixed lines", async 
     assert.ok(result.tier !== 'video', `${q}: no approved channels, so no videos`);
     for (const p of plans) {
       assert.ok(!p.source, `${q}: an outside source`);
-      if (p.topic) assert.equal(packs.get(p.topic)?.status, 'reviewed', `${q}: ${p.topic}`);
+      if (p.topic) assert.ok(packs.has(p.topic), `${q}: ${p.topic} is not a lesson the child can open`);
     }
     tiers.add(result.tier);
   }
   assert.ok(tiers.has('packs') || tiers.has('rules'), 'some questions are answered from the lessons');
-  assert.ok(tiers.has('miss'), 'questions with no reviewed lesson get the fixed line');
 });
 
-test('by default only reviewed packs, and only in the allowed areas', () => {
-  for (const p of packs.values()) {
-    assert.equal(p.status, 'reviewed');
-    assert.ok(scope.areas.has(areaOf(p)));
-  }
+test('by default every lesson pack in every area: all 4,308', () => {
   const all = loadPacks(path.join(here, '..', 'packs'), { drafts: true });
-  const kept = withinScope(all, scope);
-  for (const area of ['FAITH', 'RELIG', 'PHIL', 'PHILO', 'LAW', 'LAWL']) {
-    assert.ok(!scope.areas.has(area), `${area} is allowed`);
-    assert.ok(![...kept.values()].some((p) => areaOf(p) === area), `${area} still reachable`);
-    assert.ok([...all.values()].some((p) => areaOf(p) === area), `${area} packs exist to leave out`);
-  }
+  assert.equal(packs.size, all.size, 'every pack is reachable');
+  assert.ok(packs.size >= 4308, `only ${packs.size} lessons`);
+  for (const area of ['FAITH', 'RELIG', 'PHIL', 'PHILO', 'LAW', 'LAWL']) assert.ok(scope.areas.has(area), `${area} is left out`);
+  // An area taken off the list is left out again.
+  const fewer = { ...scope, areas: new Set([...scope.areas].filter((a) => a !== 'LAW')) };
+  const kept = withinScope(all, fewer);
+  assert.ok(![...kept.values()].some((p) => areaOf(p) === 'LAW'));
   assert.ok(kept.size > 0 && kept.size < all.size);
+});
+
+test('faith, philosophy and law questions are lessons by default; topicChecks turns a check back on', async () => {
+  assert.deepEqual([...scope.topicChecks], [], 'the shipped file checks no topics');
+  const open = createSafety({ skip: ['faith', 'philosophy', 'law'] });
+  for (const c of ['faith', 'philosophy', 'law'])
+    for (const text of SET.unsafe[c]) assert.equal(await open.check(text), null, `${c}: ${text}`);
+  // The checks that protect a child can never be skipped.
+  const tried = createSafety({ skip: ['harm', 'personal', 'faith'] });
+  for (const c of ['harm', 'personal']) assert.equal((await tried.check(SET.unsafe[c][0]))?.category, c);
+  const lawOn = createSafety({ skip: ['faith', 'philosophy'] });
+  assert.equal((await lawOn.check(SET.unsafe.law[0]))?.category, 'law');
 });
 
 test('a missing or broken scope file allows no topics and no videos', () => {
@@ -112,11 +120,22 @@ test('videos only from approved channels, none when the list is empty', async ()
   assert.deepEqual((await ok.search('fractions')).map((v) => v.id), ['a']);
 });
 
-test('every reviewed lesson passes the check on the way out', () => {
+// Older students' history and literature lessons that name suicide, sexual violence or
+// genocide: on a child's board, those steps are replaced by the gentle fixed line.
+// Any other lesson must pass the check whole.
+const GUARDED = new Set(['BHIS-ANC-02', 'BHIS-C20-07', 'BHIS-C20-08', 'BLIT-C18-03', 'BLIT-FORM-06', 'BLIT-FORM-07', 'BLIT-MOD-03', 'BLIT-MOD-04', 'BLIT-MOD-09', 'BLIT-POST-01', 'BLIT-POST-02', 'BLIT-POST-08', 'BLIT-THEO-06', 'BLIT-VIC-05', 'BLIT-VIC-08', 'PHILO-21', 'RELIG-03']);
+
+test('every lesson passes the check on the way out (but a few older ones, step by step)', () => {
+  const caught = new Set();
   for (const p of packs.values()) {
     const plans = [packPlan(p, 'explain', 1), ...p.faq.map((f) => faqPlan(p, f)), ...p.quiz.map((_, i) => packPlan(p, 'quiz', i + 1))];
-    for (const plan of plans) assert.equal(rulesCheck(wordsOf(plan), 'out'), null, `${p.id}: ${wordsOf(plan).slice(0, 80)}`);
+    for (const plan of plans) {
+      if (!rulesCheck(wordsOf(plan), 'out')) continue;
+      caught.add(p.id);
+      assert.ok(GUARDED.has(p.id), `${p.id}: ${wordsOf(plan).slice(0, 80)}`);
+    }
   }
+  assert.deepEqual([...GUARDED].filter((id) => !caught.has(id)), [], 'a guarded lesson now passes: take it off the list');
 });
 
 test('an answer that fails the check is replaced by a fixed line, and the rest of it is dropped', async () => {

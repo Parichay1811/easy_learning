@@ -613,7 +613,7 @@ node factory/build-packs.mjs --enrich           # pictures, plus an everyday exa
   pack keeps at least two). In the first runs this caught every wrong answer
   that got past generation.
 - Generated packs are `"status": "draft"`; a person sets `"reviewed"`.
-  Only reviewed packs are served unless `LT_DRAFTS=on` (AIX-001). Sensitive topics (brief §16)
+  Every pack is served, drafts included, unless `LT_DRAFTS=off` (reviewed only; AIX-001). Sensitive topics (brief §16)
   and exam-format topics (facts that change yearly) are never generated.
 - Progress shows in the admin panel; `factory/report.jsonl` has every result.
 - Every lesson step gets a picture as well as its words: a flow for a
@@ -770,7 +770,7 @@ inside the server; `ollama` to use an Ollama server; `off` for packs only),
 line), `LT_TTS` (supertonic or kokoro), `LT_TTS_STEPS` (5; 3 is faster),
 `LT_VOICE` (F1, F2, M1, M2), `LT_ASR` (moonshine, moonshine-tiny, whisper (base.en, reads the lesson
 as a prompt) or whisper-small),
-`LT_EMBED=off` (word search only), `LT_DRAFTS=on` (serve generated drafts too; off by default),
+`LT_EMBED=off` (word search only), `LT_DRAFTS=off` (serve only the reviewed packs; by default all 4,308 lessons are served),
 `LT_CHILD_MODE=off` (a developer's machine only: Wikipedia, open data and the models again),
 `LT_CACHE` (model cache), `LT_DATA`.
 
@@ -781,12 +781,16 @@ as a prompt) or whisper-small),
   for a learner whose age we do not know), for a learner of 13 or over unless a grown-up
   switched it off, or for a grown-up (`server/services/aiTeacherAccess.js`).
   `GET /api/ai-assistant/access` tells the page; the "Ask AI" button is hidden when it is off.
-- **What they can reach.** Reviewed packs only, in the subject areas of `child-safety.json`
-  (faith, philosophy and law are left out). Every session is a child's session: the router
+- **What they can reach.** Every lesson pack (all 4,308, drafts included; `LT_DRAFTS=off`
+  keeps only the reviewed ones), in the subject areas of `child-safety.json` (all areas by
+  default; an area taken off the list is left out). Questions about faith, philosophy and
+  law are answered from their lessons unless `topicChecks` in that file turns the check back
+  on. A step of an older student's lesson that names suicide, sexual violence or genocide
+  still fails the check on the way out and is replaced by the gentle fixed line. Every session is a child's session: the router
   answers from the rules and the packs, or with a fixed line (`lib/child.mjs`).
 - **Every message in and every answer out** goes through `lib/safety.mjs`: rules for
   self-harm, someone hurting the child, personal details, unkind words, grown-up topics,
-  violence, drugs, dating, and faith, philosophy and law. A caught message gets a fixed,
+  violence, drugs, dating, and (only when `topicChecks` lists them) faith, philosophy and law. A caught message gets a fixed,
   kind reply (a child who says they are hurt is pointed to a grown-up they trust), is not
   put on the TODO list, and its words are not logged. `createSafety({ classifier })` is
   where a model classifier can be added; there is none.
