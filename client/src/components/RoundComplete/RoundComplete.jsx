@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import * as FramerMotion from "framer-motion";
 import { useCalmMotion } from "../../utils/useCalmMotion";
 import { useTranslation } from "react-i18next";
-import { FaStar, FaRegStar, FaTrophy, FaRedo, FaArrowLeft } from "react-icons/fa";
+import { FaStar, FaRegStar, FaTrophy, FaRedo, FaArrowLeft, FaPlay } from "react-icons/fa";
 import { GiCrossedSwords } from "react-icons/gi";
 import Mascot, { FloatingButterflies } from "../Mascot/Mascot";
 import { sfx, haptic } from "../../utils/sounds";
@@ -13,15 +14,21 @@ import { loadFeedback, pickSummary } from "../../utils/feedbackLines";
 import { useAuth } from "../../context/AuthContext";
 import styles from "./RoundComplete.module.css";
 import { useGuide } from "../guide/useGuide";
+import { journeyFetch, signedIn } from "../journey/journeyApi";
+import { actionHref, msgText, kindTitle, badgeName, badgeIcon } from "../journey/words";
 
 const CONFETTI = Array.from({ length: 14 }, (_, i) => i);
 
-// The end of a round: the mascot celebrates, the stars land one by one, and
-// there are two clear ways on: play again, or go back.
+// The end of a round (LOOP-002, G-102): the mascot celebrates, the stars land one by
+// one, a card says what the child can do now (from the engine's replies: skills
+// mastered, skills getting stronger), new badges appear here in place, and there is one
+// clear next step (the first of "What next?", /api/learn/next), with play again and back
+// beside it. Focus stays inside the screen; Escape goes back.
+// `learned`: the engine's reply for each question this round; `badges`: badges won.
 // `challenge`: a mini challenge (a few questions one step up) ended: said as such, praise for trying.
 // Warrior rounds: the pass mark is 60% of the round (utils/warrior.js), and
 // `best` / `newBest` compare the round with the learner's own best (never with others).
-export default function RoundComplete({ module: mod, subject, mode, stars, total = 10, best = null, newBest = false, onPlayAgain, onBack, challenge = false }) {
+export default function RoundComplete({ module: mod, subject, mode, stars, total = 10, best = null, newBest = false, onPlayAgain, onBack, challenge = false, learned = [], badges = [] }) {
   const { t, i18n } = useTranslation();
   const guide = useGuide();
   const { user } = useAuth() || {};
@@ -63,6 +70,55 @@ export default function RoundComplete({ module: mod, subject, mode, stars, total
     return () => { on = false; clearTimeout(id); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // What the child can do now: skills this round made mastered, else the ones that grew most.
+  const { nowMastered, stronger } = useMemo(() => {
+    const bySkill = new Map();
+    for (const l of learned) if (l && l.name && l.counted !== false) bySkill.set(l.skill || l.name, l);
+    const all = [...bySkill.values()];
+    const now = all.filter((l) => l.newlyMastered).slice(0, 3);
+    const grew = now.length ? [] : all.filter((l) => (l.mastery || 0) > 0).sort((a, b) => (b.mastery || 0) - (a.mastery || 0)).slice(0, 2);
+    return { nowMastered: now, stronger: grew };
+  }, [learned]);
+
+  // The one next step: the engine's first recommendation.
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [next, setNext] = useState(null);
+  useEffect(() => {
+    if (!signedIn() || challenge) return undefined;
+    let on = true;
+    journeyFetch(`/learn/next?lang=${encodeURIComponent(i18n.language || "en")}`).then((r) => {
+      if (!on || !r.ok) return;
+      const first = (r.items || []).map((it) => ({ ...it, href: actionHref(it.action, it.kind) })).find((it) => it.href);
+      if (first) setNext({ href: first.href, title: msgText(t, first.title, kindTitle(t, first.kind)) });
+    });
+    return () => { on = false; };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const goNext = () => {
+    sfx.forward?.();
+    if (`${location.pathname}${location.search}` === next.href) onPlayAgain();
+    else navigate(next.href);
+  };
+
+  // Keep focus inside the screen; Escape goes back.
+  const panelRef = useRef(null);
+  useEffect(() => {
+    const key = (e) => {
+      if (e.key === "Escape") { e.preventDefault(); onBack(); return; }
+      if (e.key !== "Tab" || !panelRef.current) return;
+      const f = [...panelRef.current.querySelectorAll("button, [href], [tabindex]:not([tabindex='-1'])")].filter((el) => !el.disabled);
+      if (!f.length) return;
+      const first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      else if (!panelRef.current.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [onBack]);
+
+  const shownBadges = (Array.isArray(badges) ? badges : []).filter((b) => b && b.id).slice(0, 3);
+
   const subtitle = `${challenge ? t("journey.challenge.title", "Mini challenge") : t(`subjectPage.modules.${mod}.label`, { defaultValue: mod })} · ${t(`subjectPage.${subject}.label`, { defaultValue: subject })}`;
 
   return (
@@ -85,6 +141,7 @@ export default function RoundComplete({ module: mod, subject, mode, stars, total
       )}
 
       <FramerMotion.motion.div
+        ref={panelRef}
         className={`${styles.panel} ${!isPractice ? (passed ? styles.won : styles.almost) : ""}`}
         initial={reduce ? { opacity: 0 } : { scale: 0.8, y: 50, opacity: 0 }}
         animate={{ scale: 1, y: 0, opacity: 1 }}
@@ -144,6 +201,42 @@ export default function RoundComplete({ module: mod, subject, mode, stars, total
             </FramerMotion.motion.div>
           )}
 
+          {(nowMastered.length > 0 || stronger.length > 0) && (
+            <FramerMotion.motion.div
+              className={styles.learned}
+              initial={reduce ? false : { opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.8 }}
+              data-learned={nowMastered.length ? "mastered" : "stronger"}
+            >
+              <p className={styles.learnedTitle}>
+                {nowMastered.length ? t("roundComplete.canNow", "You can do this now:") : t("roundComplete.stronger", "Getting stronger:")}
+              </p>
+              <ul className={styles.learnedList}>
+                {(nowMastered.length ? nowMastered : stronger).map((l) => (
+                  <li key={l.skill || l.name}><span aria-hidden="true">{nowMastered.length ? "🏅" : "📈"}</span> {l.name}</li>
+                ))}
+              </ul>
+            </FramerMotion.motion.div>
+          )}
+
+          {shownBadges.length > 0 && (
+            <FramerMotion.motion.ul
+              className={styles.badges}
+              initial={reduce ? false : { opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ delay: 1 }}
+              aria-label={t("roundComplete.newBadges", "New badges")}
+            >
+              {shownBadges.map((b) => (
+                <li key={b.id} className={styles.badge}>
+                  <span className={styles.badgeIcon} aria-hidden="true">{badgeIcon(b)}</span>
+                  <span>{badgeName(t, b)}</span>
+                </li>
+              ))}
+            </FramerMotion.motion.ul>
+          )}
+
           {/* Beat your own best: only ever compared with the learner's own rounds. */}
           {!isPractice && (newBest || best) && (
             <FramerMotion.motion.div
@@ -168,15 +261,22 @@ export default function RoundComplete({ module: mod, subject, mode, stars, total
             </button>
             <button
               type="button"
-              className={`${styles.againBtn} ${mode === "warrior" ? styles.againWarrior : ""}`}
+              className={next ? styles.backBtn : `${styles.againBtn} ${mode === "warrior" ? styles.againWarrior : ""}`}
               onClick={() => { sfx.select(); onPlayAgain(); }}
-              data-companion-look
+              data-companion-look={next ? undefined : ""}
               data-sound="none"
-              autoFocus
-              {...guide("round.again", "Well done! Tap the button to play again.", { order: 3 })}
+              autoFocus={!next}
+              {...(next ? {} : guide("round.again", "Well done! Tap the button to play again.", { order: 3 }))}
             >
               <FaRedo aria-hidden="true" /> {t("roundComplete.playAgain")}
             </button>
+            {next && (
+              <button type="button" className={styles.againBtn} onClick={goNext} data-companion-look data-sound="none" autoFocus
+                {...guide("round.next", "Well done! Tap the orange button for your next quest.", { order: 3 })}>
+                <FaPlay aria-hidden="true" />
+                <span className={styles.nextLabel}><small>{t("roundComplete.nextQuest", "Next quest")}</small>{next.title}</span>
+              </button>
+            )}
           </div>
         </div>
       </FramerMotion.motion.div>

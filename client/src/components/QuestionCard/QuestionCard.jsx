@@ -900,6 +900,7 @@ export default function QuestionCard({ question, subject, module, onAnswered, on
       data-result={phase}
       data-strategy={strategy}
     >
+      <QuestionKeys onRead={readToMe} onHint={showHintBtn ? nextHint : null} />
       <div className={styles.stimulus}>
         <p className={`${styles.instruction} ${isSpeaking(question.instruction) ? styles.speaking : ""}`}>{question.instruction}</p>
         <div className={styles.stimRow}>
@@ -1008,4 +1009,24 @@ export default function QuestionCard({ question, subject, module, onAnswered, on
       <AnimatePresence mode="wait">{sheet}</AnimatePresence>
     </div>
   );
+}
+
+// Keys for keyboard learners and switch users (LOOP-002 delight list): Space reads the
+// question aloud, H gives a hint. Not while typing in a box, and Space on a focused
+// button still presses that button. Renders nothing.
+function QuestionKeys({ onRead, onHint }) {
+  const ref = useRef({ onRead, onHint });
+  useEffect(() => { ref.current = { onRead, onHint }; });
+  useEffect(() => {
+    const key = (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+      const el = e.target;
+      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(el.tagName))) return;
+      if (e.key === " ") { e.preventDefault(); ref.current.onRead?.(); }
+      else if ((e.key === "h" || e.key === "H") && ref.current.onHint) { e.preventDefault(); ref.current.onHint(); }
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
+  return null;
 }
