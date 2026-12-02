@@ -114,6 +114,7 @@ module.exports = {
     { key: 'font', type: 'choice', options: ['default', 'readable', 'dyslexic'] },
     { key: 'textScale', type: 'range', min: 1, max: 1.5 },
     { key: 'spacing', type: 'choice', options: ['normal', 'wide'] },
+    { key: 'syllables', type: 'bool' }, // syllable dots in English captions and questions (client utils/readAlong.js)
     { key: 'contrast', type: 'choice', options: ['normal', 'high'] },
     { key: 'motion', type: 'choice', options: ['system', 'full', 'reduced'] },
     { key: 'focusMode', type: 'bool' },

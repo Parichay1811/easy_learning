@@ -1,0 +1,44 @@
+/* Read-along text (ReadAlongText.jsx): it takes the font, size and colour of
+   where it is placed, and only adds the moving highlight and the syllable dots. */
+.word { border-radius: 5px; }
+/* A word shown in syllables never breaks across lines at a dot. */
+.split { white-space: nowrap; }
+/* Tapping a word: a pointer, and a taller hit area that does not move the
+   lines (inline padding does not change the line height). */
+.tap { cursor: pointer; padding-block: 4px; -webkit-tap-highlight-color: transparent; }
+
+/* The word being said: the same soft yellow as the sentence highlight
+   (QuestionCard .speaking), stronger, with a little room around the letters. */
+.now {
+  background-color: rgba(255, 214, 92, 0.5);
+  box-shadow: 0 0 0 2px rgba(255, 214, 92, 0.5);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  transition: background-color 0.12s ease, box-shadow 0.12s ease;
+}
+/* Less movement: the highlight steps from word to word without fading. */
+@media (prefers-reduced-motion: reduce) { .now { transition: none; } }
+:global(html[data-motion="reduced"]) .now { transition: none; }
+:global(html[data-contrast="high"]) .now { background-color: #ffe066; box-shadow: 0 0 0 2px #ffe066; color: #000000; }
+
+/* The syllable dot: light and small, so the word still reads as one word. */
+.dot {
+  display: inline-block;
+  margin-inline: 0.06em;
+  opacity: 0.5;
+  font-weight: 400;
+  pointer-events: none;
+}
+:global(html[data-contrast="high"]) .dot { opacity: 0.85; }
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}

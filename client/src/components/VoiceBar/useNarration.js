@@ -19,7 +19,7 @@ export function useNarration() {
       switch (e.type) {
         case "start": return { ...s, speaking: true, paused: false, sentence: "", id: e.id, source: null, caption: e.caption !== false, unavailable: null };
         case "unavailable": return e.id === s.id ? { ...s, unavailable: e.lang || true } : s;
-        case "sentence": return { ...s, speaking: true, sentence: e.text, source: e.source, id: e.id, caption: e.caption !== false };
+        case "sentence": return { ...s, speaking: true, sentence: e.text, source: e.source, id: e.id, caption: e.caption !== false, lang: e.lang };
         case "pause": return { ...s, paused: true };
         case "resume": return { ...s, paused: false };
         // Nothing was said (no voice): all the words stay up, not just the last sentence.
@@ -31,6 +31,32 @@ export function useNarration() {
     });
   }), []);
   return state;
+}
+
+// Read-along: the sentence being said and which of its words, kept once for
+// every caption on the page (one narrator listener, however many texts follow it).
+// { id, text (the sentence as shown; "" when hidden or finished), word (-1: none yet), lang }
+let spoken = { id: 0, text: "", word: -1, lang: "" };
+const spokenListeners = new Set();
+function setSpoken(next) {
+  spoken = next;
+  spokenListeners.forEach((fn) => fn());
+}
+onNarration((e) => {
+  if (e.type === "sentence") setSpoken({ id: e.id, index: e.index, text: e.text || "", word: -1, lang: e.lang || "" });
+  // Only forward: a browser voice that says a paused sentence again from its
+  // start leaves the highlight where it was until the voice catches up.
+  else if (e.type === "word" && e.id === spoken.id && e.index === spoken.index && e.word > spoken.word) setSpoken({ ...spoken, word: e.word });
+  else if (e.type === "end" && e.id === spoken.id) setSpoken({ ...spoken, text: "", word: -1 });
+});
+const subscribeSpoken = (cb) => {
+  spokenListeners.add(cb);
+  return () => spokenListeners.delete(cb);
+};
+const spokenNow = () => spoken;
+/** The sentence being said and which of its words (see above). */
+export function useSpokenWord() {
+  return useSyncExternalStore(subscribeSpoken, spokenNow, spokenNow);
 }
 
 // Pages that show their own captions/controls (the question card) hide the

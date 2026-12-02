@@ -28,6 +28,7 @@ const FIELD_TEXT = {
   font: ["Letter style", "Pick the letters that are easiest for you to read."],
   textScale: ["Text size", "Make all the writing bigger."],
   spacing: ["Spacing", "More room between letters, words and lines."],
+  syllables: ["Syllable dots", "A light dot between the parts of longer words, like but·ter·fly. English words only for now."],
   contrast: ["Contrast", "Stronger colours and outlines that stand out more."],
   motion: ["Movement", "How much things on the screen move and slide."],
   focusMode: ["Fewer distractions", "Hides moving backgrounds, butterflies and other decorations."],
