@@ -2,7 +2,7 @@ import { useState } from "react";
 import ManagedLogin from "../components/family/ManagedLogin";
 import { useTranslation } from "react-i18next";
 import { signInWithGoogle } from "../firebase/auth";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { FaEnvelope, FaLock, FaUser, FaKey } from "react-icons/fa";
 import { useAuth } from "../context/AuthContext";
 import EntryShell, { GoogleButton, EntryError, EntryDivider, EntryField, PasswordField } from "../components/Entry/EntryShell";
@@ -240,6 +240,16 @@ const Login = () => {
         <FaKey aria-hidden="true" />
         {t("login.classCode", { defaultValue: "I have a class code" })}
       </button>
+      {/* Grown-ups sign in on their own page: each one a tap from here. (The Learnigo
+          staff sign-in stays unlisted: staff know its address.) */}
+      <nav className={`${e.footRow} ${e.grownUps}`} aria-label={t("roleSelect.play.grownUp", "I'm a grown-up")}>
+        <span>{t("roleSelect.play.grownUp", "I'm a grown-up")}:</span>
+        <Link to="/parent-login" className={e.link} data-sound="forward">{t("roleSelect.roles.parent", "Parent")}</Link>
+        <span aria-hidden="true">·</span>
+        <Link to="/teacher-login" className={e.link} data-sound="forward">{t("roleSelect.roles.teacher", "Teacher")}</Link>
+        <span aria-hidden="true">·</span>
+        <Link to="/admin-login" className={e.link} data-sound="forward">{t("roleSelect.roles.school", "School")}</Link>
+      </nav>
     </>
   );
 
