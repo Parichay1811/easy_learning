@@ -8,6 +8,7 @@ import { Button, Skeleton, PlanLockCard, DataTable, fmtDate } from "../../../com
 import { api, useLoad, qs } from "./api";
 import { useSchool } from "./context";
 import { Tabs, Field, Result, StatusPill } from "./bits";
+import AccountDeletion from "../../../components/comms/AccountDeletion";
 import s from "./school.module.css";
 
 function Policies() {
@@ -387,6 +388,9 @@ function Privacy() {
         </ul>
         <p className={`${s.small} ${s.muted}`} style={{ marginTop: 12 }}>{d.requests ? t("school.consent.requests", { defaultValue: "{{n}} data requests from parents.", n: d.requests.length }) : t("school.consent.noRequests", { defaultValue: "Parent data requests will show here once the privacy centre is live." })}</p>
       </section>
+      {/* Leaving Learnigo (CMP-001): your own account, or the whole organisation if you run it. */}
+      <AccountDeletion role="admin" />
+      <AccountDeletion role="admin" scope="organisation" />
     </div>
   );
 }

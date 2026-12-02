@@ -1,4 +1,5 @@
 const mongoose = require('mongoose')
+const retention = require('../config/retention')
 
 const Mixed = mongoose.Schema.Types.Mixed
 
@@ -227,5 +228,7 @@ arSessionSchema.index({ email: 1, gameId: 1, startedAt: -1 })
 // levels in question. Its { email } prefix also bounds the whole-journey
 // restore read in getJourney.
 arSessionSchema.index({ email: 1, gameId: 1, level: 1 })
+// Camera rounds are deleted after config/retention.js cameraSessionsDays (2 years); see docs/DATA-MAP.md.
+arSessionSchema.index({ startedAt: 1 }, { expireAfterSeconds: retention.seconds(retention.cameraSessionsDays) })
 
 module.exports = mongoose.model('ARSession', arSessionSchema)

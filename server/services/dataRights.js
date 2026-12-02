@@ -1,14 +1,24 @@
-// Data rights (FND-071, PAR-090): export everything we hold about a learner,
-// and erase a learner across all three databases after a 30-day grace period.
+// Data rights (FND-071, PAR-090, CMP-001): export everything we hold about a learner,
+// and erase a learner, a parent, a teacher, a school admin or staff member, or a whole
+// organisation across all three databases after a 30-day grace period.
 //
 //   exportLearner(email)                 -> a JSON-able object (no secrets, no hashes)
-//   requestDeletion({ email, name, by }) -> DataRequest (kind 'delete', pending, dueAt +30 d)
+//   requestDeletion({ email, name, by, subjectType, subjectId }) -> DataRequest (kind 'delete', pending, dueAt +30 d)
 //   cancelDeletion(id, by)               -> while still pending
 //   approveRequest(id, by) / rejectRequest(id, by, note)  (super admin queue, SUP-060)
-//   runDueDeletions(now)                 -> erases learners whose approved request is due
-//   eraseLearner(email)                  -> the cascade itself; returns counts
+//   runDueDeletions(now)                 -> erases everyone whose approved request is due
+//   eraseSubject(request)                -> the right cascade for the request's subjectType
+//   eraseLearner(email)                  -> the learner cascade itself; returns counts
+// Adults and organisations: services/erasure/accounts.js. Every collection, and what an
+// erasure does to it: docs/DATA-MAP.md. test/integration/erasure.test.js proves nothing is left.
+//
+// The AI Teacher's question log (ai-assistant data/asks.jsonl and its in-memory list of
+// recent questions) records the question, how it was answered and how long it took, but
+// not who asked: the API never forwards the learner to the assistant. There is nothing in
+// it to find by a learner, so an erasure leaves it alone.
 const mongoose = require('mongoose')
 const DataRequest = require('../models/DataRequest')
+const { pseudonym, tally, escapeRx, scrubActor, redactAudit } = require('./erasure/common')
 
 const GRACE_DAYS = 30
 const lower = (s) => String(s || '').trim().toLowerCase()
@@ -122,46 +132,117 @@ async function countLearner(email) {
 
 // The cascade. Learning data and the learner's own account go; the school's
 // roster row is detached (the school keeps a record that a pupil existed only
-// as an anonymised row, so its own counts don't silently break).
-async function eraseLearner(email) {
+// as an anonymised row, so its own counts don't silently break), and a teacher's
+// record of a test keeps its scores but loses the child's name, email and answers.
+// `ids` adds sign-in ids we cannot find from the email (a Google learner's uid).
+async function eraseLearner(email, { ids: extraIds = [] } = {}) {
   const e = lower(email)
   if (!e) throw new Error('No learner')
-  const counts = {}
-  for (const [key, M] of Object.entries(mainCollections())) counts[key] = (await M.deleteMany({ email: e })).deletedCount
+  const pseud = pseudonym()
   const Child = require('../models/Child')
   const ManagedLearner = require('../models/ManagedLearner')
+  const users = mongoose.models.User || require('../models/User')
+  // Who the learner is, before their rows go: account ids and their guardians' link rows.
+  const [user, managed, links] = await Promise.all([
+    users.findOne({ email: e }).select('_id').lean(), ManagedLearner.find({ email: e }).select('_id').lean(), Child.find({ email: e }).select('_id').lean(),
+  ])
+  const ids = [user?._id, ...managed.map((m) => m._id), ...extraIds].filter(Boolean).map(String)
+  const childIds = links.map((c) => String(c._id))
+
+  const counts = {}
+  for (const [key, M] of Object.entries(mainCollections())) counts[key] = (await M.deleteMany({ email: e })).deletedCount
   const Cheer = require('../models/Cheer')
   const ReportShare = require('../models/ReportShare')
   const GuardianInvite = require('../models/GuardianInvite')
-  const Student = require('../models/admin/Student')
-  const Parent = require('../models/admin/Parent')
-  const Batch = require('../models/admin/Batch')
+  const IdempotencyKey = require('../models/IdempotencyKey')
+  const LinkRequest = require('../models/LinkRequest')
+  const ConsentRecord = require('../models/comms/ConsentRecord')
+  const Thread = require('../models/comms/Thread')
   counts.cheers = (await Cheer.deleteMany({ learnerEmail: e })).deletedCount
   Object.assign(counts, await togetherErase(e))
   counts.reportShares = (await ReportShare.deleteMany({ learnerEmail: e })).deletedCount
-  counts.guardianInvites = (await GuardianInvite.deleteMany({ learnerEmail: e })).deletedCount
+  counts.guardianInvites = (await GuardianInvite.deleteMany({ $or: [{ learnerEmail: e }, { fromChildId: { $in: childIds } }] })).deletedCount
   counts.guardianLinks = (await Child.deleteMany({ email: e })).deletedCount
   counts.managedAccount = (await ManagedLearner.deleteMany({ email: e })).deletedCount
-  const users = mongoose.models.User || require('../models/User')
   counts.account = (await users.deleteMany({ email: e })).deletedCount
+  // Requests the app may send twice are remembered for 72 hours under "<email>|<route>|<id>".
+  counts.retryKeys = (await IdempotencyKey.deleteMany({ key: new RegExp(`^${escapeRx(e)}\\|`) })).deletedCount
+  await tally(counts, 'linkRequests', LinkRequest.deleteMany({ childId: { $in: childIds } }))
+  counts.consentRecords = (await ConsentRecord.deleteMany({ $or: [{ subjectEmail: e }, { childId: { $in: childIds } }] })).deletedCount
+  // A grown-ups' conversation about the child stays theirs, without saying which child.
+  await tally(counts, 'threadsDetached', Thread.updateMany({ childId: { $in: childIds } }, { $set: { childId: '', childName: '' } }))
+  Object.assign(counts, await schoolErase(e, pseud))
 
-  const schoolRows = await Student.find({ email: e }).select('_id')
+  await scrubActor(counts, { role: 'student', ids: [...ids, e], emails: [e] }, pseud)
+  await redactAudit(counts, [e, ...ids, ...childIds], pseud.email)
+  return counts
+}
+
+// The school side: notes, moves and consent records about the pupil go, groups and teachers
+// let go of them, the roster row is anonymised, and test attempts keep only their scores.
+async function schoolErase(e, pseud) {
+  const Student = require('../models/admin/Student')
+  const Parent = require('../models/admin/Parent')
+  const Batch = require('../models/admin/Batch')
+  const Tutor = require('../models/admin/Tutor')
+  const TeacherNote = require('../models/admin/TeacherNote')
+  const StudentMove = require('../models/admin/StudentMove')
+  const AdminConsent = require('../models/admin/ConsentRecord')
+  const TestAssignment = require('../models/tests/TestAssignment')
+  const Thread = require('../models/comms/Thread')
+  const counts = { testAttemptsAnonymised: await anonymiseAttempts(e, pseud) }
+
+  const schoolRows = await Student.find({ $or: [{ email: e }, { pendingEmail: e }] }).select('_id')
   const ids = schoolRows.map((s) => s._id)
   if (ids.length) {
+    const strIds = ids.map(String)
     await Parent.updateMany({ studentIds: { $in: ids } }, { $pull: { studentIds: { $in: ids } } })
     await Batch.updateMany({ studentIds: { $in: ids } }, { $pull: { studentIds: { $in: ids } } })
-    await Student.updateMany({ _id: { $in: ids } }, { $set: { name: 'Deleted learner', email: '', status: 'inactive', batchIds: [], parentIds: [], tutorIds: [] } })
+    await Tutor.updateMany({ studentIds: { $in: ids } }, { $pull: { studentIds: { $in: ids } } })
+    await TestAssignment.updateMany({ $or: [{ studentIds: { $in: strIds } }, { excludedStudentIds: { $in: strIds } }] }, { $pull: { studentIds: { $in: strIds }, excludedStudentIds: { $in: strIds } } })
+    counts.teacherNotes = (await TeacherNote.deleteMany({ studentId: { $in: ids } })).deletedCount
+    counts.classMoves = (await StudentMove.deleteMany({ studentId: { $in: ids } })).deletedCount
+    counts.schoolConsents = (await AdminConsent.deleteMany({ studentId: { $in: ids } })).deletedCount
+    await Thread.updateMany({ studentId: { $in: strIds } }, { $set: { studentId: '', childName: '' } })
+    await Student.updateMany({ _id: { $in: ids } }, {
+      $set: {
+        name: 'Deleted learner', email: '', pendingEmail: '', pendingSince: null, externalId: '', age: null, leaveReason: '',
+        status: 'inactive', batchIds: [], parentIds: [], tutorIds: [], accommodations: {},
+      },
+    })
   }
   counts.schoolRowsAnonymised = ids.length
   return counts
 }
 
-async function requestDeletion({ email, name, byRole, byId, orgId = null, note = '' }) {
+// A teacher's record of a test keeps its totals and per-question scores (so the class's
+// results don't change) but not who sat it: no email, no name, no typed answers, no
+// teacher's comment about them, no accommodations, no tab-switch log.
+async function anonymiseAttempts(e, pseud) {
+  const TestAttempt = require('../models/tests/TestAttempt')
+  const rows = await TestAttempt.find({ studentEmail: e }).select('items').lean()
+  for (const a of rows) {
+    const items = (a.items || []).map((it) => {
+      const rest = { ...it }
+      delete rest.response
+      delete rest.responseKey
+      return rest.manual ? { ...rest, manual: { ...rest.manual, comment: '' } } : rest
+    })
+    await TestAttempt.collection.updateOne({ _id: a._id }, { $set: { studentEmail: pseud.email, studentName: 'Deleted learner', items, accommodations: null, events: [] } })
+  }
+  return rows.length
+}
+
+// One open deletion per subject: a learner by email, anyone else by their kind and id.
+async function requestDeletion({ email, name, byRole, byId, orgId = null, note = '', subjectType = 'learner', subjectId = '' }) {
   const e = lower(email)
-  const open = await DataRequest.findOne({ subjectEmail: e, kind: 'delete', status: { $in: ['pending', 'processing'] } })
+  const who = subjectType === 'learner'
+    ? { subjectEmail: e, subjectType: { $in: ['learner', null] } }
+    : { subjectType, subjectId: String(subjectId) }
+  const open = await DataRequest.findOne({ ...who, kind: 'delete', status: { $in: ['pending', 'processing'] } })
   if (open) return { request: open, existing: true }
   const request = await DataRequest.create({
-    subjectEmail: e, subjectName: name || '', requestedByRole: byRole, requestedById: String(byId), orgId,
+    subjectEmail: e, subjectName: name || '', subjectType, subjectId: String(subjectId || ''), requestedByRole: byRole, requestedById: String(byId), orgId,
     kind: 'delete', status: 'pending', dueAt: new Date(Date.now() + GRACE_DAYS * 86400000), note: String(note || '').slice(0, 500),
   })
   return { request, existing: false }
@@ -173,7 +254,8 @@ async function cancelDeletion(id, byId) {
   r.status = 'rejected'
   r.resolvedAt = new Date()
   r.resolvedBy = String(byId)
-  r.note = `${r.note ? `${r.note} · ` : ''}Cancelled by the guardian during the grace period`.slice(0, 500)
+  const who = (r.subjectType || 'learner') === 'learner' ? 'the guardian' : 'the account holder'
+  r.note = `${r.note ? `${r.note} · ` : ''}Cancelled by ${who} during the grace period`.slice(0, 500)
   await r.save()
   return r
 }
@@ -195,12 +277,31 @@ async function rejectRequest(id, by, note = '') {
   return r
 }
 
-// Run by a daily job (scripts/process-data-requests.js) or the super admin queue.
+// The cascade a delete request asks for (requests made before subjectType existed are learners).
+function eraseSubject(r) {
+  const accounts = require('./erasure/accounts')
+  switch (r.subjectType || 'learner') {
+    case 'learner': return eraseLearner(r.subjectEmail)
+    case 'parent': return accounts.eraseParent(r.subjectId)
+    case 'teacher': return accounts.eraseTeacher(r.subjectId || r.subjectEmail)
+    case 'admin': return accounts.eraseAdmin(r.subjectId)
+    case 'staff': return accounts.eraseStaff(r.subjectId || r.subjectEmail)
+    case 'org': return accounts.eraseOrganization(r.subjectId)
+    default: throw new Error(`Unknown subject type ${r.subjectType}`)
+  }
+}
+
+// Run by a daily job (scripts/process-data-requests.js) or the super admin queue. One request
+// that cannot run (an admin who still runs an organisation) is noted and the others still run.
 async function runDueDeletions(now = new Date()) {
   const due = await DataRequest.find({ kind: 'delete', status: 'processing', dueAt: { $lte: now } })
   const done = []
   for (const r of due) {
-    const counts = await eraseLearner(r.subjectEmail)
+    let counts
+    try { counts = await eraseSubject(r) } catch (err) {
+      if (!String(r.note || '').includes(err.message)) await DataRequest.updateOne({ _id: r._id }, { $set: { note: `${r.note ? `${r.note} · ` : ''}Erasure stopped: ${err.message}`.slice(0, 500) } })
+      continue
+    }
     r.status = 'done'; r.resolvedAt = new Date(); r.result = counts
     await r.save()
     done.push({ id: String(r._id), counts })
@@ -208,4 +309,4 @@ async function runDueDeletions(now = new Date()) {
   return done
 }
 
-module.exports = { GRACE_DAYS, exportLearner, countLearner, eraseLearner, requestDeletion, cancelDeletion, approveRequest, rejectRequest, runDueDeletions }
+module.exports = { GRACE_DAYS, exportLearner, countLearner, eraseLearner, eraseSubject, requestDeletion, cancelDeletion, approveRequest, rejectRequest, runDueDeletions }

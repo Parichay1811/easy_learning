@@ -1,7 +1,8 @@
 const mongoose = require('mongoose')
 
 const studentRoundSchema = new mongoose.Schema({
-  email:       { type: String, required: true, index: true },
+  // Lower-case like every other learner collection (older rows: scripts/migrations/2026-12-02-lowercase-answer-emails.js).
+  email:       { type: String, required: true, index: true, lowercase: true, trim: true },
   module:      { type: String, required: true },
   subject:     { type: String, default: 'general' },
   mode:        { type: String, enum: ['practice', 'warrior'], default: 'practice' },

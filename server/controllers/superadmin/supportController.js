@@ -285,11 +285,16 @@ const runDeletion = h(async (req) => {
   const svc = require('../../services/dataRights')
   r.status = 'processing'
   await r.save()
-  const result = await svc.eraseLearner(r.subjectEmail)
+  const email = r.subjectEmail
+  let result
+  try { result = await svc.eraseSubject(r) } catch (e) { if (e.code === 'ORG_OWNER') throw fail(409, e.message, e.code); throw e }
   r.result = result
   await r.save()
-  await audit(req, 'learner.erase', { targetType: 'learner', targetId: r.subjectEmail, orgId: r.orgId || '', meta: { requestId: String(r._id), result: result ?? null } })
-  return { result: result ?? null, footprint: await footprint(r.subjectEmail) }
+  // The erasure replaced the person's email in this request and in the audit log by a
+  // pseudonym: the event about it names the request, never the person again.
+  const fresh = await DataRequest.findById(r._id).select('subjectEmail orgId').lean()
+  await audit(req, `${r.subjectType || 'learner'}.erase`, { targetType: 'data_request', targetId: String(r._id), orgId: fresh?.orgId || '', meta: { result: result ?? null } })
+  return { result: result ?? null, footprint: await footprint(email) }
 })
 
 // Erase every approved deletion whose grace period is over (also run daily by the job registry).

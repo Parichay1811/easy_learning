@@ -28,6 +28,8 @@ function Request({ id, onClose, onChanged }) {
             <Notice tone={msg.tone} onClose={() => setMsg({ text: "" })}>{msg.text}</Notice>
             <Facts items={[
               [t("sa.dr.subject", "Learner"), R.request.subjectEmail],
+              // Who is erased (CMP-001): a learner, or a parent, teacher, admin, staff member or a whole organisation.
+              [t("sa.dr.subjectType", "Account type"), t(`sa.dr.type.${R.request.subjectType || "learner"}`, R.request.subjectType || "learner")],
               [t("sa.dr.by", "Asked by"), `${R.request.requestedByRole} ${R.request.requestedById}`],
               [t("sa.col.status", "Status"), <StatusPill key="s" status={R.request.overdue ? "overdue" : R.request.status} label={R.request.overdue ? t("sa.dr.overdueN", "overdue by {{n}} d", { n: -R.request.daysLeft }) : undefined} />],
               [t("sa.due", "Due"), `${dateOnly(R.request.dueAt)} (${R.request.daysLeft} d)`],

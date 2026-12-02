@@ -6,6 +6,7 @@ import { Button, PlanLockCard, EmptyState, SubTabs, SubPanel, usePane } from "..
 import { useLoad, useTeacherApi } from "./teacherApi";
 import { Meter, Modal } from "./teacherUi";
 import { GROUP_COLORS, limitText } from "./teacherShared";
+import AccountDeletion from "../../components/comms/AccountDeletion";
 import s from "./teacher.module.css";
 
 function Upgrade({ w }) {
@@ -212,7 +213,7 @@ export default function PlanView({ workspace: w, reload }) {
         ]} />
       <SubPanel key={pane} id={pane} value={pane} idBase="plan">
         {pane === "plan" && <>{planCard}<Upgrade w={w} /></>}
-        {pane === "workspace" && <Details w={w} onSaved={reload} />}
+        {pane === "workspace" && <><Details w={w} onSaved={reload} /><AccountDeletion role="teacher" /></>}
         {pane === "branding" && <Branding w={w} onSaved={reload} onSeePlans={() => setPane("plan")} />}
         {pane === "page" && <PublicPage w={w} onSaved={reload} />}
       </SubPanel>

@@ -86,6 +86,14 @@ jobs.register('dataRights.erase', {
   },
 })
 
+// Daily: time limits that need more than a TTL index (CMP-001, config/retention.js). Contact
+// messages older than the limit go with their attachment file and the support desk's notes.
+jobs.register('retention.sweep', {
+  description: 'Deletes contact messages (and their attachments) older than the retention period in config/retention.js.',
+  everyMs: 24 * 3600_000,
+  run: async () => require('./erasure/common').sweepRetention(),
+})
+
 // Manual: build LearnerDay rollups from old history, in a separate low-priority process (FND-080).
 jobs.register('rollups.backfill', {
   description: 'Builds learning rollups from older history (scripts/backfill-learner-days.js --apply) in a child process.',
