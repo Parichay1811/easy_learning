@@ -1,0 +1,61 @@
+// LOOP-007: the pure rules of teaching the puppy (services/learning/teach.js).
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const { buildLesson, judge, sameIdea, explainedWrongs } = require('../services/learning/teach')
+
+const q = (id, di, extra = {}) => ({
+  id, interaction: 'tap_mcq', options: ['2', '3', '4'], correct_answer: '3', prompt: `${id}?`, distractor_insight: di, ...extra,
+})
+const list = (...qs) => qs.map((x) => ({ q: x, module: 'read' }))
+
+test('two reasons that say the same thing count as one', () => {
+  assert.ok(sameIdea('off-by-one addition error', 'off-by-one addition error, other direction'))
+  assert.ok(sameIdea('Read partly', 'read partly'))
+  assert.ok(!sameIdea('undershot the count', 'overshot the count'))
+  assert.ok(!sameIdea('digits reversed', 'only one digit read'))
+})
+
+test('only wrong options with an insight can be the puppy\'s mistake', () => {
+  const w = explainedWrongs(q('a', { 4: 'counted one twice', 3: 'not a wrong answer', 9: 'not an option' }))
+  assert.deepEqual(w, [{ index: 2, option: '4', insight: 'counted one twice' }])
+})
+
+test('a lesson: three items, some wrong (never all), each wrong one with its true reason among the choices', () => {
+  const items = buildLesson(list(
+    q('a', { 2: 'skipped one', 4: 'counted one twice' }),
+    q('b', { 2: 'skipped one', 4: 'counted one twice' }),
+    q('c', {}),
+  ), 'seed')
+  assert.equal(items.length, 3)
+  const wrong = items.filter((i) => !i.right)
+  assert.equal(wrong.length, 2)
+  for (const i of wrong) {
+    assert.ok(['a', 'b'].includes(i.q))
+    assert.ok(i.reasons.includes(i.reason))
+    assert.ok(i.reasons.length >= 2)
+  }
+  assert.deepEqual(items.filter((i) => i.right).map((i) => [i.q, i.puppyAnswer]), [['c', '3']])
+  assert.deepEqual(buildLesson(list(q('a', { 2: 'skipped one', 4: 'counted one twice' }), q('b', {}), q('c', {})), 'seed').filter((i) => !i.right).length, 1)
+})
+
+test('a guess is the puppy\'s mistake only when nothing better is there', () => {
+  for (const seed of ['1', '2', '3', '4', '5']) {
+    const items = buildLesson(list(q('a', { 2: 'a random guess', 4: 'counted one twice' }), q('b', {}), q('c', {})), seed)
+    assert.equal(items.find((i) => !i.right).reason, 'counted one twice')
+  }
+})
+
+test('no lesson without enough questions or an explained wrong answer', () => {
+  assert.equal(buildLesson(list(q('a', { 2: 'skipped one', 4: 'counted one twice' }), q('b', {})), 's'), null)
+  assert.equal(buildLesson(list(q('a', {}), q('b', {}), q('c', {})), 's'), null)
+  // spoken or typed questions are not for the puppy
+  assert.equal(buildLesson(list(q('a', { 2: 'skipped one', 4: 'counted one twice' }, { interaction: 'mic_record' }), q('b', {}), q('c', {})), 's'), null)
+})
+
+test('judge: a wrong answer needs "wrong" and its true reason; a right one needs "right"', () => {
+  const truths = [{ q: 'a', right: true, reason: null }, { q: 'b', right: false, reason: 'skipped one' }]
+  assert.equal(judge(truths, [{ mark: 'right' }, { mark: 'wrong', reason: 'Skipped one ' }]).allRight, true)
+  assert.equal(judge(truths, [{ mark: 'right' }, { mark: 'wrong', reason: 'counted one twice' }]).allRight, false)
+  assert.equal(judge(truths, [{ mark: 'wrong' }, { mark: 'wrong', reason: 'skipped one' }]).allRight, false)
+  assert.equal(judge(truths, [{ mark: 'right' }, { mark: 'right' }]).allRight, false)
+})

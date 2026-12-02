@@ -8,6 +8,7 @@ const { validTz } = require('../analytics/record')
 
 const STATUSES = ['correct', 'close', 'incorrect', 'uncertain', 'ungraded']
 const puppy = require('../services/learning/puppy')
+const teachPuppy = require('../services/learning/teach')
 const emailOf = (req) => String(req.user?.email || '').toLowerCase()
 const LANG_RE = /^[a-z]{2}(-[a-z]{2})?$/
 
@@ -16,7 +17,7 @@ const handle = (fn) => async (req, res) => {
     if (!emailOf(req)) return res.status(401).json({ success: false, message: 'Unauthorized' })
     await fn(req, res)
   } catch (err) {
-    if (err instanceof puppy.PuppyError) return res.status(err.status).json({ success: false, message: err.message, ...(err.code ? { code: err.code } : {}) })
+    if (err instanceof puppy.PuppyError || err instanceof teachPuppy.TeachError) return res.status(err.status).json({ success: false, message: err.message, ...(err.code ? { code: err.code } : {}) })
     if (err instanceof actions.LearnError) return res.status(err.status).json({ success: false, message: err.message, ...(err.code ? { code: err.code } : {}) })
     if (err?.name === 'ValidationError' || err?.name === 'CastError') return res.status(400).json({ success: false, message: err.message })
     console.error('learn route error:', err)
@@ -236,9 +237,43 @@ const postAdventurePick = handle(async (req, res) => {
   res.json({ success: true, adventure: await actions.adventurePick(emailOf(req), { id: b.id, option: b.option }, adventureOpts(req)) })
 })
 
+// Teach the puppy (LOOP-007): GET the skills the child can teach, each with its lesson;
+// POST the child's marks on the puppy's answers.
+// GET /api/learn/teach?lang=
+const getTeach = handle(async (req, res) => {
+  const errors = []
+  const lang = langQuery(req.query, errors)
+  if (errors.length) return bad(res, errors)
+  res.json({ success: true, ...(await teachPuppy.offers(emailOf(req), { lang: lang.split('-')[0] || 'en' })) })
+})
+
+// POST /api/learn/teach/:skill { items: [{ q, module, answer, mark: 'right' | 'wrong', reason? }] } (one per item)
+const postTeach = handle(async (req, res) => {
+  const skill = String(req.params.skill || '')
+  const items = req.body?.items
+  const errors = []
+  if (!validate.SKILL_RE.test(skill)) errors.push('skill must be a skill id like "maths.subtraction-within-10"')
+  if (!Array.isArray(items) || items.length !== cfg.teach.items) errors.push(`items must be a list of ${cfg.teach.items} marks`)
+  else {
+    items.forEach((m, i) => {
+      if (!m || typeof m !== 'object') return errors.push(`items[${i}] must be an object`)
+      if (typeof m.q !== 'string' || !m.q || m.q.length > 80) errors.push(`items[${i}].q is required`)
+      if (!cfg.MODULES.includes(m.module)) errors.push(`items[${i}].module must be one of ${cfg.MODULES.join(', ')}`)
+      if (!Number.isInteger(m.answer) || m.answer < 0 || m.answer > 20) errors.push(`items[${i}].answer must be the index of the puppy's answer`)
+      if (!['right', 'wrong'].includes(m.mark)) errors.push(`items[${i}].mark must be right or wrong`)
+      if (m.reason !== undefined && m.reason !== null && (typeof m.reason !== 'string' || m.reason.length > 200)) errors.push(`items[${i}].reason must be a short text`)
+      return null
+    })
+    if (!errors.length && new Set(items.map((m) => `${m.module}|${m.q}`)).size !== items.length) errors.push('each question once')
+  }
+  if (errors.length) return bad(res, errors)
+  const marks = items.map((m) => ({ q: m.q, module: m.module, answer: m.answer, mark: m.mark, reason: typeof m.reason === 'string' ? m.reason : null }))
+  res.json({ success: true, ...(await teachPuppy.teach(emailOf(req), skill, marks, { tz: tzOf(req) })) })
+})
+
 module.exports = {
   getAdventure, postAdventureStop, postAdventurePick,
-  getPlayer, getPuppy, putPuppyName, postPuppySeen,
+  getPlayer, getPuppy, putPuppyName, postPuppySeen, getTeach, postTeach,
   getProfile, putProfile, deleteProfile, answerSuggestion, getRound, getBaseline, postBaseline, getCompanion, handle, roundQuery,
   deleteResume, getWelcome, getNext, getDiscovery, getJourney, getDecisions,
 }

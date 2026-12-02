@@ -17,6 +17,11 @@ const schema = new mongoose.Schema({
   },
   opened: { type: [String], default: [] }, // chapter ids ever opened (unlocked)
   seen: { type: [String], default: [] }, // chapter ids watched to the end
+  // Teaching the puppy (LOOP-007, services/learning/teach.js): the different skills the child
+  // taught it with every answer marked right (a count, never taken away), and how many lessons
+  // went that way (only to give the next lesson different questions).
+  taught: { type: [String], default: [] },
+  lessons: { type: Number, default: 0 },
 }, { timestamps: true })
 
 module.exports = mongoose.models.PuppyState || mongoose.model('PuppyState', schema)

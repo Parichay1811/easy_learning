@@ -30,5 +30,8 @@ router.post('/adventure/pick', c.postAdventurePick)
 router.get('/puppy', c.getPuppy)
 router.put('/puppy/name', c.putPuppyName)
 router.post('/puppy/seen', c.postPuppySeen)
+// Teach the puppy (LOOP-007, docs/learning/PUPPY-STORY.md "Teaching the puppy")
+router.get('/teach', c.getTeach)
+router.post('/teach/:skill', c.postTeach)
 
 module.exports = router

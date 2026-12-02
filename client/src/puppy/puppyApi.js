@@ -2,6 +2,8 @@
 //   GET  /api/learn/puppy           stage, powers, chapters, the growth moment to show
 //   PUT  /api/learn/puppy/name      { name } from the list the server gives
 //   POST /api/learn/puppy/seen      { stage } after the growth moment, { chapter } after a chapter
+//   GET  /api/learn/teach?lang=     the skills the child can teach the puppy (LOOP-007)
+//   POST /api/learn/teach/:skill    the child's marks on the puppy's answers
 // Every call resolves (journeyFetch never throws). The stage is remembered on this
 // device so the companion can come back at the right size before the call answers.
 import { useCallback, useEffect, useState } from "react";
@@ -37,6 +39,11 @@ export const fetchPuppy = () => call("");
 export const nameThePuppy = (name) => call("/name", { method: "PUT", body: { name } });
 export const sawGrowth = (stage) => call("/seen", { method: "POST", body: { stage } });
 export const sawChapter = (chapter) => call("/seen", { method: "POST", body: { chapter } });
+
+/** Teach the puppy (LOOP-007): { ok, mastered, skills: [{ skill, name, subject, taught, items }], taught }. */
+export const fetchTeach = (lang) => journeyFetch(`/learn/teach?lang=${encodeURIComponent(lang || "en")}`);
+/** { ok, allRight, results, reviewed, taught: { count, need, helper, newlyHelper } }. */
+export const sendTeach = (skill, body) => journeyFetch(`/learn/teach/${encodeURIComponent(skill)}`, { method: "POST", body });
 
 /** { puppy, loading, error, reload, set } for the signed-in learner. */
 export function usePuppy() {
