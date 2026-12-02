@@ -225,6 +225,15 @@ module.exports = {
     chapterNeeds: { 1: 1, 2: 2, 3: 4 },
     // The names a child picks from (a list, so no child types a real name or anything unkind).
     names: ['Biscuit', 'Sunny', 'Pip', 'Maple', 'Comet', 'Noodle', 'Pepper', 'Toffee', 'Ziggy', 'Honey', 'Scout', 'Bramble'],
+    // Teaching the puppy (LOOP-007): after this many different skills taught, the puppy
+    // becomes a "little teacher" (a story beat). Stages and powers do not change with it.
+    teachBeat: 3,
   },
+  // ── Teach the puppy (LOOP-007, services/learning/teach.js) ─────────────────
+  // A mastered skill can be taught: the puppy tries `items` questions and gets `wrong` of
+  // them wrong (fewer when the skill has too few wrong answers explained in its content),
+  // the child marks them and picks why from up to `reasons` reasons. At most `maxSkills`
+  // skills are offered at once. Marking right is review evidence; a mistake changes nothing.
+  teach: { items: 3, wrong: 2, reasons: 3, maxSkills: 6, interactions: ['tap_mcq', 'true_false', 'drag_to_blank'] },
   limits: { goals: 10, goalText: 120, overrides: 30, misconceptions: 3, misconceptionText: 160, history: 26, rightItems: 6, journalWeeks: 26, discoveryLog: 30 },
 }

@@ -8,7 +8,7 @@ const { getStudentOrgInfo, getVisibleUploadBatchIds } = require('../../utils/que
 const { applyQuestionTranslation } = require('../../utils/applyQuestionTranslation')
 const { cached } = require('../../utils/ttlCache')
 const cfg = require('../../config/learning')
-const { metaOf, isServable, META_FIELDS } = require('./questionMeta')
+const { metaOf, isServable, META_FIELDS, deriveSkill } = require('./questionMeta')
 
 const lower = (s) => String(s || '').trim().toLowerCase()
 
@@ -156,6 +156,19 @@ async function findQuestion(email, module, subject, questionId) {
   if (doc || !/^\d{1,15}$/.test(qid)) return doc
   // (Mongoose casts a plain number here too, so compare the stored id as text.)
   return Model.findOne({ $expr: { $eq: [{ $toString: '$id' }, qid] }, ...base }).select(ENGINE_FIELDS).lean()
+}
+
+// The questions of one module x subject this learner can see, with what it takes to show
+// them (instruction, prompt, options) and their distractor insights, for teaching the puppy
+// (LOOP-007, teach.js). `lang` adds that language's words (English subjects stay English).
+//   -> [{ q (plain doc: English base + translations.<lang>), module, skill }]
+async function teachPool(email, subject, module, lang = 'en', vis = visibilityFor(email)) {
+  const Model = getQuestionModel(module, subject)
+  if (!Model) return []
+  const useLang = subject === 'english' ? 'en' : lang
+  const t = useLang && useLang !== 'en' ? ['instruction', 'prompt', 'audio_text', 'options'].map((f) => ` translations.${useLang}.${f}`).join('') : ''
+  const docs = await Model.find(baseFilter(await vis(module, subject))).select(`${ENGINE_FIELDS} instruction prompt audio_text${t}`).lean()
+  return docs.filter(isServable).map((q) => ({ q, module, skill: deriveSkill(q, subject) }))
 }
 
 // Levels of question ids within a subject (any module), for baseline results.
@@ -320,6 +333,6 @@ async function saveRounds(email, rounds) {
 
 module.exports = {
   serial, defaultProfile, getProfile, saveProfile, getSkills, getSkill, saveSkill, resetProfile,
-  visibilityFor, loadPool, ceilings, findQuestion, levelsOf, fullQuestions, questionNotes, LearnerProfile, SkillMastery, LearningDecision,
+  visibilityFor, loadPool, ceilings, findQuestion, teachPool, levelsOf, fullQuestions, questionNotes, LearnerProfile, SkillMastery, LearningDecision,
   skillIndex, historyBaseline, explainFor, addDecisions, getDecisions, awardAchievement, saveRounds, answeredSince, activityCounts,
 }

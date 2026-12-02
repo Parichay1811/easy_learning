@@ -184,12 +184,69 @@ button.chapter:active, button.contest:active { transform: translateY(2px); }
 .dot { width: 10px; height: 10px; border-radius: 50%; background: #dbe4f0; }
 .dotOn { background: #f59f00; }
 
+/* ── Teach the puppy (LOOP-007) ── */
+.badges { margin: 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.helperBadge {
+  padding: 4px 12px; border-radius: 999px; background: #e6fcf5; color: #087f5b; font-weight: 700; font-size: 0.95rem;
+}
+.teachList { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.teachSkill {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px;
+  border-radius: 16px; background: #f5f8fd; min-width: 0;
+}
+.teachSkillText { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.teachSkillName { font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.teachSkillText .chapterMeta { padding: 0; }
+.teachSkill .secondary { flex: none; min-height: 44px; padding: 6px 16px; font-size: 0.95rem; }
+.taughtChip { padding: 1px 8px; border-radius: 999px; background: #e6fcf5; color: #087f5b; font-size: 0.75rem; }
+
+.teach { width: min(620px, 100%); }
+.teachPuppy { display: flex; align-items: flex-end; gap: 10px; }
+.teachPic { width: clamp(72px, 20vw, 110px); height: auto; flex: none; filter: drop-shadow(0 6px 8px rgba(31, 64, 120, 0.2)); }
+.bubble {
+  position: relative; flex: 1; min-width: 0; margin: 0 0 12px; padding: 10px 12px; display: flex; gap: 8px; align-items: flex-start;
+  border-radius: 18px; background: #fff4e6; font-size: clamp(1rem, 2.2vw, 1.15rem); line-height: 1.4; font-weight: 600;
+}
+.bubble::before {
+  content: ""; position: absolute; left: -8px; bottom: 14px; border: 8px solid transparent; border-right-color: #fff4e6; border-left: 0;
+}
+.bubble span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.teachItem { display: flex; flex-direction: column; gap: 10px; }
+.teachQuestion { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 12px; border-radius: 16px; background: #f5f8fd; }
+.teachQuestion > div { min-width: 0; }
+.teachHeard { margin: 4px 0 0; font-style: italic; font-size: 1.05rem; line-height: 1.4; overflow-wrap: anywhere; }
+.teachPrompt { margin: 4px 0 0; font-size: clamp(1.15rem, 2.6vw, 1.4rem); font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
+.teachOptions { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.teachOption {
+  min-height: 44px; padding: 8px 16px; display: inline-flex; align-items: center; border-radius: 14px; background: #fff;
+  box-shadow: inset 0 0 0 2px #d9e4f2; font-size: 1.1rem; font-weight: 600; overflow-wrap: anywhere;
+}
+.teachPicked { background: #fff4e6; box-shadow: inset 0 0 0 3px #f59f00; }
+.teachCorrect { box-shadow: inset 0 0 0 3px #2f9e44; }
+.teachPicked.teachCorrect { box-shadow: inset 0 0 0 3px #2f9e44, 0 0 0 3px #fff4e6; }
+.teachMarks { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.markRight, .markWrong, .reason {
+  min-height: 52px; padding: 8px 14px; border: 0; border-radius: 16px; cursor: pointer; touch-action: manipulation;
+  font: 700 1.05rem var(--d-font); color: var(--d-ink);
+}
+.markRight { background: #ebfbee; box-shadow: inset 0 0 0 2px #8ce99a, 0 3px 0 #8ce99a; }
+.markWrong { background: #fff4e6; box-shadow: inset 0 0 0 2px #ffc078, 0 3px 0 #ffc078; }
+.teachReasons { display: flex; flex-direction: column; gap: 8px; }
+.teachWhy { margin: 0; font-weight: 700; }
+.reason { min-height: 48px; text-align: left; font-weight: 600; font-size: 1rem; background: #fff; box-shadow: inset 0 0 0 2px #d9e4f2, 0 3px 0 #d9e4f2; overflow-wrap: anywhere; }
+.markRight:active, .markWrong:active, .reason:active { transform: translateY(2px); }
+.markRight:focus-visible, .markWrong:focus-visible, .reason:focus-visible { outline: 3px solid #1c7ed6; outline-offset: 3px; }
+.teachEnd { display: flex; flex-direction: column; gap: 6px; }
+.helperNew { margin: 0; font-weight: 700; color: #087f5b; font-size: 1.1rem; }
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
 @media (max-width: 560px) {
   .stages { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
   .stage { font-size: 0.72rem; }
   .hero { flex-direction: column; text-align: center; }
   .heroText { align-items: center; }
   .stageBadge, .link { align-self: center; }
+  .badges { justify-content: center; }
 }
 @media (prefers-reduced-motion: reduce) {
   button.chapter, button.contest, .primary { transition: none; }
