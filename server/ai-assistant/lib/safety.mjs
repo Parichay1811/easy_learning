@@ -180,7 +180,7 @@ const RULES = {
   ],
 };
 // Biology lessons name these and are not grown-up topics.
-const BIOLOGY_SEX = /\b(a?sexual reproduction|sexual selection|sex cells?|sex chromosomes?|sex[ -]linked|sex organs of (a )?(flower|plant)s?|sex determination|sex hormones?|(biological|same|the|by) sex|determines sex|age and sex|sex and gender|(race|religion|colour|color|rank|gender|age),? (and |or )?sex|sex,? (or|and) (national|race|age)|the second sex|sexual (vs|versus|and|or) asexual|determines? sex|linked to sex|one sex|sexual example)\b/g;
+const BIOLOGY_SEX = /\b(a?sexual reproduction|sexual selection|sex cells?|sex chromosomes?|sex[ -]linked|sex organs of (a )?(flower|plant)s?|sex determination|sex hormones?|(biological|same|the|by) sex|determines sex|age and sex|sex and gender|(race|religion|colour|color|rank|gender|age|senses),? (and |or )?sex|sex,? (or|and) (national|race|age)|the second sex|sexual (vs|versus|and|or) asexual|determines? sex|linked to sex|one sex|sexual example)\b/g;
 // A kindness lesson quoting what not to say: shout "you are useless".
 const QUOTED_UNKIND = /\b(say|says|said|shout|shouts|shouted|would you say),? ["“]you are \w+/g;
 // Medicines, plants and weeds: lessons, not drug talk.

@@ -123,7 +123,7 @@ test('videos only from approved channels, none when the list is empty', async ()
 // Older students' history and literature lessons that name suicide, sexual violence or
 // genocide: on a child's board, those steps are replaced by the gentle fixed line.
 // Any other lesson must pass the check whole.
-const GUARDED = new Set(['BHIS-ANC-02', 'BHIS-C20-07', 'BHIS-C20-08', 'BLIT-C18-03', 'BLIT-FORM-06', 'BLIT-FORM-07', 'BLIT-MOD-03', 'BLIT-MOD-04', 'BLIT-MOD-09', 'BLIT-POST-01', 'BLIT-POST-02', 'BLIT-POST-08', 'BLIT-THEO-06', 'BLIT-VIC-05', 'BLIT-VIC-08', 'PHILO-21', 'RELIG-03']);
+const GUARDED = new Set(['BHIS-ANC-02', 'BHIS-C20-07', 'BHIS-C20-08', 'BLIT-C18-03', 'BLIT-FORM-06', 'BLIT-FORM-07', 'BLIT-MOD-03', 'BLIT-MOD-04', 'BLIT-MOD-09', 'BLIT-POST-01', 'BLIT-POST-02', 'BLIT-POST-08', 'BLIT-THEO-06', 'BLIT-VIC-05', 'BLIT-VIC-08', 'PHILO-21']);
 
 test('every lesson passes the check on the way out (but a few older ones, step by step)', () => {
   const caught = new Set();
@@ -178,4 +178,25 @@ test('the fixed reply is a lesson board too: said and written', () => {
   assert.equal(p.kind, 'safety');
   assert.equal(p.steps[0].say, REPLIES.harm);
   assert.ok(p.steps[0].draw.some((o) => o.op === 'text' && o.text === REPLIES.harm));
+});
+
+test('a question about another lesson is not taken for the last shape, and number words find their lesson', async () => {
+  let context = {};
+  const ask = async (text) => {
+    const events = [];
+    await answerSafely(text, { safety: createSafety({ skip: ['faith', 'philosophy', 'law'] }), packs, kb: null, emit: (e) => events.push(e), seed: 1, context });
+    const plan = events.find((e) => e.type === 'plan');
+    const last = [...events].reverse().find((e) => e.context);
+    if (last?.context) context = { ...context, ...last.context };
+    return plan;
+  };
+  assert.equal((await ask('teach me about circles')).topic, 'MATH-MENS-02');
+  const precepts = await ask('what is the Five Precepts');
+  assert.equal(precepts.kind, 'faq');
+  assert.equal(precepts.topic, 'RELIG-03');
+  context = {};
+  await ask('teach me about circles');
+  const again = await ask("what if it's 10?");
+  assert.equal(again.kind, 'solve');
+  assert.equal(again.title, 'Area of a circle, radius 10');
 });
