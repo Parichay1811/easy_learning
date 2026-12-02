@@ -200,7 +200,53 @@ module.exports = {
   ROUND_MODES: ['challenge', 'discovery'],
   // Where a round was started from by the learner's own choice (?source= on the round): counted in
   // the evidence as `activity.chosen` (with challenge / discovery rounds and the daily discovery).
-  CHOICE_SOURCES: ['next', 'welcome', 'journey', 'explore', 'challenge', 'discovery'],
+  CHOICE_SOURCES: ['next', 'welcome', 'journey', 'explore', 'challenge', 'discovery', 'adventure'],
+  // ── Today's adventure (LOOP-003, services/learning/adventure.js) ──────────
+  // Three stops on Home: a short warm-up (reviews that are due), the main round (the
+  // engine's top recommendation, or the quest picked the time before) and a choice of a
+  // camera game tied to that skill or today's discovery. An unfinished adventure waits;
+  // it never expires. Nothing here counts days in a row.
+  adventure: {
+    warmupSize: 5, // questions in the warm-up round
+    celebrateDays: 3, // learning days this week that earn a cheer (dots only ever fill)
+    // A camera game tied to today's skill: the first rule whose pattern matches the skill id
+    // wins (ids from client/src/ar/catalog/games.js; a test checks they exist), else the subject's.
+    camera: [
+      [/^english\.(letter-sounds|first-last-sounds|rhyme|syllables|listening-words)$/, ['phonics-reach', 'beginning-sound']],
+      [/^english\.(spelling|dictation|word-families|word-endings)/, ['word-builder']],
+      [/^english\.(word-picture-match|naming-things|sight-words|signs-labels)$/, ['word-and-picture', 'read-and-find']],
+      [/^english\.(sentence-building|sequencing|understanding-sentences)$/, ['sentence-order']],
+      [/^english\.(capitals-punctuation|written-answers)$/, ['air-writing']],
+      [/^english\.following-instructions$/, ['follow-two']],
+      [/^maths\.(counting|number-recognition|one-more-one-less|skip-counting)$/, ['number-match', 'count-and-collect']],
+      [/^maths\.(ordering-numbers|sorting-numbers|number-line)$/, ['number-hunt']],
+      [/^maths\.money$/, ['money-shop', 'coin-names']],
+      [/^maths\.time$/, ['time-of-day']],
+      [/^maths\.shapes$/, ['find-shape', 'shape-drawing']],
+      [/^maths\.(compare-numbers|comparing-groups|measures)$/, ['big-or-small']],
+      [/^maths\.patterns$/, ['copy-the-pattern']],
+      [/^science\.(living-things|classifying|animal-sounds|life-cycles)$/, ['which-animal']],
+      [/^science\.safety$/, ['safe-or-not', 'hot-sharp-safe']],
+      [/^science\.(body-senses|light-sound)$/, ['listen-and-find']],
+      [/^science\.colour-mixing$/, ['find-touch-colour']],
+    ],
+    cameraBySubject: {
+      english: ['word-and-picture', 'phonics-reach'],
+      maths: ['count-and-collect', 'number-match'],
+      science: ['search-the-room', 'which-animal'],
+    },
+    // English names of those games (the client says them with ar.games.<id>.title).
+    gameNames: {
+      'phonics-reach': 'Phonics Reach', 'beginning-sound': 'Beginning Sound', 'word-builder': 'Word Builder',
+      'word-and-picture': 'Word & Picture', 'read-and-find': 'Read & Find', 'sentence-order': 'Sentence Order',
+      'air-writing': 'Air Writing', 'follow-two': 'Follow Two Things', 'number-match': 'How Many?',
+      'count-and-collect': 'Count & Collect', 'number-hunt': 'Whole-Body Number Hunt', 'money-shop': 'Money Shop',
+      'coin-names': 'Which Coin?', 'time-of-day': 'When Do We?', 'find-shape': 'Find the Shape', 'shape-drawing': 'Shape Drawing',
+      'big-or-small': 'Big or Small?', 'copy-the-pattern': 'Copy the Pattern', 'which-animal': 'Which Group?',
+      'safe-or-not': 'Safe Hands', 'hot-sharp-safe': 'Hot, Sharp or Safe', 'listen-and-find': 'Listen & Find',
+      'find-touch-colour': 'Find & Touch', 'search-the-room': 'Search the Room',
+    },
+  },
   // ── One progression model (LOOP-001, services/learning/player.js) ─────────
   // The player level comes from learning XP only, never from minutes.
   player: {

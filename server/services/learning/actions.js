@@ -8,7 +8,7 @@ const { composeRound, supportFor } = require('./round')
 const { pickBaselineItems, placeLevel } = require('./baseline')
 const { evaluateLevel, freshLevel, normalise } = require('./levelPolicy')
 const { profileView, companionView, difficulties, historyView } = require('./views')
-const { holdOn, localDate } = require('./engine')
+const { holdOn, localDate, weekOf } = require('./engine')
 const { firstNameInitial } = require('../../utils/minimise')
 const { metaOf, itemStage } = require('./questionMeta')
 const { bandState, restartBand } = require('./band')
@@ -16,6 +16,7 @@ const { issueRound, activeRound, dropRound, resumePosition } = require('./roundS
 const { levelSet, decisionView } = require('./decisions')
 const { welcomeFor, nextFor, journeyFor, pickDiscovery, discoveryMessage } = require('./journey')
 const { evidenceView } = require('./evidence')
+const adv = require('./adventure')
 
 const DAY = 86400000
 
@@ -355,8 +356,82 @@ async function placeBaseline(email, subject, results, now = new Date()) {
   })
 }
 
+// ── Today's adventure (LOOP-003, adventure.js) ─────────────────────────────
+
+// The week's learned days (and the days a stop was done, in case the rollup is late).
+async function learnedThisWeek(email, adventure, today, tz) {
+  const monday = weekOf(today)
+  const sunday = new Date(new Date(`${monday}T12:00:00Z`).getTime() + 6 * DAY).toISOString().slice(0, 10)
+  const days = await store.learnedDays(email, monday, sunday)
+  for (const s of adventure?.stops || []) if (s.doneAt) days.add(localDate(new Date(s.doneAt), tz))
+  return days
+}
+
+// The engine's ranked "What next?" (the same list the round end and the dashboard used).
+const engineItems = ({ profile, skills, index, discovery, now }) => nextFor({ profile, skills, catalog: loadCatalog(), index, now, discovery }).items
+
+/**
+ * GET /api/learn/adventure: the learner's adventure. A new one is made when there is none, or the last one was
+ * finished on an earlier day (its picked quest becomes the main stop). An unfinished one is
+ * returned as it is, however old.
+ */
+async function adventureGet(email, { name = '', tz = 'UTC', seed, now = new Date() } = {}) {
+  const e = String(email || '').toLowerCase()
+  const today = localDate(now, tz)
+  const adventure = await store.serial(e, async () => {
+    const profile = await store.getProfile(e)
+    const old = profile.adventure
+    if (old && (!old.doneAt || old.date >= today)) return old
+    const [skills, index, d] = await Promise.all([store.getSkills(e), store.skillIndex(e), discoveryPick(e, { tz }, now)])
+    const discovery = { available: !!d.pick, answered: d.answered, subject: d.pick?.subject, module: d.pick?.module }
+    const nextItems = engineItems({ profile, skills, index, discovery, now })
+    const made = adv.buildAdventure({
+      profile, skills, index, catalog: loadCatalog(), nextItems, discovery, picked: adv.pickedQuest(old), now, today,
+      seed: seed || `${e}|${today}`,
+    })
+    await store.saveAdventure(e, made)
+    return made
+  })
+  return adv.adventureView(adventure, { name, catalog: loadCatalog(), today, learned: await learnedThisWeek(e, adventure, today, tz) })
+}
+
+async function withAdventure(email, id, fn, { name, tz, now }) {
+  const e = String(email || '').toLowerCase()
+  const today = localDate(now, tz)
+  const adventure = await store.serial(e, async () => {
+    const profile = await store.getProfile(e)
+    const a = profile.adventure
+    if (!a || a.id !== id) throw new LearnError(409, 'That adventure has moved on.', 'STALE')
+    await fn(a, profile)
+    await store.saveAdventure(e, a)
+    return a
+  })
+  return adv.adventureView(adventure, { name, catalog: loadCatalog(), today, learned: await learnedThisWeek(e, adventure, today, tz) })
+}
+
+/** POST /api/learn/adventure/stop { id, stop, chosen? }: a stop's round, discovery or camera game was finished. */
+async function adventureStop(email, { id, stop: stopId, chosen }, { name = '', tz = 'UTC', now = new Date() } = {}) {
+  const e = String(email || '').toLowerCase()
+  return withAdventure(e, id, async (a, profile) => {
+    if (!adv.markStop(a, stopId, chosen, now)) return
+    const [skills, index] = await Promise.all([store.getSkills(e), store.skillIndex(e)])
+    const nextItems = engineItems({ profile, skills, index, discovery: null, now })
+    a.tomorrow = { options: adv.tomorrowOptions({ nextItems, index, catalog: loadCatalog(), adventure: a }), picked: null }
+  }, { name, tz, now })
+}
+
+/** POST /api/learn/adventure/pick { id, option }: tomorrow's quest, from the two offered at the end. */
+async function adventurePick(email, { id, option }, { name = '', tz = 'UTC', now = new Date() } = {}) {
+  return withAdventure(email, id, async (a) => {
+    if (!a.doneAt) throw new LearnError(409, 'Finish the three stops first.', 'NOT_DONE')
+    if (!(a.tomorrow?.options || []).some((o) => o.id === option)) throw new LearnError(400, 'option must be one of the quests offered', 'BAD_OPTION')
+    a.tomorrow = { ...a.tomorrow, picked: option }
+  }, { name, tz, now })
+}
+
 module.exports = {
   scoredPool,
+  adventureGet, adventureStop, adventurePick,
   LearnError, view, adultView, companion, learnerUpdate, adultUpdate, answerSuggestion, round, baselineItems, placeBaseline,
-  dropResume, welcome, next, journey, discovery, decisions,
+  dropResume, welcome, next, journey, discovery, discoveryPick, decisions,
 }

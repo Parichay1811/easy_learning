@@ -204,7 +204,40 @@ const postPuppySeen = handle(async (req, res) => {
   res.json({ success: true, puppy: await puppy.markSeen(emailOf(req), { stage, chapter }) })
 })
 
+// Today's adventure (LOOP-003): three stops on Home, then a good place to stop.
+const ADVENTURE_ID = /^[a-f0-9]{12}$/
+const { STOPS, CHOSEN, OPTION_IDS } = require('../services/learning/adventure')
+const adventureOpts = (req) => ({ name: req.user?.name, tz: tzOf(req) })
+
+// GET /api/learn/adventure[?seed=] — the seed only shapes a NEW adventure (tests, reloads).
+const getAdventure = handle(async (req, res) => {
+  const seed = req.query.seed === undefined ? undefined : String(req.query.seed).slice(0, 64)
+  res.json({ success: true, adventure: await actions.adventureGet(emailOf(req), { ...adventureOpts(req), seed }) })
+})
+
+// POST /api/learn/adventure/stop { id, stop: warmup|main|choice, chosen?: camera|discovery|round }
+const postAdventureStop = handle(async (req, res) => {
+  const b = req.body || {}
+  const errors = []
+  if (!ADVENTURE_ID.test(String(b.id || ''))) errors.push('id must be the adventure id')
+  if (!STOPS.includes(b.stop)) errors.push(`stop must be one of ${STOPS.join(', ')}`)
+  if (b.chosen !== undefined && b.chosen !== null && !CHOSEN.includes(b.chosen)) errors.push(`chosen must be one of ${CHOSEN.join(', ')}`)
+  if (errors.length) return bad(res, errors)
+  res.json({ success: true, adventure: await actions.adventureStop(emailOf(req), { id: b.id, stop: b.stop, chosen: b.chosen || null }, adventureOpts(req)) })
+})
+
+// POST /api/learn/adventure/pick { id, option: a|b } — tomorrow's quest.
+const postAdventurePick = handle(async (req, res) => {
+  const b = req.body || {}
+  const errors = []
+  if (!ADVENTURE_ID.test(String(b.id || ''))) errors.push('id must be the adventure id')
+  if (!OPTION_IDS.includes(b.option)) errors.push(`option must be one of ${OPTION_IDS.join(', ')}`)
+  if (errors.length) return bad(res, errors)
+  res.json({ success: true, adventure: await actions.adventurePick(emailOf(req), { id: b.id, option: b.option }, adventureOpts(req)) })
+})
+
 module.exports = {
+  getAdventure, postAdventureStop, postAdventurePick,
   getPlayer, getPuppy, putPuppyName, postPuppySeen,
   getProfile, putProfile, deleteProfile, answerSuggestion, getRound, getBaseline, postBaseline, getCompanion, handle, roundQuery,
   deleteResume, getWelcome, getNext, getDiscovery, getJourney, getDecisions,

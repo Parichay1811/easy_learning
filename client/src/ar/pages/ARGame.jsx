@@ -9,6 +9,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { FaArrowLeft } from 'react-icons/fa'
 import ARStage from '../core/ARStage'
+import { adventureTag, reportStop } from '../../components/adventure/adventureApi'
 import { getGame, gamesInGroup } from '../catalog/games'
 import styles from './ARGame.module.css'
 
@@ -32,7 +33,12 @@ export default function ARGame() {
     return siblings[(i + 1) % siblings.length].id
   }, [game])
 
-  const exit = useCallback(() => navigate('/games/ar'), [navigate])
+  // Stop 3 of today's adventure (?adventure=<id>.choice, LOOP-003): a finished game is
+  // told to the server, and leaving goes back to the adventure on Home.
+  const advKey = search.get('adventure') || ''
+  const tag = useMemo(() => adventureTag(`?adventure=${encodeURIComponent(advKey)}`), [advKey])
+  const onRoundEnd = useCallback(() => { if (tag) reportStop(tag, 'camera') }, [tag])
+  const exit = useCallback(() => navigate(tag ? '/home' : '/games/ar'), [navigate, tag])
   const goNext = useCallback(() => {
     if (nextGameId) navigate(`/games/ar/${nextGameId}`)
     else exit()
@@ -63,7 +69,8 @@ export default function ARGame() {
       game={game}
       level={requestedLevel}
       onExit={exit}
-      onNext={nextGameId ? goNext : null}
+      onNext={nextGameId && !tag ? goNext : null}
+      onRoundEnd={onRoundEnd}
     />
   )
 }

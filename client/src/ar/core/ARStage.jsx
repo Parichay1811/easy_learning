@@ -96,7 +96,8 @@ function cameraHelpFor(t, code) {
 
 // `demo`: the "Play now" round without an account (client/src/play): the round is
 // not kept for upload and there is no Progress button. `exitLabel` names the way out.
-export default function ARStage({ game, onExit, onNext, level: requestedLevel = null, demo = false, exitLabel = null }) {
+// `onRoundEnd`: told when a game completes (today's adventure marks its stop done).
+export default function ARStage({ game, onExit, onNext, onRoundEnd, level: requestedLevel = null, demo = false, exitLabel = null }) {
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const wrapRef = useRef(null)
@@ -307,8 +308,10 @@ export default function ARStage({ game, onExit, onNext, level: requestedLevel = 
       setProgress(journeyOn ? tileProgress(game) : null)
       setResult({ session, stars: finalStars, xp, extra, journey: journeyResult, next: nextTargetFor(game) })
       setPhase('results')
+      // A finished game (not one that stopped on an error): e.g. a stop of today's adventure.
+      if ((extra.outcome || 'completed') === 'completed') onRoundEnd?.()
     },
-    [game, journeyOn]
+    [game, journeyOn, onRoundEnd]
   )
 
   // ── the api handed to the game module ──────────────────────────────────────
