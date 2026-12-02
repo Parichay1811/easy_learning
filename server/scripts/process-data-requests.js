@@ -2,7 +2,7 @@
 // whose approved deletion request has passed its 30-day grace
 // period (FND-071). Run daily, e.g. from cron:
 //   node scripts/process-data-requests.js            (dry run: lists what is due)
-//   node scripts/process-data-requests.js --apply    (erases and marks them done)
+//   node scripts/process-data-requests.js --apply    (erases them; marks done only when nothing is left)
 require('dotenv').config()
 const mongoose = require('mongoose')
 require('../db/adminDb')

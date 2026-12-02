@@ -6,8 +6,11 @@
 //   requestDeletion({ email, name, by, subjectType, subjectId }) -> DataRequest (kind 'delete', pending, dueAt +30 d)
 //   cancelDeletion(id, by)               -> while still pending
 //   (the super admin queue, SUP-060, approves and rejects: controllers/superadmin/supportController.js)
-//   runDueDeletions(now)                 -> erases everyone whose approved request is due
+//   runDueDeletions(now)                 -> erases everyone whose approved request is due, and
+//                                           marks it done only when nothing is left
 //   eraseSubject(request)                -> the right cascade for the request's subjectType
+//   eraseAndVerify(request)              -> the cascade, then the "what remains" check
+//                                           (services/erasure/remains.js) -> { counts, proof, footprint }
 //   eraseLearner(email)                  -> the learner cascade itself; returns counts
 // Adults and organisations: services/erasure/accounts.js. Every collection, and what an
 // erasure does to it: docs/DATA-MAP.md. test/integration/erasure.test.js proves nothing is left.
@@ -274,22 +277,50 @@ function eraseSubject(r) {
   }
 }
 
+// The cascade, then the "what remains" check (services/erasure/remains.js) with the subject's
+// emails and ids read BEFORE the cascade (it pseudonymises the request itself). When something
+// is left, the request gets its subject back so the check and the erasure can run again.
+//   -> { counts, proof, footprint } (footprint: every collection checked, with its count)
+async function eraseAndVerify(r) {
+  const remains = require('./erasure/remains')
+  const subject = await remains.resolveSubject(r)
+  const before = { subjectEmail: r.subjectEmail, subjectId: r.subjectId || '', subjectName: r.subjectName || '' }
+  const counts = await eraseSubject(r)
+  const footprint = await remains.whatRemains(subject, { excludeRequestId: r._id })
+  const proof = remains.summarise(footprint)
+  if (!proof.clean) await DataRequest.updateOne({ _id: r._id }, { $set: before })
+  return { counts, proof, footprint }
+}
+
+const remainingText = (proof) => proof.remaining.map((x) => `${x.db}.${x.collection} (${x.count})`).join(', ')
+const proofLine = (proof) => `Proof of deletion: 0 records in ${proof.collections} collections, checked ${proof.checkedAt}, sha256 ${proof.sha256.slice(0, 16)}`
+
 // Run by a daily job (scripts/process-data-requests.js) or the super admin queue. One request
 // that cannot run (an admin who still runs an organisation) is noted and the others still run.
+// A request is only marked done when nothing is left; otherwise it stays 'processing' with a
+// note saying where data remains, and the next run tries again.
 async function runDueDeletions(now = new Date()) {
   const due = await DataRequest.find({ kind: 'delete', status: 'processing', dueAt: { $lte: now } })
   const done = []
   for (const r of due) {
-    let counts
-    try { counts = await eraseSubject(r) } catch (err) {
+    let out
+    try { out = await eraseAndVerify(r) } catch (err) {
       if (!String(r.note || '').includes(err.message)) await DataRequest.updateOne({ _id: r._id }, { $set: { note: `${r.note ? `${r.note} · ` : ''}Erasure stopped: ${err.message}`.slice(0, 500) } })
       continue
     }
-    r.status = 'done'; r.resolvedAt = new Date(); r.result = counts
+    r.result = out.counts
+    r.proof = out.proof
+    if (!out.proof.clean) {
+      r.note = `${r.note ? `${r.note} · ` : ''}Erasure incomplete, data remains in ${remainingText(out.proof)}`.slice(0, 500)
+      await r.save()
+      continue
+    }
+    r.status = 'done'; r.resolvedAt = new Date()
+    r.note = [r.note, proofLine(out.proof)].filter(Boolean).join('\n').slice(-500)
     await r.save()
-    done.push({ id: String(r._id), counts })
+    done.push({ id: String(r._id), type: r.subjectType || 'learner', counts: out.counts })
   }
   return done
 }
 
-module.exports = { GRACE_DAYS, exportLearner, countLearner, eraseLearner, eraseSubject, requestDeletion, cancelDeletion, runDueDeletions }
+module.exports = { GRACE_DAYS, exportLearner, countLearner, eraseLearner, eraseSubject, eraseAndVerify, proofLine, remainingText, requestDeletion, cancelDeletion, runDueDeletions }
