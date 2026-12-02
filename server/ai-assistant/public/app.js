@@ -816,8 +816,10 @@ async function onUtterance(audio) {
   try {
     const res = await fetch(`/api/ai-assistant/asr?ctx=${ctx}`, {
       method: "POST",
+      headers: signedIn(),
       body: audio.buffer,
     });
+    if (res.status === 403) return switchedOff();
     out = await res.json();
   } catch {
     /* treated as not heard */
@@ -840,6 +842,7 @@ async function onUtterance(audio) {
 // "let me think" is not said over what the learner went to look at.
 let waitingFor = 0; // the question whose answer has not started to arrive yet
 async function ask(text, seq = ++askSeq, open = null) {
+  if (offReason) return showOff(offReason);
   if (prefix && Date.now() - prefixAt < 8000) text = `${prefix} ${text}`;
   prefix = null;
   setMode("thinking");
@@ -849,7 +852,7 @@ async function ask(text, seq = ++askSeq, open = null) {
   try {
     res = await fetch("/api/ai-assistant/ask", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...signedIn() },
       body: JSON.stringify({
         text,
         context: {
@@ -863,6 +866,10 @@ async function ask(text, seq = ++askSeq, open = null) {
         },
       }),
     });
+    if (res.status === 403) {
+      if (waitingFor === seq) waitingFor = 0;
+      return switchedOff();
+    }
     if (!res.ok || !res.body) throw new Error(`ask ${res.status}`);
   } catch {
     if (waitingFor === seq) waitingFor = 0;
@@ -955,6 +962,11 @@ async function ask(text, seq = ++askSeq, open = null) {
 // same start (and its greeting) instead of being talked over by it.
 let starting = null;
 function start() {
+  // Switched off by a grown-up (or nobody signed in): no lesson starts.
+  if (offReason) {
+    showOff(offReason);
+    return Promise.resolve(false);
+  }
   starting ||= begin();
   return starting;
 }
@@ -1036,7 +1048,7 @@ async function begin() {
 }
 
 const GREETING_TYPED =
-  "Hi, I'm your Learnigo teacher. Type any question, or start typing a topic and pick it from the list. Type test me for some questions.";
+  "Hi, I'm your Learnigo teacher. I am a computer program, not a person. Type any question, or start typing a topic and pick it from the list. Type test me for some questions.";
 
 // ── The learner, when signed in on the site ─────────────────────────────
 // The site's AI Teacher page (client/src/pages/AITeacher.jsx) sends a short
@@ -1191,6 +1203,46 @@ const usage = { topic: null, title: "", subject: "", since: 0 };
 const learnerToken = () => {
   try { return localStorage.getItem("jwt_token") || localStorage.getItem("firebase_jwt"); } catch { return null; }
 };
+
+// ── The grown-up's switch (AIX-001) ─────────────────────────────────────
+// The API answers a question only for a learner whose grown-up switched the
+// AI Teacher on (off by default under 13), or for a grown-up. It reads who
+// is asking from the session saved in this origin: the learner's first,
+// then a parent's, teacher's or school's.
+function signedIn() {
+  let token = learnerToken();
+  try { token ||= localStorage.getItem("parent_jwt") || localStorage.getItem("teacher_jwt") || localStorage.getItem("admin_jwt"); } catch { /* storage off */ }
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+const OFF_LINES = {
+  sign_in: "Please sign in to use the AI Teacher. For children under 13, a grown-up switches it on first.",
+  no_grown_up: "A grown-up needs to switch on the AI Teacher for you. Ask them to link their Learnigo parent account to yours.",
+  grown_up: "The AI Teacher is switched off. A grown-up can switch it on for you in their Learnigo parent page.",
+};
+let offReason = null;
+// A question the API refused: a kind line, never a half-started lesson.
+function switchedOff(reason = offReason || "grown_up") {
+  showOff(reason);
+  if (voice) say(OFF_LINES[reason] || OFF_LINES.grown_up);
+  else setMode("off");
+}
+function showOff(reason) {
+  offReason = reason;
+  const note = $("hero-off");
+  if (note) {
+    note.textContent = OFF_LINES[reason] || OFF_LINES.grown_up;
+    note.hidden = false;
+  }
+  els.start.hidden = true;
+  const focus = $("hero-focus");
+  if (focus) focus.hidden = true;
+}
+// Asked once when the page opens: the teacher never starts by itself, and
+// with the switch off it does not offer to start at all.
+fetch("/api/ai-assistant/access", { headers: signedIn() })
+  .then((r) => (r.ok ? r.json() : null))
+  .then((a) => { if (a && a.allowed === false) showOff(a.reason); })
+  .catch(() => { /* an older server: the API still decides on each question */ });
 function flushUsage() {
   if (!usage.topic || !usage.since) return;
   const seconds = Math.round((Date.now() - usage.since) / 1000);
@@ -1266,7 +1318,8 @@ function openTopic(id, title) {
 // "Lesson Board" gives it back to the lesson (teach, backToLesson).
 function boardFrom(menu, title, rows) {
   if (!rows.length) return false;
-  start().then(() => {
+  start().then((started) => {
+    if (!started) return;
     if (mode === "teaching") interrupt();
     teach({
       kind: "say",

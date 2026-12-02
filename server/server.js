@@ -64,6 +64,12 @@ app.use('/api/ai-assistant', operatorGuard({
   staffAuth: require('./middleware/superadminAuth'),
   allowStaff: (req) => ['owner', 'content'].includes(req.superadmin?.staffRole),
 }))
+// AIX-001: a question (/ask, /asr) reaches the assistant only for a learner whose
+// grown-up switched the AI Teacher on (off by default under 13) or for a grown-up;
+// GET /api/ai-assistant/access tells the page which (services/aiTeacherAccess.js).
+// The cookie parser reads a Google sign-in's session cookie; it leaves the request
+// itself untouched for the proxy.
+app.use('/api/ai-assistant', cookieParser(process.env.COOKIE_SECRET || process.env.JWT_SECRET), require('./services/aiTeacherAccess').aiTeacherGate())
 app.use('/api/ai-assistant', aiAssistant.handle)
 
 const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:5173')

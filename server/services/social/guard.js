@@ -58,4 +58,34 @@ async function standing(email, card = null) {
   }
 }
 
-module.exports = { standing, strictest, SocialError, lower }
+// ── The AI Teacher (AIX-001) ──────────────────────────────────────────────────
+// A grown-up's switch like the ones above, `Child.together.aiTeacher`, with one
+// difference: it is OFF for a child under 13 until a grown-up switches it on.
+// A learner whose age nobody gave us counts as under 13. 13 and over it is on
+// unless a grown-up switched it off. A "no" from any grown-up is a no.
+const AI_TEACHER_FROM_AGE = 13
+
+// rows: the learner's verified guardian links; age: the youngest age we were told, or null.
+// -> { on, reason } where reason says why it is off ('grown_up' | 'no_grown_up') or how it is on.
+function aiTeacherSwitch(rows, age) {
+  const chosen = rows.map((r) => r.together?.aiTeacher)
+  if (chosen.includes(false)) return { on: false, reason: 'grown_up' }
+  const young = !(Number.isFinite(age) && age >= AI_TEACHER_FROM_AGE)
+  if (!young) return { on: true, reason: 'age' }
+  if (!rows.length) return { on: false, reason: 'no_grown_up' }
+  // Under 13: every grown-up has to have said yes (their rows are kept in step).
+  return chosen.every((v) => v === true) ? { on: true, reason: 'grown_up_on' } : { on: false, reason: 'grown_up' }
+}
+
+async function aiTeacherStanding(email) {
+  const e = lower(email)
+  const [rows, managed] = await Promise.all([
+    Child.find({ email: e, linkStatus: 'verified' }).select('age together').lean(),
+    ManagedLearner.findOne({ email: e }).select('age').lean(),
+  ])
+  const ages = [...rows.map((r) => r.age), managed?.age].filter((a) => Number.isFinite(a))
+  const age = ages.length ? Math.min(...ages) : null
+  return { email: e, age, ...aiTeacherSwitch(rows, age) }
+}
+
+module.exports = { standing, strictest, SocialError, lower, aiTeacherSwitch, aiTeacherStanding, AI_TEACHER_FROM_AGE }

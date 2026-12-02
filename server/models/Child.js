@@ -32,12 +32,15 @@ const healthySchema = new mongoose.Schema({
 // Learning together (docs/learning/GAME-ROADMAP.md Phase 5, G-518): the grown-up's switches.
 // Friends, matches with friends and team-mates, a match with someone new (nickname only),
 // the Shorts feed, and whether each new friend needs this grown-up's OK first.
+// The AI Teacher (AIX-001) is a switch here too: null means nobody has chosen,
+// so the learner's age decides (off under 13: services/social/guard.js aiTeacherStanding).
 const togetherSchema = new mongoose.Schema({
   friends: { type: Boolean, default: true },
   friendApproval: { type: Boolean, default: true },
   matches: { type: Boolean, default: true },
   mystery: { type: Boolean, default: false },
   shorts: { type: Boolean, default: true },
+  aiTeacher: { type: Boolean, default: null },
 }, { _id: false })
 
 const schema = new mongoose.Schema({

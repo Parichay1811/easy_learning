@@ -5,6 +5,9 @@ import VideoBackground from "../components/VideoBackground/VideoBackground";
 import SEO from "../components/SEO/SEO";
 import { pageMeta } from "../seo/registry";
 import { useSeo } from "../seo/useSeo";
+import { Link } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
+import { useAITeacherAccess } from "../components/AIAssistantWidget/useAITeacherAccess";
 import styles from "./AITeacher.module.css";
 
 const BASE = import.meta.env.VITE_API_BASE_URL;
@@ -36,6 +39,19 @@ const AITeacher = () => {
   const { seo } = useSeo();
   const frame = useRef(null);
   const handshake = useRef({ ready: false, sent: false, data: null });
+  // AIX-001: the teacher is only loaded when the server says this visitor may use
+  // it (a grown-up's switch, off by default under 13). It never starts by itself:
+  // the learner presses Start inside it.
+  const { user } = useAuth();
+  const access = useAITeacherAccess(user?.email || "");
+  const offText = (reason) =>
+    reason === "sign_in"
+      ? t("aiTeacher.off.signIn", "Please sign in to use the AI Teacher. For children under 13, a grown-up switches it on first.")
+      : reason === "no_grown_up"
+        ? t("aiTeacher.off.noGrownUp", "A grown-up needs to switch it on for you. Ask them to link their Learnigo parent account to yours.")
+        : reason === "offline"
+          ? t("aiTeacher.off.offline", "The AI Teacher is not available right now. Please try again later.")
+          : t("aiTeacher.off.grownUp", "A grown-up can switch it on for you in their Learnigo parent page.");
 
   useEffect(() => {
     let token = null;
@@ -83,16 +99,27 @@ const AITeacher = () => {
       {/* The teacher shows its own title; the page's heading is for screen readers (and names the page). */}
       <h1 className={styles.srOnly}>{pageMeta(seo, "/ai-teacher")?.h1 || title}</h1>
       <VideoBackground />
-      <div className={styles.frameWrap}>
-        <iframe
-          ref={frame}
-          className={styles.frame}
-          src="/ai-assistant/"
-          title={title}
-          allow="microphone; autoplay"
-          onLoad={onLoad}
-        />
-      </div>
+      <p className={styles.notPerson}>{t("aiTeacher.notPerson", "I am a computer program, not a person.")}</p>
+      {access?.allowed ? (
+        <div className={styles.frameWrap}>
+          <iframe
+            ref={frame}
+            className={styles.frame}
+            src="/ai-assistant/"
+            title={title}
+            allow="microphone; autoplay"
+            onLoad={onLoad}
+          />
+        </div>
+      ) : access ? (
+        <section className={styles.off} aria-labelledby="ai-off-title">
+          <h2 id="ai-off-title">{t("aiTeacher.off.title", "The AI Teacher is switched off")}</h2>
+          <p role="status">{offText(access.reason)}</p>
+          {access.reason === "sign_in"
+            ? <Link className={styles.offLink} to="/login">{t("aiTeacher.off.signInButton", "Sign in")}</Link>
+            : <Link className={styles.offLink} to="/games">{t("aiTeacher.off.gamesButton", "Play a game instead")}</Link>}
+        </section>
+      ) : null}
     </FramerMotion.motion.div>
   );
 };
