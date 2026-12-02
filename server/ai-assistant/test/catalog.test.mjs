@@ -8,7 +8,12 @@ import { fileURLToPath } from "node:url";
 import { loadPacks } from "../lib/packs.mjs";
 import { loadTopics } from "../lib/sims-meta.mjs";
 import { buildCatalog, catalogOf, everyTopic } from "../lib/catalog.mjs";
+import fs from "node:fs";
 import { ageLabel, areaLine, foldText, buildIndex, searchIndex } from "../public/topic-picker.js";
+import { useTables } from "../public/i18n.js";
+
+// The picker's words are the frame's strings table (public/i18n/en.json), in English here.
+useTables("en", { en: JSON.parse(fs.readFileSync(new URL("../public/i18n/en.json", import.meta.url), "utf8")) });
 
 const pack = (id, title, extra = {}) => [id, { id, title, status: "draft", ...extra }];
 

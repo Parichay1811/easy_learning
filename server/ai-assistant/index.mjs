@@ -49,6 +49,7 @@ import { createSpeech } from "./lib/speech.mjs";
 import { operatorAllowed } from "./lib/operator.mjs";
 import { createStore } from "./lib/store.mjs";
 import { createSafety } from "./lib/safety.mjs";
+import { langCode } from "./lib/language.mjs";
 import {
   loadScope,
   withinScope,
@@ -651,6 +652,9 @@ export async function createAIAssistant() {
       // spends seconds on it.
       const text = heard.fix(String(body.text).slice(0, MAX_QUESTION));
       const { history = [], ...ctx } = context;
+      // The site's language (two letters): a question in it that the English
+      // lessons cannot answer gets a line in it (lib/language.mjs).
+      const lang = langCode(body.lang) || "en";
       const t0 = performance.now();
       const gone = new AbortController();
       res.on("close", () => {
@@ -680,10 +684,14 @@ export async function createAIAssistant() {
               : e.type === "plan"
                 ? (e.steps || []).map((s) => s.say)
                 : [];
+        // A plan's fixed lines may be in the site's language (e.lang): that
+        // language's voice, when the engine has one (a 422 otherwise, and
+        // the page speaks it with the browser's voice).
+        const voiceLang = (e.type === "plan" && e.lang) || "en";
         for (const say of lines)
           if (say && speech.voice === "server" && spoken++ < 3)
             speech
-              .speak(say, { cancelled: () => gone.signal.aborted })
+              .speak(say, { cancelled: () => gone.signal.aborted, lang: voiceLang })
               .catch(() => {});
         if (!res.writableEnded) res.write(JSON.stringify({ ...e, ms }) + "\n");
       };
@@ -696,6 +704,7 @@ export async function createAIAssistant() {
           child: CHILD,
           context: ctx,
           history,
+          lang,
           packs,
           kb,
           llm,
@@ -721,6 +730,7 @@ export async function createAIAssistant() {
       store.log({
         text: caught?.withheld ? null : text,
         ...(caught?.category && { safety: caught.category }),
+        ...(lang !== "en" && { lang }),
         tier,
         kind,
         topic,
