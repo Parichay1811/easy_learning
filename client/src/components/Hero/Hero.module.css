@@ -1,9 +1,13 @@
 /* Home as a world map: mascot + greeting, the adventure button, and the three
-   subject worlds, laid out to fill exactly one screen. */
+   subject worlds, laid out to fill one screen. When the screen is too short for
+   all of it (a phone with the adventure card and a site banner), the worlds keep
+   a sensible size (--worlds-min) and the page scrolls instead of squeezing them.
+   --hero-min: the height to fill (pages/Home.module.css; the frame's height by default). */
 .hero {
+  --worlds-min: 220px;
   position: relative;
   z-index: 1;
-  height: 100%;
+  min-height: var(--hero-min, 100%);
   display: flex;
   justify-content: center;
   padding:
@@ -39,10 +43,10 @@
   position: relative;
   width: 100%;
   max-width: 1240px;
-  height: 100%;
+  /* No height of its own: stretched to the hero, and taller when its rows need it. */
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(var(--worlds-min), 1fr);
   grid-template-areas:
     "greet quest"
     "worlds worlds";
@@ -220,7 +224,7 @@
 .worlds {
   grid-area: worlds;
   align-self: stretch;
-  min-height: 0;
+  min-height: var(--worlds-min);
   container: worlds / size;
 }
 
@@ -271,9 +275,12 @@
 
 /* ── narrow and upright (phones, tablets held upright) ── */
 @media (max-width: 899px) and (orientation: portrait), (max-width: 640px) {
+  /* About as tall as the phone is wide: the worlds stack as three wide tiles
+     (components/Cards) at least ~110px tall each, never thin strips. */
+  .hero { --worlds-min: clamp(300px, calc(100vw - 16px), 420px); }
   .world {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(var(--worlds-min), 1fr);
     grid-template-areas: "greet" "quest" "worlds";
   }
   .greet { justify-content: center; }
