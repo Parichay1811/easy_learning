@@ -190,6 +190,9 @@ const getCompanion = handle(async (req, res) => {
   res.json({ success: true, ...(await actions.companion(emailOf(req), req.user?.name)) })
 })
 
+// One progression model (LOOP-001): the same names and numbers for every screen.
+const getPlayer = handle(async (req, res) => res.json({ success: true, ...(await require('../services/learning/player').view(emailOf(req))) }))
+
 // The puppy's story (PUP-001): GET the puppy; PUT its name; POST what was watched.
 const getPuppy = handle(async (req, res) => res.json({ success: true, puppy: await puppy.view(emailOf(req)) }))
 const putPuppyName = handle(async (req, res) => res.json({ success: true, puppy: await puppy.setName(emailOf(req), req.body?.name) }))
@@ -202,7 +205,7 @@ const postPuppySeen = handle(async (req, res) => {
 })
 
 module.exports = {
-  getPuppy, putPuppyName, postPuppySeen,
+  getPlayer, getPuppy, putPuppyName, postPuppySeen,
   getProfile, putProfile, deleteProfile, answerSuggestion, getRound, getBaseline, postBaseline, getCompanion, handle, roundQuery,
   deleteResume, getWelcome, getNext, getDiscovery, getJourney, getDecisions,
 }

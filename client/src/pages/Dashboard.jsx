@@ -19,6 +19,7 @@ import DashboardView from './DashboardView'
 import VideoBackground from '../components/VideoBackground/VideoBackground'
 import LinkParentCard from '../components/LinkParentCard/LinkParentCard'
 import Mascot from '../components/Mascot/Mascot'
+import { journeyFetch, signedIn } from '../components/journey/journeyApi'
 import { TAB_KEYS } from './studentDashboard/helpers'
 import { useNavOverlap } from './studentDashboard/hooks'
 
@@ -37,6 +38,14 @@ export default function Dashboard() {
   const { user }  = useAuth()
   const { t }     = useTranslation()
   const { stats, activity, achievements, performance, answers, rounds, arInsights, moduleStars, status, error } = useSelector(s => s.dashboard)
+  // One progression model (LOOP-001): the player level and names from /api/learn/player.
+  const [player, setPlayer] = useState(null)
+  useEffect(() => {
+    if (!signedIn()) return undefined
+    let live = true
+    journeyFetch('/learn/player').then((r) => { if (live && r.ok) setPlayer(r) })
+    return () => { live = false }
+  }, [])
   const navExtra = useNavOverlap()
 
   // The open tab lives in the URL (?tab=progress) so Back/Forward and reloads keep it.
@@ -137,6 +146,7 @@ export default function Dashboard() {
         arInsights={arInsights}
         moduleStars={moduleStars}
         family={family}
+        player={player}
         status={status}
         error={error}
         selectedYear={selectedYear}

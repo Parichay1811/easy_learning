@@ -124,15 +124,18 @@ export default function OverviewTab(props) {
 
 function ClassicOverview({
   stats, achievements, rounds, performance, moduleStars, family,
-  displayName, avatarUrl, isNew, newBadge, now, onGoTab,
+  displayName, avatarUrl, isNew, newBadge, now, onGoTab, player: playerView = null,
 }) {
   const { t, i18n } = useTranslation()
   const lang = i18n.language
   const readOnly = useContext(ReadOnlyContext)
 
-  const xp = stats?.totalXP ?? 0
-  const level = stats?.level ?? Math.floor(xp / 100) + 1
-  const inLevel = xp % 100
+  // LOOP-001: the learner's own dashboard has the one player level (/api/learn/player,
+  // from learning only); a grown-up's view of a child keeps the earlier XP count.
+  const player = playerView?.player || null
+  const xp = player ? player.xp : stats?.totalXP ?? 0
+  const level = player ? player.level : stats?.level ?? Math.floor(xp / 100) + 1
+  const inLevel = player ? player.xpIntoLevel : xp % 100
   const shownLevel = useCountUp(level, { duration: 700 })
   const earned = achievements.filter((a) => a.earned).length
   // null while unknown (the admin viewer has no stars endpoint): shown as "—".
@@ -204,10 +207,10 @@ function ClassicOverview({
             <div className={s.xpWrap}>
               <div className={s.xpTop}>
                 {/* "XP level": game points, kept apart from the learning levels (Progress > My learning). */}
-                <strong>{t('studentDash.xpLevel', { defaultValue: 'XP level {{level}}', level })}</strong>
+                <strong>{player ? t('studentDash.playerLevel', { defaultValue: 'Player level {{level}}', level }) : t('studentDash.xpLevel', { defaultValue: 'XP level {{level}}', level })}</strong>
                 <span>
                   {t('studentDash.xpHave', '{{have}} / 100 XP', { have: inLevel })}
-                  <span className={s.toNext}> {t('studentDash.xpToNextLevel', { defaultValue: 'to XP level {{next}}', next: level + 1 })}</span>
+                  <span className={s.toNext}> {player ? t('studentDash.toPlayerLevel', { defaultValue: 'to player level {{next}}', next: level + 1 }) : t('studentDash.xpToNextLevel', { defaultValue: 'to XP level {{next}}', next: level + 1 })}</span>
                 </span>
               </div>
               <div
