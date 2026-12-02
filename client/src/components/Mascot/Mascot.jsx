@@ -1,22 +1,20 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
-import mascotImg from "../../assets/dash/mascot.webp";
 import { addSpot } from "../../companion/bus";
 import { useCompanionLive } from "../../companion/useCompanionLive";
+import { useStageStill } from "../../companion/useStageStill";
 import styles from "./Mascot.module.css";
 
 // Learnigo's puppy.
 //
 // A big <Mascot> (96px and up, or any CSS size such as "var(--pup)") is a place in
 // the layout where the live companion may sit: while the companion is on, the one
-// live dog moves into the best such place on screen (and hops between places), and
-// the others keep their space but stay empty. A small one (toasts, chips) is a still
-// picture. With the companion off (less movement, fewer distractions, no WebGL,
-// data saver) every <Mascot> shows the still picture with its gentle CSS motion:
-//   idle  – gentle breathing bob (the default)
-//   wave  – a happy side-to-side wiggle (greeting someone)
-//   cheer – a little hop (a right answer, a finished round)
-//   think – a slow, curious head tilt (while something loads)
-// For the live dog the mood is a cue: cheer = celebrate, think = curious, wave = hello.
+// live dog moves into the best such place on screen (and walks or hops between
+// places), and the others keep their space but stay empty. A small one (toasts,
+// chips) is a still picture. With the companion off (less movement, fewer
+// distractions, no WebGL, data saver) every <Mascot> shows the still picture, which
+// only breathes gently: no wiggling, shaking or bouncing. The still is the learner's
+// own puppy at its growth stage (companion/useStageStill.js), never another stage's.
+// `mood` is a cue for the live dog: cheer = celebrate, think = curious, wave = hello.
 // Decorative: hidden from screen readers unless `alt` is given.
 // `fallback`: a place used only when no main place is on screen (e.g. the answer sheet
 // on a phone); it folds away while the dog sits in a main place, so no empty hole shows.
@@ -44,10 +42,11 @@ export default function Mascot({ size = 160, mood = "idle", butterfly = true, al
   }, [mood]);
 
   const empty = isSpot && companionLive;
+  const still = useStageStill();
   return (
     <div
       ref={ref}
-      className={`${styles.wrap} ${styles[mood] || ""} ${empty ? styles.liveSpot : ""} ${empty && fallback ? styles.fallbackSpot : ""} ${className}`}
+      className={`${styles.wrap} ${empty ? styles.liveSpot : ""} ${empty && fallback ? styles.fallbackSpot : ""} ${className}`}
       style={{ "--mascot-size": typeof size === "number" ? `${size}px` : size, ...style }}
       aria-hidden={alt ? undefined : true}
       role={alt ? "img" : undefined}
@@ -55,11 +54,7 @@ export default function Mascot({ size = 160, mood = "idle", butterfly = true, al
       data-mascot-spot={isSpot ? "true" : undefined}
     >
       <div className={styles.shadow} />
-      {/* Two boxes, one movement each (the pose tilts, the picture breathes or hops): an
-          element with a single transform animation is animated off the main thread. */}
-      <span className={styles.pose}>
-        <img className={styles.dog} src={mascotImg} alt="" draggable="false" />
-      </span>
+      {still && <img className={styles.dog} src={still.src} style={still.style} alt="" draggable="false" />}
       {butterfly && !empty && <Butterfly className={styles.orbit} />}
     </div>
   );

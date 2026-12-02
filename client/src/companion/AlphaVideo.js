@@ -129,7 +129,9 @@ export class AlphaVideo {
     v.preload = "auto";
     v.crossOrigin = "anonymous";
     v.disableRemotePlayback = true;
-    v.src = this.base + clip.src;
+    // The size in the address: a rebuilt clip (a new crop, a new manifest) is never
+    // matched with an old copy of the file still in the browser's cache.
+    v.src = this.base + clip.src + (clip.bytes ? `?v=${clip.bytes}` : "");
     e = { id, v, tex: this.makeTex(), used: performance.now(), ready: false, frames: 0 };
     v.addEventListener("error", () => { if (this.cur === id) this.fail(`video error ${id}`); });
     this.videos.set(id, e);
