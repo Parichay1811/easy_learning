@@ -38,6 +38,8 @@ export default function RoundComplete({ module: mod, subject, mode, stars, total
   const passMark = warriorPassMark(total);
   const passed = !isPractice ? stars >= passMark : null;
   const slots = Math.max(total, stars);
+  // `total` leaves out questions the microphone could not hear (never marked wrong); 0 when it heard none.
+  const unheardNote = t("questionCard.uncertainNote", "Nothing is marked wrong when the microphone can't hear you.");
 
   // One fanfare when the round ends (guarded: StrictMode runs effects twice in development).
   const played = useRef(false);
@@ -63,7 +65,8 @@ export default function RoundComplete({ module: mod, subject, mode, stars, total
       if (!on) return;
       const s = pickSummary({ lang: i18n.language || "en", name: user?.name, correct, total });
       if (s) { setCoach(s); speak([s.result, s.next], lang); return; }
-      const line = isPractice || passed
+      // Nothing to count: every question was skipped because the microphone could not hear.
+      const line = total === 0 ? unheardNote : isPractice || passed
         ? t("roundComplete.say", { defaultValue: "You finished the round! You got {{count}} stars. Keep it up!", count: stars })
         : t("roundComplete.sayAlmost", { defaultValue: "Good effort, warrior! {{count}} stars this time. Shall we try again?", count: stars });
       speak(line, lang);
@@ -175,7 +178,7 @@ export default function RoundComplete({ module: mod, subject, mode, stars, total
 
         <div className={styles.body}>
           <div className={styles.starsBlock}>
-            <p className={styles.caption}>{t("roundComplete.correctAnswers")}</p>
+            {total > 0 && <p className={styles.caption}>{t("roundComplete.correctAnswers")}</p>}
             <div className={styles.stars}>
               {Array.from({ length: slots }).map((_, i) => (
                 <FramerMotion.motion.span
@@ -189,7 +192,9 @@ export default function RoundComplete({ module: mod, subject, mode, stars, total
                 </FramerMotion.motion.span>
               ))}
             </div>
-            <p className={styles.score}>{stars} / {total}</p>
+            {total > 0
+              ? <p className={styles.score}>{stars} / {total}</p>
+              : <p className={styles.passing}>{unheardNote}</p>}
             {!isPractice && <p className={styles.passing}>{t("roundComplete.passingMark", { count: passMark })}</p>}
           </div>
 

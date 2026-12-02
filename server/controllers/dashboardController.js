@@ -413,6 +413,10 @@ const logRound = async (req, res) => {
     const bonusStars = Math.round(clampNum(req.body.bonusStars, 0, questions || OLD_ROUND_QUESTIONS))
     const totalStars = Math.round(clampNum(req.body.totalStars, 0, stars + bonusStars))
     const passed = typeof req.body.passed === 'boolean' ? req.body.passed : null
+    // What the round's score is out of (newer clients): its questions less the ones the microphone could
+    // not hear (never marked wrong) and, in Warrior, the open ones. 0 = nothing could be scored: the round
+    // has no score, so it does not pull the learner's average down. Older clients: every question.
+    const scored = questions && Number.isInteger(req.body.scored) && req.body.scored >= 0 ? Math.min(req.body.scored, questions) : questions
 
     await StudentRound.create({
       email,
@@ -434,7 +438,7 @@ const logRound = async (req, res) => {
       await StudentActivity.findOneAndUpdate(
         { email, date: day },
         {
-          $push: { sessions: { startTime: new Date(now - minutes * 60000), endTime: now, durationMinutes: minutes, module: mod || 'unknown', subject: subject || 'general', xpEarned, score: Math.round((right / questions) * 100) } },
+          $push: { sessions: { startTime: new Date(now - minutes * 60000), endTime: now, durationMinutes: minutes, module: mod || 'unknown', subject: subject || 'general', xpEarned, score: scored ? Math.round((Math.min(right, scored) / scored) * 100) : null } },
           $inc: { totalSessions: 1 },
         },
         { upsert: true, new: true }

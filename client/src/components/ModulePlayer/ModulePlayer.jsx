@@ -431,7 +431,7 @@ function ModuleRound({ module, warriorSeconds = 30, icon, accent = "#6c63ff", lo
         {roundDone && (
           <RoundComplete
             module={module} subject={subject || "general"} mode={roundResult.mode || mode}
-            stars={roundResult.stars} total={roundResult.total || data.length} challenge={challenge}
+            stars={roundResult.stars} total={roundResult.total} challenge={challenge}
             best={roundResult.best} newBest={roundResult.newBest}
             learned={learned} badges={newBadges}
             onPlayAgain={() => { handlePlayAgain(); setExtraKey((k) => k + 1); }}
