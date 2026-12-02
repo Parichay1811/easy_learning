@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { packProblems } from './schema.mjs';
+import { wordsToDigits } from '../shared/numbers.js';
 
 const STOP = new Set(('a an the is are am do does did i you we it its it\'s of to in on for and or with what whats how why when '
   + 'can could should would will my me your this that there be by as at from so if then than which who about please tell explain').split(' '));
@@ -41,7 +42,9 @@ export function loadPacks(dir, { drafts = true, report = false, log = null } = {
     pack.keySet = new Set(pack.keywords.flatMap(tokens));
     // A common question is [question, answer] or { q, a, asks: [other ways to ask it] }.
     pack.faq = pack.faq.map((f) => (Array.isArray(f) ? { q: f[0], a: f[1], asks: [] } : { asks: [], ...f }));
-    pack.faqIndex = pack.faq.map(({ q, a }) => ({ q, a, tokens: new Set(tokens(q)) }));
+    // Questions are matched as the router reads them, with number words as digits
+    // ("the Five Precepts" is asked as "the 5 precepts").
+    pack.faqIndex = pack.faq.map(({ q, a }) => ({ q, a, tokens: new Set(tokens(wordsToDigits(q))) }));
     packs.set(pack.id, pack);
   }
   if (log) for (const s of skipped) log(`pack skipped: ${path.relative(dir, s.file)}: ${s.problems.slice(0, 3).join('; ')}`);
@@ -76,7 +79,7 @@ export function findTopic(text, packs) {
 // The closest common question: cosine of content words, with at least two
 // words in common so "area" alone does not match every area question.
 export function bestFaq(text, packs) {
-  const words = new Set(tokens(text));
+  const words = new Set(tokens(wordsToDigits(text)));
   let best = { score: 0 };
   for (const pack of packs.values()) {
     for (const item of pack.faqIndex) {

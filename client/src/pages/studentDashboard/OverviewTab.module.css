@@ -6,14 +6,16 @@
   display: grid;
   gap: clamp(8px, 1.4vh, 14px);
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(auto, 1fr) auto auto auto;
+  /* min-content, not auto: the hero clips its overflow (overflow: hidden), and for such a
+     grid item "auto" lets the row shrink below its words (the heading was cut off at the top). */
+  grid-template-rows: minmax(min-content, 1fr) auto auto auto;
   grid-template-areas: "hero" "counters" "goal" "play";
 }
 
 @media (orientation: landscape) and (min-width: 600px) {
   .grid {
     grid-template-columns: minmax(0, 1.55fr) minmax(220px, 1fr);
-    grid-template-rows: minmax(auto, 1fr) auto auto;
+    grid-template-rows: minmax(min-content, 1fr) auto auto;
     grid-template-areas:
       "hero goal"
       "hero play"
@@ -25,7 +27,10 @@
 .hero {
   grid-area: hero;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  align-content: center;
+  justify-content: center;
   gap: clamp(10px, 2vw, 30px);
   padding: clamp(12px, 2.2vh, 30px) clamp(14px, 2.4vw, 36px);
   overflow: hidden;
@@ -81,9 +86,13 @@
   box-shadow: 0 3px 8px rgba(31, 42, 68, 0.25);
 }
 
+/* The words need about 12rem beside the puppy. The hero can be much narrower than the
+   screen (big screens put the journey map beside it: TodayHub .wide), and then the
+   heading was squeezed to a letter a line. There the words go under the puppy (the
+   hero wraps) instead. */
 .heroBody {
   position: relative;
-  flex: 1 1 auto;
+  flex: 1 1 12rem;
   min-width: 0;
   display: flex;
   flex-direction: column;

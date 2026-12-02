@@ -487,8 +487,8 @@ age, built so that no child loses and every adult can see what is going on.
   - Built from the AI Teacher's topic packs for the learner's level
     (`server/ai-assistant/packs/`, the same lessons the AI Teacher gives) and
     its 3D loops (`server/ai-assistant/public/renders/`), with captions and the
-    comfort settings. Topics marked sensitive are left out, and reviewed packs
-    come first (3 of 4,308 are reviewed today, see G-701).
+    comfort settings. All 4,308 lessons can be served (drafts included, owner's
+    decision December 2026); reviewed packs come first (see G-701).
   - *Done when* the feed plays on a phone at 60 frames a second with the
     camera games' performance budget, and works with a keyboard and a screen
     reader.

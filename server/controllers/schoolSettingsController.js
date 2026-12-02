@@ -10,7 +10,8 @@ const QUB = require('../models/superadmin/QuestionUploadBatch')
 const { getOrgPolicy, DEFAULTS } = require('../utils/orgPolicy')
 const { entitlementsFor } = require('../utils/entitlements')
 const { seatInfo } = require('../utils/seats')
-const { audit, digest } = require('../utils/audit')
+const { startsWith } = require('../utils/regex')
+const { audit, contentOk } = require('../utils/audit')
 const { validId } = require('../utils/orgUnits')
 const { getQuestionModel } = require('../utils/questionModels')
 const { PLANS } = require('../config/plans')
@@ -192,7 +193,7 @@ const recordConsent = h(async (req) => {
 
 function auditFilter(req) {
   const f = { orgId: String(req.org._id) }
-  if (req.query.action) f.action = { $regex: `^${String(req.query.action).replace(/[^a-z_.]/gi, '')}` }
+  if (req.query.action) f.action = startsWith(String(req.query.action).replace(/[^a-z_.]/gi, ''))
   if (req.query.actor) f.actorEmail = String(req.query.actor).toLowerCase().slice(0, 120)
   const at = {}
   if (/^\d{4}-\d{2}-\d{2}$/.test(req.query.from || '')) at.$gte = new Date(`${req.query.from}T00:00:00Z`)
@@ -201,13 +202,14 @@ function auditFilter(req) {
   return f
 }
 
-// Each event's own hash must match its contents, and the event it points back to
-// must exist (it may belong to another school, so only its existence is checked).
+// Each event's own hash must match its contents (an event redacted by an erasure is taken
+// at its stored hash, utils/audit.js contentOk), and the event it points back to must
+// exist (it may belong to another school, so only its existence is checked).
 async function verifyOrgEvents(events) {
-  const okHash = events.filter((e) => e.hash === digest(e, e.prevHash))
+  const okHash = events.filter(contentOk)
   const prev = [...new Set(events.map((e) => e.prevHash).filter(Boolean))]
   const found = new Set((await AuditEvent.find({ hash: { $in: prev } }).select('hash').lean()).map((e) => e.hash))
-  const broken = events.filter((e) => e.hash !== digest(e, e.prevHash) || (e.prevHash && !found.has(e.prevHash)))
+  const broken = events.filter((e) => !contentOk(e) || (e.prevHash && !found.has(e.prevHash)))
   return { checked: events.length, intact: broken.length === 0, hashOk: okHash.length, broken: broken.map((e) => String(e._id)).slice(0, 20) }
 }
 

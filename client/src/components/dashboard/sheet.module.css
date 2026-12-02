@@ -6,6 +6,8 @@
   display: grid;
   place-items: center;
   padding: 24px;
+  /* A site banner (StatusBanner, fixed on top of everything) keeps its strip: the sheet sits below it. */
+  padding-top: calc(24px + var(--banner-h, 0px));
   background: var(--d-overlay);
   animation: fadeIn 0.18s ease both;
 }
@@ -14,7 +16,7 @@
   display: flex;
   flex-direction: column;
   width: min(560px, 100%);
-  max-height: min(860px, calc(100dvh - 48px));
+  max-height: min(860px, calc(100dvh - 48px - var(--banner-h, 0px)));
   border-radius: var(--d-radius);
   background: var(--d-card);
   color: var(--d-ink);
@@ -59,16 +61,16 @@
 @keyframes slideUp { from { transform: translateY(100%); } }
 
 @media (max-width: 700px) {
-  .wrap { place-items: end stretch; padding: 0; }
-  .sheet, .sm, .lg { width: 100%; max-height: 92dvh; border-radius: 26px 26px 0 0; border-bottom: 0; animation-name: slideUp; }
+  .wrap { place-items: end stretch; padding: var(--banner-h, 0px) 0 0; }
+  .sheet, .sm, .lg { width: 100%; max-height: min(92dvh, calc(100dvh - var(--banner-h, 0px) - 8px)); border-radius: 26px 26px 0 0; border-bottom: 0; animation-name: slideUp; }
   .head { padding: 14px 16px 8px; }
   .body { padding: 4px 16px 16px; }
   .foot { padding-inline: 16px; }
   .foot > * { flex: 1 1 auto; }
 }
 @media (max-height: 500px) and (orientation: landscape) {
-  .wrap { padding: 8px; }
-  .sheet, .sm, .lg { max-height: calc(100dvh - 16px); }
+  .wrap { padding: 8px; padding-top: calc(8px + var(--banner-h, 0px)); }
+  .sheet, .sm, .lg { max-height: calc(100dvh - 16px - var(--banner-h, 0px)); }
   .head { padding: 10px 16px 6px; }
 }
 @media (prefers-reduced-motion: reduce) {

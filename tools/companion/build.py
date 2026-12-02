@@ -24,7 +24,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from matte import matte, bbox, read_frames, instance_matte  # noqa: E402
 
-WORK = os.path.join(HERE, ".work")
+WORK = os.environ.get("COMPANION_WORK") or os.path.join(HERE, ".work")  # COMPANION_WORK: use the main checkout's .work from a worktree
 OUT = os.environ.get("COMPANION_OUT") or os.path.join(HERE, "..", "..", "client", "public", "companion")
 
 
@@ -59,7 +59,8 @@ def unmix(bgr8, rgba8):
 def key_clip(spec):
     """Key one clip. `spec` is a path, or a dict:
       src        the raw clip (relative to .work/)
-      range      [first, last] frame, inclusive; first > last plays it backwards
+      range      [first, last] frame, inclusive; first > last plays it backwards; or a
+                 list of such pairs, played in turn
       seg        use the YOLO instance mask (segment.py) as the garbage matte
       grow       how far that mask is grown (px, default 31; tighter keeps nearby things out)
       hold       remove the dog's sideways drift (a walk cycle filmed "in place")
@@ -76,8 +77,13 @@ def key_clip(spec):
         masks, boxes = z["masks"], z["boxes"]
     idx = list(range(len(frames)))
     if "range" in spec:
-        a, b = spec["range"]
-        idx = list(range(a, b + 1)) if a <= b else list(range(a, b - 1, -1))
+        # One [first, last] pair, or several played one after another: a clip that starts
+        # and ends on the home pose can be cut from its end round to its start
+        # ([[69, 96], [0, 14]]), keeping only the frames near that pose.
+        pairs = spec["range"] if isinstance(spec["range"][0], list) else [spec["range"]]
+        idx = []
+        for a, b in pairs:
+            idx += list(range(a, b + 1)) if a <= b else list(range(a, b - 1, -1))
     shift = np.zeros(len(frames))
     if spec.get("hold"):
         cx = (boxes[:, 0] + boxes[:, 2]) / 2.0

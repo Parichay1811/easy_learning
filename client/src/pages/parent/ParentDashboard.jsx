@@ -46,7 +46,7 @@ const ParentDashboard = () => {
   const linkRequests = links.data?.incoming?.length || 0;
 
   useEffect(() => {
-    if (!parentUser && parentUser !== undefined) navigate("/parent-login");
+    if (!parentUser && parentUser !== undefined) navigate("/parent-login", { replace: true });
   }, [parentUser, navigate]);
 
   const loadChildren = useCallback(async () => {

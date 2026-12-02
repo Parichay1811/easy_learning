@@ -39,6 +39,8 @@ const listGroups = handle(async (req, res) => {
   res.json({
     success: true, groups, subjects, archivedCount: all.filter((b) => b.status !== 'active').length,
     canCreateGroups: ctx.canCreateGroups, limits: ctx.ent.limits || {}, usage: await usage(ctx.orgId), plan: ctx.ent.plan,
+    // The usage is the whole school's (every teacher's groups), not this teacher's: the page says so.
+    solo: Boolean(ctx.solo),
   })
 })
 

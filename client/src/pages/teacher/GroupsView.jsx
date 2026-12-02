@@ -147,8 +147,10 @@ export default function GroupsView({ go, params }) {
 
       {d && (d.limits.groups != null || d.limits.students != null) && (
         <div className={`${s.card} ${s.usage}`}>
-          <Meter label={t("teacher.usage.groups", { defaultValue: "Groups" })} used={d.usage.groups} max={d.limits.groups} />
-          <Meter label={t("teacher.usage.students", { defaultValue: "Students" })} used={d.usage.students} max={d.limits.students} />
+          {/* The plan's usage counts every group and student of the workspace. In a school that
+              is every teacher's, so it is named as the school's: the cards below are only yours. */}
+          <Meter label={d.solo === false ? t("teacher.usage.schoolGroups", { defaultValue: "Groups in your school" }) : t("teacher.usage.groups", { defaultValue: "Groups" })} used={d.usage.groups} max={d.limits.groups} />
+          <Meter label={d.solo === false ? t("teacher.usage.schoolStudents", { defaultValue: "Students in your school" }) : t("teacher.usage.students", { defaultValue: "Students" })} used={d.usage.students} max={d.limits.students} />
           <Button variant="soft" size="sm" onClick={() => go("plan")}>{t("teacher.usage.plan", { defaultValue: "Plan and limits" })}</Button>
         </div>
       )}

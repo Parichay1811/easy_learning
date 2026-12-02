@@ -1,5 +1,4 @@
 const StudentActivity = require('../models/StudentActivity')
-const StudentAnswer = require('../models/StudentAnswer')
 const StudentRound = require('../models/StudentRound')
 const StudentAchievement = require('../models/StudentAchievement')
 
@@ -28,6 +27,7 @@ async function getPerformanceForEmail(email) {
   let scoreCount = 0
   activity.forEach((day) => {
     day.sessions.forEach((s) => {
+      if (s.score === null) return // a round with nothing to score (utils/moduleStars.js)
       scoreSum += s.score || 0
       scoreCount += 1
     })

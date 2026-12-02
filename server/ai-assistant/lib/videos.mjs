@@ -2,7 +2,6 @@
 // MIT, no API key). Called from the server only, so no proxy is needed.
 // Results are cached on disk for a week: one search per topic, not per
 // student. Shorts, live streams and very long videos are left out.
-import fs from 'node:fs';
 import path from 'node:path';
 import { readJson, writeWhole } from './files.mjs';
 

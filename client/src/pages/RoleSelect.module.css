@@ -381,6 +381,116 @@
   box-shadow: 0 0 0 5px var(--role), 0 0 46px 12px color-mix(in srgb, var(--role) 45%, transparent);
 }
 
+/* ── The first choice: "Play now", then "I'm a grown-up" (LOOP-006) ─── */
+
+.start {
+  grid-area: cards;
+  width: 100%;
+  max-width: 460px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: clamp(12px, 1.8vh, 18px);
+}
+
+.playNow,
+.grownUp {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  width: 100%;
+  border: none;
+  font: inherit;
+  font-weight: 800;
+  line-height: 1.15;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.18s ease, opacity 0.3s ease;
+}
+
+/* The big one: what a child came for. */
+.playNow {
+  min-height: clamp(84px, 13vh, 116px);
+  padding: 12px 24px;
+  border-radius: 32px;
+  background: #c4410b;
+  box-shadow: 0 6px 0 #8a2d06, 0 22px 34px -18px rgba(31, 64, 120, 0.7);
+  color: #fff;
+  font-size: clamp(1.7rem, 4.2vh, 2.4rem);
+}
+
+.playIcon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: clamp(48px, 7vh, 64px);
+  height: clamp(48px, 7vh, 64px);
+  border-radius: 50%;
+  background: #fff;
+  color: #c4410b;
+  font-size: 0.6em;
+  padding-inline-start: 4px;
+}
+
+.grownUp {
+  min-height: 60px;
+  padding: 8px 20px;
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.95);
+  box-shadow: 0 4px 0 #b9cbe0, 0 12px 22px -14px rgba(31, 64, 120, 0.5);
+  color: #1d3b66;
+  font-size: clamp(1.15rem, 2.5vh, 1.35rem);
+}
+
+.haveAccount,
+.backToPlay {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 6px 18px;
+  border: 2px solid rgba(255, 255, 255, 0.95);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.85);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #1864ab;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.18s ease, opacity 0.3s ease;
+}
+
+.playNow:active,
+.grownUp:active,
+.haveAccount:active,
+.backToPlay:active {
+  transform: translateY(3px);
+}
+
+.playNow:focus-visible,
+.grownUp:focus-visible,
+.haveAccount:focus-visible,
+.backToPlay:focus-visible {
+  outline: 4px solid #0b4ea2;
+  outline-offset: 3px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .playNow:hover,
+  .grownUp:hover {
+    transform: translateY(-3px);
+  }
+}
+
+.choosing .haveAccount:not(.chosen),
+.choosing .playNow,
+.choosing .grownUp {
+  opacity: 0.4;
+}
+
 /* ── "I teach privately" ─────────────────────────────────────────────── */
 
 .extra {
@@ -687,6 +797,13 @@
   .team {
     white-space: nowrap;
   }
+  .playNow {
+    min-height: 72px;
+    font-size: 1.6rem;
+  }
+  .grownUp {
+    min-height: 52px;
+  }
   .teamSub {
     display: none;
   }
@@ -704,7 +821,11 @@
   .sheen,
   .go,
   .tutor,
-  .team {
+  .team,
+  .playNow,
+  .grownUp,
+  .haveAccount,
+  .backToPlay {
     transition: none;
   }
   .pic {

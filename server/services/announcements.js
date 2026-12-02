@@ -5,6 +5,7 @@
 // Recipients are resolved again when a scheduled announcement goes out, so a
 // teacher who left a group no longer reaches it.
 const mongoose = require('mongoose')
+const { startsWith } = require('../utils/regex')
 const Announcement = require('../models/comms/Announcement')
 const AnnouncementReceipt = require('../models/comms/AnnouncementReceipt')
 const links = require('./commsLinks')
@@ -93,7 +94,7 @@ async function resolveAll(author, audience) {
       const units = await OrgUnit.find({ _id: { $in: ids.filter(isId) }, orgId }).lean()
       if (units.length !== ids.length || !ids.length) return fail(404, 'Unit not found')
       const paths = units.map((u) => u.path).filter(Boolean)
-      const sub = await OrgUnit.find({ orgId, $or: paths.map((p) => ({ path: { $regex: `^${p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}` } })) }).select('_id').lean()
+      const sub = await OrgUnit.find({ orgId, $or: paths.map((p) => ({ path: startsWith(p) })) }).select('_id').lean()
       batchIds = (await M.Batch().find({ orgId, unitId: { $in: [...units.map((u) => u._id), ...sub.map((u) => u._id)] } }).select('_id').lean()).map((b) => String(b._id))
       label = units.map((u) => u.name).join(', ')
     }

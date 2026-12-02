@@ -8,27 +8,17 @@
   user-select: none;
 }
 
-/* The pose (a tilt of the head, a wiggle) and the picture (breathing, a hop) are two
-   boxes, and every animation here changes ONE property, `transform` (plus opacity for
-   the shadow). The browser can then run them off the main thread; two animations on
-   one element's translate / rotate / scale cannot be, and cost a full frame of work,
-   sixty times a second, for as long as the puppy is on the page. */
-.pose {
-  position: absolute;
-  inset: 0;
-  display: block;
-  transform-origin: 50% 92%;
-}
-
+/* The still picture stands still. It never wiggles, tilts, shakes, bounces or breathes:
+   at 56 to 110 px even the old 1.5% breathing read as a 1 to 2 px jitter (QA, Dec 2026).
+   The live dog acts out the moods with its own clips. A grown stage's poster gets
+   left/top/width/height inline (useStageStill), where its live clip will sit. */
 .dog {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: contain;
-  transform-origin: 50% 92%;
   filter: drop-shadow(0 10px 18px rgba(40, 24, 8, 0.28));
-  animation: breathe 3.2s ease-in-out infinite;
 }
 
 .shadow {
@@ -39,59 +29,14 @@
   height: 8%;
   border-radius: 50%;
   background: radial-gradient(closest-side, rgba(0, 0, 0, 0.28), transparent);
-  animation: shadow 3.2s ease-in-out infinite;
 }
 
-/* The live companion is on: this place keeps its size; the dog itself (or nothing) is drawn by the companion.
-   (Doubled class: the moods below come later and must not start the hidden picture's
-   loops again: hidden, they still cost a style pass on every frame.) */
-.liveSpot.liveSpot > .pose,
-.liveSpot.liveSpot > .shadow { visibility: hidden; animation: none; }
-.liveSpot.liveSpot .dog { animation: none; }
+/* The live companion is on: this place keeps its size; the dog itself (or nothing) is
+   drawn by the companion. */
+.liveSpot > .dog,
+.liveSpot > .shadow { visibility: hidden; }
 /* A fallback place folds away while the dog sits in a main place elsewhere on screen. */
 :global(html[data-companion-main="true"]) .fallbackSpot { display: none; }
-
-/* Idle: breathing, and every few seconds a curious head tilt. */
-.idle .pose { animation: tilt 7s ease-in-out 1.5s infinite; }
-.wave .pose { animation: wiggle 1.1s ease-in-out infinite; }
-.wave .dog { animation: none; }
-.cheer .dog { animation: hop 0.9s cubic-bezier(0.3, 0.7, 0.4, 1) infinite; }
-.cheer .shadow { animation: hopShadow 0.9s cubic-bezier(0.3, 0.7, 0.4, 1) infinite; }
-.think .pose { animation: ponder 4s ease-in-out infinite; }
-
-@keyframes breathe {
-  0%, 100% { transform: translateY(0) scale(1, 1); }
-  50% { transform: translateY(1.5%) scale(1.015, 0.985); }
-}
-@keyframes shadow {
-  0%, 100% { transform: scale(1); opacity: 1; }
-  50% { transform: scale(1.06); opacity: 0.85; }
-}
-@keyframes tilt {
-  0%, 70%, 100% { transform: rotate(0deg); }
-  76% { transform: rotate(-6deg); }
-  84% { transform: rotate(-6deg); }
-  90% { transform: rotate(3deg); }
-}
-@keyframes wiggle {
-  0%, 100% { transform: rotate(0deg); }
-  25% { transform: rotate(-7deg); }
-  75% { transform: rotate(7deg); }
-}
-@keyframes hop {
-  0%, 100% { transform: translateY(0) scale(1.03, 0.97); }
-  35% { transform: translateY(-16%) scale(0.97, 1.04); }
-  60% { transform: translateY(0) scale(1.06, 0.94); }
-  75% { transform: translateY(0) scale(1, 1); }
-}
-@keyframes hopShadow {
-  0%, 60%, 100% { transform: scale(1); opacity: 1; }
-  35% { transform: scale(0.7); opacity: 0.5; }
-}
-@keyframes ponder {
-  0%, 100% { transform: rotate(0deg); }
-  50% { transform: rotate(-8deg); }
-}
 
 /* The butterfly: wings flap; it can follow a path. Each wing is an HTML box with its
    own little picture, so the flap is a transform the browser animates off the main
@@ -190,6 +135,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dog, .pose, .shadow, .wingL, .wingR, .orbit { animation: none !important; }
+  .wingL, .wingR, .orbit { animation: none !important; }
   .flock { display: none; }
 }

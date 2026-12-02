@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
-  ChartCard, TrendLine, HourWeekdayHeatmap, DataTable, KpiTile, Skeleton, Button,
+  ChartCard, TrendLine, HourWeekdayHeatmap, KpiTile, Skeleton, Button,
   fmtDuration, fmtDate, fmtPercent, NO_DATA, subjectLabel, toTable,
 } from "../../../components/dashboard";
 import { useLoad, qs } from "./api";

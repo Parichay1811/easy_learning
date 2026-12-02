@@ -361,7 +361,7 @@ export function siteGraph(seo, lang = DEFAULT_LANG) {
       '@id': ORG_ID,
       name: SITE_NAME,
       url: `${SITE_URL}/`,
-      logo: { '@type': 'ImageObject', url: `${SITE_URL}/logo.png`, width: 1254, height: 514 },
+      logo: { '@type': 'ImageObject', url: `${SITE_URL}/logo.png`, width: 1200, height: 676 },
       description: s.orgDescription,
       areaServed: 'Worldwide',
       knowsLanguage: LANG_CODES,

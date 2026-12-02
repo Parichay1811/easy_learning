@@ -27,6 +27,9 @@ export const PREF_FIELDS = [
   { key: "font", group: "reading", type: "choice", options: ["default", "readable", "dyslexic"], def: "default" },
   { key: "textScale", group: "reading", type: "range", min: 1, max: 1.5, step: 0.1, def: 1 },
   { key: "spacing", group: "reading", type: "choice", options: ["normal", "wide"], def: "normal" },
+  // A light dot between the syllables of English words in captions and
+  // questions (utils/readAlong.js syllables; other languages are left whole).
+  { key: "syllables", group: "reading", type: "bool", def: false },
   { key: "contrast", group: "reading", type: "choice", options: ["normal", "high"], def: "normal" },
   // Movement and focus
   { key: "motion", group: "focus", type: "choice", options: ["system", "full", "reduced"], def: "system" },
@@ -112,14 +115,6 @@ export function getPrefs() {
   return cache;
 }
 
-/** Group keys in the order the settings sheet shows them. */
-export const PREF_GROUPS = ["voice", "reading", "focus", "time", "sound"];
-
-/** True when a settings object differs from the defaults. */
-export function isCustomised(prefs = getPrefs()) {
-  return PREF_FIELDS.some((f) => f.group && prefs[f.key] !== f.def);
-}
-
 /** Changes some settings, saves them and tells everyone listening. */
 export function setPrefs(patch, { silent = false } = {}) {
   cache = sanitize({ ...getPrefs(), ...(patch || {}) });
@@ -130,11 +125,6 @@ export function setPrefs(patch, { silent = false } = {}) {
   } catch { /* private mode */ }
   if (!silent) listeners.forEach((fn) => { try { fn(cache); } catch { /* a listener failed */ } });
   return cache;
-}
-
-/** Applies a preset on top of the current settings. */
-export function applyPreset(name) {
-  return PRESETS[name] ? setPrefs(chosen(PRESETS[name])) : getPrefs();
 }
 
 export function resetPrefs() {

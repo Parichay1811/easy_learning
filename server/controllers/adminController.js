@@ -9,6 +9,8 @@ const OrgAdmin = require('../models/admin/OrgAdmin')
 const { getPerformanceForEmail } = require('../utils/performance')
 const batchService = require('../services/batchService')
 const { checkTeacherConflict } = require('../services/scheduleConflictService')
+const { fileUrl } = require('../middleware/upload')
+const { containsText, sameText } = require('../utils/regex')
 
 const handleServiceError = (res, err) => {
   if (err instanceof batchService.ServiceError) {
@@ -165,7 +167,8 @@ const getTutors = async (req, res) => {
     const org = await Organization.findOne({ adminUid: req.admin.uid })
     if (!org) return res.json({ success: true, tutors: [] })
     const filter = { orgId: org._id }
-    if (req.query.search) filter.name = { $regex: req.query.search.trim(), $options: 'i' }
+    const search = containsText(req.query.search)
+    if (search) filter.name = search
     const tutors = await Tutor.find(filter).sort({ createdAt: -1 })
     res.json({ success: true, tutors })
   } catch (err) {
@@ -557,7 +560,7 @@ const createSubject = async (req, res) => {
     if (!org) return res.status(400).json({ success: false, message: 'Register your organization first' })
 
     const { name, code, description } = req.body
-    const dup = await Subject.findOne({ orgId: org._id, name: { $regex: `^${name.trim()}$`, $options: 'i' } })
+    const dup = await Subject.findOne({ orgId: org._id, name: sameText(name) })
     if (dup) return res.status(409).json({ success: false, message: 'A subject with this name already exists' })
 
     const subject = await Subject.create({ name, code: code || '', description: description || '', orgId: org._id })
@@ -615,7 +618,8 @@ const getStudents = async (req, res) => {
     const org = await Organization.findOne({ adminUid: req.admin.uid })
     if (!org) return res.json({ success: true, students: [] })
     const filter = { orgId: org._id }
-    if (req.query.search) filter.name = { $regex: req.query.search.trim(), $options: 'i' }
+    const search = containsText(req.query.search)
+    if (search) filter.name = search
     const students = await Student.find(filter).sort({ createdAt: -1 })
     res.json({ success: true, students })
   } catch (err) {

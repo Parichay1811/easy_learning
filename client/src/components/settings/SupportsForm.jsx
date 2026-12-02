@@ -11,6 +11,7 @@ import {
   GROUP_ORDER, groupTitle, fieldLabel, fieldHelp, optionLabel, rangeText,
   PRESET_ORDER, presetLabel, presetHelp,
 } from "./prefText";
+import ReadAlongText from "../VoiceBar/ReadAlongText";
 import s from "./SupportsForm.module.css";
 
 const presetOn = (prefs, name) => Object.entries(PRESETS[name] || {}).every(([k, v]) => prefs[k] === v);
@@ -158,7 +159,10 @@ export function SupportsForm({ value, onChange, presets = true, preview = true, 
       style={{ "--sf-scale": prefs.textScale }}
     >
       <span className={s.previewTag}>{t("prefs.preview", "Preview")}</span>
-      <p className={s.previewText} data-font-sample="">{t("prefs.sample.text", "The little fox jumped over the log. 3 + 4 = 7")}</p>
+      <p className={s.previewText} data-font-sample="">
+        {/* The syllable dots as they will look (English words only). */}
+        <ReadAlongText text={t("prefs.sample.text", "The little fox jumped over the log. 3 + 4 = 7")} lang={i18n.language || "en"} follow={false} tap={false} syllables={prefs.syllables} />
+      </p>
     </div>
   );
 

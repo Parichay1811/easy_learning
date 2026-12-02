@@ -103,6 +103,37 @@ export function walk(el, a, b, ms, { bounds = 0 } = {}) {
   return el.animate(frames, { duration: ms, fill: "forwards", easing: "linear" }).finished.catch(() => {});
 }
 
+/**
+ * A short, eased slide from rect a to rect b (viewport coordinates): the last few
+ * pixels when its place moved while it travelled (the page scrolled, a card grew).
+ * `el` is position:fixed with its box = a.
+ */
+export function glide(el, a, b, ms = 200) {
+  const box = (r) => `translate(${r.left - a.left}px, ${r.top - a.top}px) scale(${r.width / a.width}, ${r.height / a.height})`;
+  el.style.transformOrigin = "0 0";
+  return el.animate([{ transform: box(a) }, { transform: box(b) }], { duration: ms, easing: ease.out, fill: "forwards" }).finished.catch(() => {});
+}
+
+/** Gone in a blink (a leap too long to show): a crouch, then it shrinks away and fades. */
+export function vanish(el) {
+  el.style.transformOrigin = "50% 96%";
+  return el
+    .animate(
+      [
+        { transform: "translateY(0) scale(1,1)", opacity: 1 },
+        { transform: "translateY(0) scale(1.06,0.92)", opacity: 1, offset: 0.35 },
+        { transform: "translateY(-6%) scale(0.6,0.6)", opacity: 0 },
+      ],
+      { duration: 260, easing: ease.inOut, fill: "forwards" },
+    )
+    .finished.catch(() => {});
+}
+
+/** Fade in where it already is (a new growth stage takes over the same place). */
+export function appear(body) {
+  return body.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 420, easing: ease.out }).finished.catch(() => {});
+}
+
 /** Arrive in a spot where the dog was not: it bounds up from just below, and settles. */
 export function enter(body, shadow) {
   body.animate(
@@ -119,6 +150,7 @@ export function enter(body, shadow) {
 
 /** Leave (no place to be on this page): a small hop down and out of sight. */
 export function exit(el) {
+  el.style.transformOrigin = "50% 96%"; // a travel or walk left it at the corner
   return el
     .animate(
       [

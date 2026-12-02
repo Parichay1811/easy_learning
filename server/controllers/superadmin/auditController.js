@@ -2,8 +2,9 @@
 // action; export; and check the hash chain end to end (tamper evidence).
 const AuditEvent = require('../../models/AuditEvent')
 const SAOrg = require('../../models/superadmin/Organization')
-const { audit, digest } = require('../../utils/audit')
+const { audit, contentOk: eventOk } = require('../../utils/audit')
 const { h, paging, rx, sendCsv, isId } = require('./util')
+const { escapeRegex } = require('../../utils/regex')
 
 async function buildFilter(qs) {
   const f = {}
@@ -13,7 +14,7 @@ async function buildFilter(qs) {
     if (isId(orgId)) { const sa = await SAOrg.findById(orgId).select('adminOrgId').lean(); if (sa?.adminOrgId) orgId = sa.adminOrgId }
     f.orgId = orgId
   }
-  if (qs.action) f.action = new RegExp(`^${String(qs.action).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`)
+  if (qs.action) f.action = new RegExp(`^${escapeRegex(String(qs.action))}`)
   if (qs.actorRole) f.actorRole = String(qs.actorRole)
   if (qs.target) { const r = rx(qs.target); f.$and = [...(f.$and || []), { $or: [{ targetId: String(qs.target) }, { targetId: r }, { 'meta.targetEmail': r }, { 'meta.email': r }] }] }
   if (qs.q) { const r = rx(qs.q); f.$and = [...(f.$and || []), { $or: [{ action: r }, { reason: r }, { actorEmail: r }, { targetId: r }] }] }
@@ -58,7 +59,7 @@ const verify = h(async (req) => {
   let firstBreak = null
   const cursor = AuditEvent.find().sort({ at: 1, _id: 1 }).lean().cursor()
   for await (const e of cursor) {
-    const contentOk = e.hash === digest(e, e.prevHash)
+    const contentOk = eventOk(e)
     const linkOk = prev === null ? true : e.prevHash === prev.hash
     if (!contentOk || !linkOk) {
       firstBreak = { id: String(e._id), at: e.at, action: e.action, problem: !contentOk ? 'The event was changed after it was written.' : 'An event before this one is missing or was changed.' }

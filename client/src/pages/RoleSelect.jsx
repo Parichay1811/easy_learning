@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import * as FramerMotion from "framer-motion";
 import { useCalmMotion } from "../utils/useCalmMotion";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { FaPlay, FaUserFriends, FaArrowLeft } from "react-icons/fa";
 import { useTranslation } from "react-i18next";
 import SEO from "../components/SEO/SEO";
 import Mascot from "../components/Mascot/Mascot";
@@ -16,6 +17,8 @@ import { passDoor } from "../components/Entry/door";
 import { useDepth, tiltHandlers } from "../components/Entry/useDepth";
 import { afterSplash } from "../components/Entry/splashSignal";
 import { sfx, haptic } from "../utils/sounds";
+import { saveData } from "../utils/useLiteMode";
+import { PlayPage } from "../play/pages";
 import styles from "./RoleSelect.module.css";
 
 // The first time the page appears in this visit it plays its short entrance
@@ -48,9 +51,12 @@ const cardMotion = {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// "/" — who is signing in? A sunny meadow, the puppy says hello, and one big
-// picture card per kind of player. Choosing one opens a door of light from
-// that card into its sign-in page, and the card's picture carries across.
+// "/" — the start page. A sunny meadow, the puppy says hello, and two big
+// buttons: "Play now" (a short round with no account: /play, LOOP-006) and
+// "I'm a grown-up", which opens one big picture card per kind of player
+// (?grown-ups). Choosing a card opens a door of light from that card into its
+// sign-in page, and the card's picture carries across. A child who already has
+// an account signs in from "I have an account".
 const RoleSelect = () => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -65,6 +71,17 @@ const RoleSelect = () => {
   const stageRef = useRef(null);
   const leaving = useRef(false);
   const [waving, setWaving] = useState(false);
+  // The role cards are behind "I'm a grown-up" (in the address, so Back closes them).
+  // Back from a sign-in page they are open, for the card to take its picture back.
+  const [params] = useSearchParams();
+  const grownUps = params.has("grown-ups") || Boolean(location.state?.back);
+
+  // "Play now" opens at once: its page is fetched while this one waits.
+  useEffect(() => {
+    if (saveData()) return undefined;
+    const id = setTimeout(() => PlayPage.preload(), 1200);
+    return () => clearTimeout(id);
+  }, []);
 
   useDepth(pageRef, !reduce);
 
@@ -124,6 +141,15 @@ const RoleSelect = () => {
     });
   };
 
+  const playNow = () => {
+    if (leaving.current) return;
+    sfx.enter();
+    haptic("select");
+    navigate("/play");
+  };
+  const openGrownUps = () => { sfx.open(); navigate("?grown-ups"); };
+  const closeGrownUps = () => { sfx.back(); navigate("/"); };
+
   // Hover, focus or a press on a card: start fetching its sign-in picture.
   const warm = (key) => () => warmRolePicture(key);
   const variant = !ready ? "hidden" : first ? "pop" : "settle";
@@ -163,11 +189,52 @@ const RoleSelect = () => {
             animate={ready ? { opacity: 1, scale: 1, x: 0 } : undefined}
             transition={{ duration: 0.55, ease: EASE, delay: 0.12 }}
           >
-            <h1 className={styles.title}>{t("roleSelect.welcomeTitle", "Welcome to Learnigo")}</h1>
-            <p className={styles.subtitle}>{t("roleSelect.welcomeSubtitle", "Choose how you want to sign in")}</p>
+            {grownUps ? (
+              <>
+                <h1 className={styles.title}>{t("roleSelect.welcomeTitle", "Welcome to Learnigo")}</h1>
+                <p className={styles.subtitle}>{t("roleSelect.welcomeSubtitle", "Choose how you want to sign in")}</p>
+              </>
+            ) : (
+              <>
+                <h1 className={styles.title}>{t("roleSelect.play.title", "Hello! Shall we play?")}</h1>
+                <p className={styles.subtitle}>{t("roleSelect.play.subtitle", "No sign-in needed.")}</p>
+              </>
+            )}
           </FramerMotion.motion.div>
         </div>
 
+        {!grownUps && (
+          <FramerMotion.motion.div
+            className={styles.start}
+            variants={cardMotion}
+            custom={0}
+            initial={still ? false : "hidden"}
+            animate={still ? undefined : variant}
+          >
+            <button type="button" data-sound="none" className={styles.playNow} onClick={playNow} onPointerEnter={() => PlayPage.preload()} onFocus={() => PlayPage.preload()}>
+              <span className={styles.playIcon} aria-hidden="true"><FaPlay /></span>
+              <span>{t("roleSelect.play.now", "Play now")}</span>
+            </button>
+            <button type="button" data-sound="none" className={styles.grownUp} onClick={openGrownUps}>
+              <FaUserFriends aria-hidden="true" />
+              <span>{t("roleSelect.play.grownUp", "I'm a grown-up")}</span>
+            </button>
+            <button
+              type="button"
+              data-sound="none"
+              className={`${styles.haveAccount} ${chosen === "student" ? styles.chosen : ""}`}
+              style={roleVars("student")}
+              onClick={(e) => choose("student", e.currentTarget)}
+              onPointerEnter={warm("student")}
+              onFocus={warm("student")}
+            >
+              {t("roleSelect.play.haveAccount", "I have an account: sign in")}
+            </button>
+          </FramerMotion.motion.div>
+        )}
+
+        {grownUps && (
+        <>
         <ul className={styles.cards} aria-label={t("roleSelect.chooseAria", "Who is signing in?")} data-companion-guide="">
           {MAIN_ROLES.map((key, i) => (
             <FramerMotion.motion.li
@@ -263,7 +330,12 @@ const RoleSelect = () => {
               <span className={styles.teamSub}> · {t("roleSelect.roles.teamSub", "Super admin")}</span>
             </span>
           </button>
+          <button type="button" data-sound="none" className={styles.backToPlay} onClick={closeGrownUps}>
+            <FaArrowLeft aria-hidden="true" /> {t("roleSelect.play.back", "Back to Play now")}
+          </button>
         </FramerMotion.motion.footer>
+        </>
+        )}
       </div>
     </main>
     {/* What Learnigo is, and the way into the guides: below the first screen. */}

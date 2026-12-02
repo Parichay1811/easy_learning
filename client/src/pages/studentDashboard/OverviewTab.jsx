@@ -10,7 +10,7 @@ import { badgeName } from '../../components/journey/words'
 import { useLearnProfile } from './learnApi'
 import { useCountUp } from './hooks'
 import { ReadOnlyContext } from './context'
-import { DEFAULT_DAILY_GOAL, fmtMinutes, fmtNumber, moduleName, subjectName, playTarget, dayKeyOf, localDateStr } from './helpers'
+import { DEFAULT_DAILY_GOAL, fmtMinutes, fmtNumber, fmtPeakHours, moduleName, subjectName, playTarget, dayKeyOf, localDateStr } from './helpers'
 import TodayHub from './TodayHub'
 import { usePrefs } from '../../components/settings/usePrefs'
 import { reducedMotion } from '../../utils/learnerPrefs'
@@ -100,7 +100,7 @@ export default function OverviewTab(props) {
   const readOnly = useContext(ReadOnlyContext)
   const prefs = usePrefs()
   const journey = useJourney({ enabled: !readOnly, lang: langOf(i18n.language), calm: reducedMotion(prefs) || Boolean(prefs.focusMode) })
-  const classic = <ClassicOverview {...props} />
+  const classic = <ClassicOverview {...props} adventureOn={journey.available} />
   if (readOnly || (!journey.loading && !journey.available)) return classic
   if (journey.loading) {
     return (
@@ -115,7 +115,6 @@ export default function OverviewTab(props) {
       journey={journey}
       classic={classic}
       achievements={props.achievements}
-      displayName={props.displayName}
       now={props.now}
       onGoTab={props.onGoTab}
     />
@@ -124,7 +123,7 @@ export default function OverviewTab(props) {
 
 function ClassicOverview({
   stats, achievements, rounds, performance, moduleStars, family,
-  displayName, avatarUrl, isNew, newBadge, now, onGoTab, player: playerView = null,
+  displayName, avatarUrl, isNew, newBadge, now, onGoTab, player: playerView = null, adventureOn = false,
 }) {
   const { t, i18n } = useTranslation()
   const lang = i18n.language
@@ -143,9 +142,21 @@ function ClassicOverview({
     () => moduleStars == null ? null : Object.entries(moduleStars).filter(([k]) => /^(listen|read|write|speak)_(english|maths|science)$/.test(k)).reduce((sum, [, v]) => sum + (Number(v) || 0), 0),
     [moduleStars],
   )
-  // Days learned in the last 7 (nothing is lost by missing a day; docs/learning/GAME-ROADMAP.md G-006).
-  // An older server without daysThisWeek: the streak, capped at 7.
-  const daysLearned = stats?.daysThisWeek ?? Math.min(7, stats?.streak ?? 0)
+  // Today's goal: the family's goal when a grown-up set one, else a gentle default.
+  const goal = family?.goal && family?.progress ? family.progress.minutesPerDay : DEFAULT_DAILY_GOAL
+  const famToday = family?.progress?.days?.find((d) => d.today)
+  const todayMin = famToday ? famToday.minutes : (stats?.todayMinutes ?? 0)
+  const famDays = family?.goal && family?.progress?.days ? family.progress.days : null
+  const days = famDays || weekDays(performance, now)
+
+  // "Days this week": the days of this week (Monday on) with learning, the same days the
+  // week's dots under Today's goal show as played, so the two never disagree. (The
+  // server's daysThisWeek counts the last 7 days instead, so it said 7/7 beside three
+  // dots.) Without the days (no history from this server): the server's count, or the
+  // streak capped at 7. Nothing is lost by missing a day (docs/learning/GAME-ROADMAP.md G-006).
+  const daysLearned = famDays || Array.isArray(performance)
+    ? days.filter((d) => !d.future && d.minutes > 0).length
+    : stats?.daysThisWeek ?? Math.min(7, stats?.streak ?? 0)
 
   // The puppy waves hello to a new learner and cheers a new badge or a good week,
   // for a few seconds, then settles into its calm idle (busy motion that never
@@ -160,11 +171,7 @@ function ClassicOverview({
   }, [lively])
   const mood = !lively || settled ? 'idle' : isNew ? 'wave' : 'cheer'
 
-  // Today's goal: the family's goal when a grown-up set one, else a gentle default.
-  const goal = family?.goal && family?.progress ? family.progress.minutesPerDay : DEFAULT_DAILY_GOAL
-  const famToday = family?.progress?.days?.find((d) => d.today)
-  const todayMin = famToday ? famToday.minutes : (stats?.todayMinutes ?? 0)
-  const days = family?.goal && family?.progress?.days ? family.progress.days : weekDays(performance, now)
+  const peakHours = fmtPeakHours(stats?.peakHour, lang, stats?.peakTimeLabel)
   const goalTarget = goal || DEFAULT_DAILY_GOAL
   const goalDone = todayMin >= goalTarget
   const weekdayLetter = (iso) => {
@@ -174,6 +181,8 @@ function ClassicOverview({
   // The learning engine's suggestion, when this server has one: the big button starts it.
   const learn = useLearnProfile({ enabled: !readOnly })
   const next = learn.data?.next
+  // A signed-in learner on a server with the adventure (it has the journey endpoints).
+  const adventureHome = !readOnly && Boolean(adventureOn)
 
   const target = playTarget(rounds)
   const targetLabel = target ? [moduleName(t, target.module), target.subject && subjectName(t, target.subject)].filter(Boolean).join(' · ') : null
@@ -261,7 +270,7 @@ function ClassicOverview({
       ) : (
         <section className={s.counters} aria-label={t('studentDash.myNumbers', 'My numbers')}>
           <Counter kind="streak" icon={FaCalendarCheck} value={daysLearned} of={7} label={t('studentDash.counter.weekDays', 'Days this week')}
-            sub={t('studentDash.counter.weekDaysSub', 'Learning days in the last 7')} delay={150} lang={lang} />
+            sub={t('studentDash.counter.weekDaysSubWeek', 'Learning days since Monday')} delay={150} lang={lang} />
           <Counter kind="stars" icon={FaStar} value={starsTotal} of={36} label={t('studentDash.counter.stars', 'Stars')} delay={250} lang={lang} />
           <Counter kind="badges" icon={FaMedal} value={earned} of={achievements.length || null} label={t('studentDash.counter.badges', 'Badges')} delay={350} lang={lang} />
           <Counter kind="xp" icon={FaBolt} value={xp} label={t('dashboard.stats.totalXP')} delay={450} lang={lang} />
@@ -282,7 +291,7 @@ function ClassicOverview({
           </p>
           <p className={s.goalMeta}>
             {t('dashboard.stats.todayTime')}: <b>{fmtMinutes(todayMin)}</b>
-            {stats?.peakTimeLabel ? <> · {t('dashboard.heatmap.mostActive', { time: stats.peakTimeLabel })}</> : null}
+            {peakHours ? <> · {t('dashboard.heatmap.mostActive', { time: peakHours })}</> : null}
           </p>
           <div className={s.week} aria-label={family?.goal && family?.progress
             ? t('family.goalDays', { defaultValue: '{{met}} of {{n}} days this week', met: family.progress.daysMet, n: family.progress.daysPerWeek })
@@ -320,7 +329,13 @@ function ClassicOverview({
       {/* ── The one big button ── */}
       {!readOnly && (
       <div className={s.play}>
-        {!isNew && next?.subject ? (
+        {/* Today's plan lives on Home (LOOP-003): the big button goes there. */}
+        {adventureHome ? (
+          <Link to="/home" className={`${c.cta} ${s.playBtn}`} data-adventure-link="">
+            <span className={s.playIcon} aria-hidden="true"><FaPlay /></span>
+            <span className={s.playText}><span>{t('adventure.play', "Play today's adventure")}</span></span>
+          </Link>
+        ) : !isNew && next?.subject ? (
           <NextUpCard next={next} skills={learn.data?.skills} variant="button" className={`${c.cta} ${s.playBtn}`} classes={{ icon: s.playIcon, text: s.playText }} />
         ) : (
         <Link to={target ? target.to : '/home'} className={`${c.cta} ${s.playBtn}`}>

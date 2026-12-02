@@ -8,6 +8,7 @@ const { validTz } = require('../analytics/record')
 
 const STATUSES = ['correct', 'close', 'incorrect', 'uncertain', 'ungraded']
 const puppy = require('../services/learning/puppy')
+const teachPuppy = require('../services/learning/teach')
 const emailOf = (req) => String(req.user?.email || '').toLowerCase()
 const LANG_RE = /^[a-z]{2}(-[a-z]{2})?$/
 
@@ -16,7 +17,7 @@ const handle = (fn) => async (req, res) => {
     if (!emailOf(req)) return res.status(401).json({ success: false, message: 'Unauthorized' })
     await fn(req, res)
   } catch (err) {
-    if (err instanceof puppy.PuppyError) return res.status(err.status).json({ success: false, message: err.message, ...(err.code ? { code: err.code } : {}) })
+    if (err instanceof puppy.PuppyError || err instanceof teachPuppy.TeachError) return res.status(err.status).json({ success: false, message: err.message, ...(err.code ? { code: err.code } : {}) })
     if (err instanceof actions.LearnError) return res.status(err.status).json({ success: false, message: err.message, ...(err.code ? { code: err.code } : {}) })
     if (err?.name === 'ValidationError' || err?.name === 'CastError') return res.status(400).json({ success: false, message: err.message })
     console.error('learn route error:', err)
@@ -204,8 +205,77 @@ const postPuppySeen = handle(async (req, res) => {
   res.json({ success: true, puppy: await puppy.markSeen(emailOf(req), { stage, chapter }) })
 })
 
+// Today's adventure (LOOP-003): three stops on Home, then a good place to stop.
+const ADVENTURE_ID = /^[a-f0-9]{12}$/
+const { STOPS, CHOSEN, OPTION_IDS } = require('../services/learning/adventure')
+const adventureOpts = (req) => ({ name: req.user?.name, tz: tzOf(req) })
+
+// GET /api/learn/adventure[?seed=] — the seed only shapes a NEW adventure (tests, reloads).
+const getAdventure = handle(async (req, res) => {
+  const seed = req.query.seed === undefined ? undefined : String(req.query.seed).slice(0, 64)
+  res.json({ success: true, adventure: await actions.adventureGet(emailOf(req), { ...adventureOpts(req), seed }) })
+})
+
+// POST /api/learn/adventure/stop { id, stop: warmup|main|choice, chosen?: camera|discovery|round }
+const postAdventureStop = handle(async (req, res) => {
+  const b = req.body || {}
+  const errors = []
+  if (!ADVENTURE_ID.test(String(b.id || ''))) errors.push('id must be the adventure id')
+  if (!STOPS.includes(b.stop)) errors.push(`stop must be one of ${STOPS.join(', ')}`)
+  if (b.chosen !== undefined && b.chosen !== null && !CHOSEN.includes(b.chosen)) errors.push(`chosen must be one of ${CHOSEN.join(', ')}`)
+  if (errors.length) return bad(res, errors)
+  res.json({ success: true, adventure: await actions.adventureStop(emailOf(req), { id: b.id, stop: b.stop, chosen: b.chosen || null }, adventureOpts(req)) })
+})
+
+// POST /api/learn/adventure/pick { id, option: a|b } — tomorrow's quest.
+const postAdventurePick = handle(async (req, res) => {
+  const b = req.body || {}
+  const errors = []
+  if (!ADVENTURE_ID.test(String(b.id || ''))) errors.push('id must be the adventure id')
+  if (!OPTION_IDS.includes(b.option)) errors.push(`option must be one of ${OPTION_IDS.join(', ')}`)
+  if (errors.length) return bad(res, errors)
+  res.json({ success: true, adventure: await actions.adventurePick(emailOf(req), { id: b.id, option: b.option }, adventureOpts(req)) })
+})
+
+// Teach the puppy (LOOP-007): GET the skills the child can teach, each with its lesson;
+// POST the child's marks on the puppy's answers.
+// GET /api/learn/teach?lang=
+const getTeach = handle(async (req, res) => {
+  const errors = []
+  const lang = langQuery(req.query, errors)
+  if (errors.length) return bad(res, errors)
+  res.json({ success: true, ...(await teachPuppy.offers(emailOf(req), { lang: lang.split('-')[0] || 'en' })) })
+})
+
+// POST /api/learn/teach/:skill?lang= { items: [{ q, module, answer, mark: 'right' | 'wrong', reason? }] } (one per item)
+const postTeach = handle(async (req, res) => {
+  const skill = String(req.params.skill || '')
+  const items = req.body?.items
+  const errors = []
+  if (!validate.SKILL_RE.test(skill)) errors.push('skill must be a skill id like "maths.subtraction-within-10"')
+  if (!Array.isArray(items) || items.length !== cfg.teach.items) errors.push(`items must be a list of ${cfg.teach.items} marks`)
+  else {
+    items.forEach((m, i) => {
+      if (!m || typeof m !== 'object') return errors.push(`items[${i}] must be an object`)
+      if (typeof m.q !== 'string' || !m.q || m.q.length > 80) errors.push(`items[${i}].q is required`)
+      if (!cfg.MODULES.includes(m.module)) errors.push(`items[${i}].module must be one of ${cfg.MODULES.join(', ')}`)
+      if (!Number.isInteger(m.answer) || m.answer < 0 || m.answer > 20) errors.push(`items[${i}].answer must be the index of the puppy's answer`)
+      if (!['right', 'wrong'].includes(m.mark)) errors.push(`items[${i}].mark must be right or wrong`)
+      if (m.reason !== undefined && m.reason !== null && (typeof m.reason !== 'string' || m.reason.length > 200)) errors.push(`items[${i}].reason must be a short text`)
+      return null
+    })
+    if (!errors.length && new Set(items.map((m) => `${m.module}|${m.q}`)).size !== items.length) errors.push('each question once')
+  }
+  if (errors.length) return bad(res, errors)
+  const marks = items.map((m) => ({ q: m.q, module: m.module, answer: m.answer, mark: m.mark, reason: typeof m.reason === 'string' ? m.reason : null }))
+  const lang = langQuery(req.query, errors)
+  if (errors.length) return bad(res, errors)
+  res.json({ success: true, ...(await teachPuppy.teach(emailOf(req), skill, marks, { tz: tzOf(req), lang: lang.split('-')[0] || 'en' })) })
+})
+
 module.exports = {
-  getPlayer, getPuppy, putPuppyName, postPuppySeen,
+  getAdventure, postAdventureStop, postAdventurePick,
+  getPlayer, getPuppy, putPuppyName, postPuppySeen, getTeach, postTeach,
   getProfile, putProfile, deleteProfile, answerSuggestion, getRound, getBaseline, postBaseline, getCompanion, handle, roundQuery,
   deleteResume, getWelcome, getNext, getDiscovery, getJourney, getDecisions,
 }

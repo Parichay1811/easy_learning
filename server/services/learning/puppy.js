@@ -10,6 +10,11 @@
 //   view(email)                the learner's puppy (merges and saves what was reached)
 //   setName(email, name)       one of config.puppy.names
 //   markSeen(email, { stage, chapter })
+//   noteTaught(email, skill)   the child taught the puppy a skill (LOOP-007, teach.js)
+//
+// Teaching (LOOP-007) is kept apart from growth: stage, powers and chapters come only
+// from skills mastered. Teaching different skills adds up to a story beat instead: after
+// config.puppy.teachBeat skills the puppy becomes a "little teacher" (`taught.helper`).
 const cfg = require('../../config/learning')
 const PuppyState = require('../../models/learning/PuppyState')
 const store = require('./store')
@@ -83,11 +88,18 @@ function shape(state, r) {
     mastered: r.mastered,
     next: nextStep(r, stage),
     chapters: CHAPTERS.map((c) => ({ ...c, open: (state.opened || []).includes(c.id), seen: (state.seen || []).includes(c.id), needs: P.chapterNeeds[c.n], have: r.perWorldArea[`${c.world}-${c.area}`] || 0 })),
+    taught: taughtView(state),
   }
 }
 
+// How many different skills the child taught the puppy, and whether that made it a little teacher.
+function taughtView(state) {
+  const count = (state.taught || []).length
+  return { count, need: P.teachBeat, helper: count >= P.teachBeat }
+}
+
 async function load(email) {
-  return (await PuppyState.findOne({ email }).lean()) || { email, stage: 0, seenStage: 0, powers: {}, opened: [], seen: [], name: '' }
+  return (await PuppyState.findOne({ email }).lean()) || { email, stage: 0, seenStage: 0, powers: {}, opened: [], seen: [], name: '', taught: [], lessons: 0 }
 }
 
 async function view(email) {
@@ -129,6 +141,16 @@ async function markSeen(email, { stage, chapter } = {}) {
   return view(e)
 }
 
+// The child taught the puppy `skill` with every mark right. Each different skill counts
+// once; nothing here is ever taken away. -> { count, need, helper, newlyHelper, lessons }
+async function noteTaught(email, skill) {
+  const e = String(email).toLowerCase()
+  const before = taughtView(await load(e))
+  const after = await PuppyState.findOneAndUpdate({ email: e }, { $addToSet: { taught: String(skill).slice(0, 80) }, $inc: { lessons: 1 } }, { upsert: true, new: true }).lean()
+  const got = taughtView(after)
+  return { ...got, newlyHelper: got.helper && !before.helper, lessons: after.lessons || 0 }
+}
+
 // Stages of several learners at once, for contests (buddy races). Unknown -> s1.
 async function stagesOf(emails) {
   const rows = await PuppyState.find({ email: { $in: emails.map((x) => String(x).toLowerCase()) } }).select('email stage name').lean()
@@ -139,4 +161,4 @@ async function stagesOf(emails) {
   }))
 }
 
-module.exports = { reached, merge, shape, nextStep, view, setName, markSeen, stagesOf, CHAPTERS, AREAS, PuppyError }
+module.exports = { reached, merge, shape, nextStep, view, setName, markSeen, noteTaught, load, taughtView, stagesOf, CHAPTERS, AREAS, PuppyError }

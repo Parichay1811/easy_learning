@@ -21,6 +21,7 @@ import LinkParentCard from '../components/LinkParentCard/LinkParentCard'
 import Mascot from '../components/Mascot/Mascot'
 import { journeyFetch, signedIn } from '../components/journey/journeyApi'
 import { TAB_KEYS } from './studentDashboard/helpers'
+import { loginFor } from '../utils/returnTo'
 import { useNavOverlap } from './studentDashboard/hooks'
 
 const BASE = import.meta.env.VITE_API_BASE_URL
@@ -130,7 +131,7 @@ export default function Dashboard() {
         <div className={`${c.card} ${styles.stateCard}`}>
           <Mascot size={110} mood="wave" />
           <p>{t('dashboard.loginPrompt')}</p>
-          <Link to="/login" className={c.cta}>{t('navbar.login')}</Link>
+          <Link to={loginFor('/dashboard')} className={c.cta}>{t('navbar.login')}</Link>
         </div>
       </div>
     )

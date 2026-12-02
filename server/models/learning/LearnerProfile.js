@@ -141,6 +141,15 @@ const schema = new mongoose.Schema({
   // reviews, reviewsRight, chosen (activities started by choice), badges: [ids earned],
   // log: [{ q, d }] discoveries answered lately (content ids, dates) }
   growth: { type: mongoose.Schema.Types.Mixed, default: {} },
+
+  // ── Today's adventure (LOOP-003, services/learning/adventure.js) ──
+  // { id, date (the learner's local YYYY-MM-DD it was made), createdAt, doneAt,
+  //   stops: [{ id: warmup | main | choice, kind, done, doneAt, chosen, subject, module, skill, ... }],
+  //   tomorrow: { options: [two quests], picked: option id | null } }
+  // Written only by adventure.js (store.saveAdventure), never by the engine's saves. An
+  // unfinished adventure is kept as it is, however long it waits; the picked quest
+  // becomes the main stop of the next one.
+  adventure: { type: mongoose.Schema.Types.Mixed, default: null },
 }, { timestamps: true, minimize: false })
 
 module.exports = mongoose.models.LearnerProfile || mongoose.model('LearnerProfile', schema)

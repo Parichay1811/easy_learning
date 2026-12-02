@@ -23,6 +23,53 @@ export function fitFrame(spot, body, frame) {
   };
 }
 
+/**
+ * Where the still picture goes inside a <Mascot> box (aspect `boxW` : `boxH`), as CSS
+ * percentages, so a stage's poster sits exactly where its live clip will (fitFrame).
+ */
+export function stillBox(body, frame, boxW = 308, boxH = 360) {
+  const f = fitFrame({ left: 0, top: 0, width: boxW, height: boxH }, body, frame);
+  const pct = (v, of) => `${((v / of) * 100).toFixed(3)}%`;
+  return { left: pct(f.left, boxW), top: pct(f.top, boxH), width: pct(f.width, boxW), height: pct(f.height, boxH) };
+}
+
+/** The largest difference between two rects' edges and size, in px. */
+export function rectDrift(a, b) {
+  if (!a || !b) return Infinity;
+  return Math.max(Math.abs(a.left - b.left), Math.abs(a.top - b.top), Math.abs(a.width - b.width), Math.abs(a.height - b.height));
+}
+
+/**
+ * Should the picture be mirrored to move in direction `dir` (-1 left, 1 right)? The
+ * film faces `facing` ("right" unless the manifest says otherwise).
+ */
+export const mirrorFor = (dir, facing = "right") => (dir < 0) !== (facing === "left");
+
+/**
+ * How the dog gets from viewport rect `from` to `to`:
+ *   "walk"   up on its feet and trot over (the stage's own walk clip)
+ *   "hop"    a hop along an arc, sitting (any stage, any screen)
+ *   "blink"  a very long jump it cannot walk: fade out here, bound in there
+ *   "walkIn" it was off screen: trots in from the nearer side
+ *   "appear" nothing to travel from: bound up in place
+ * `canWalk`: this stage has a walk clip, it is ready, and the screen is roomy.
+ * `busy`: a filmed move is already running, or the voice is speaking (it hurries).
+ */
+export function planMove({ from, to, vw, vh, canWalk = false, newPage = false, busy = false, everHosted = false }) {
+  const seenFrom = Boolean(from) && visibleShare(from, vw, vh) > 0.15;
+  const seenTo = visibleShare(to, vw, vh) > 0.15;
+  if (seenFrom && seenTo) {
+    const size = Math.max(from.width, to.width);
+    const dist = Math.hypot(to.left - from.left, to.top - from.top);
+    if (newPage && dist > size * 0.55 && canWalk && !busy) return "walk";
+    // An arc across most of the screen is a leap, not a hop: then it blinks over.
+    if (newPage && dist > Math.max(size * 4, Math.hypot(vw, vh) * 0.5)) return "blink";
+    return "hop";
+  }
+  if (seenTo && everHosted && canWalk && !busy) return "walkIn";
+  return "appear";
+}
+
 /** A hop from rect a to rect b: a parabola whose height grows with distance (capped). */
 export function hopKeyframes(a, b, { steps = 12, lift } = {}) {
   const ax = a.left + a.width / 2;

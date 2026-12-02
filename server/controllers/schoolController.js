@@ -359,7 +359,6 @@ const studentHistory = h(async (req, res) => {
 const markLeaver = h(async (req, res) => {
   const s = await loadStudentInScope(req)
   if (s.status === 'inactive') throw bad('Already marked as left.', 409)
-  const batchService = require('../services/batchService')
   const from = [...(s.batchIds || [])]
   for (const b of from) await leaveBatch(b, s._id)
   await Student.updateOne({ _id: s._id }, { $set: { status: 'inactive', leftAt: new Date(), leaveReason: String(req.body?.reason || '').slice(0, 200) } })

@@ -105,6 +105,60 @@ the chapter opens; chapters are shown as moments in the story.
 | relay | Team relay | A class or team fills one track together; every puppy's powers add up |
 | show | Puppy show | The teacher runs it; every puppy shows a power and every puppy gets a medal |
 
+## Teaching the puppy (LOOP-007)
+
+After a skill is mastered, the child can teach it to the puppy: **My puppy → Teach your
+puppy → Teach it**. The child is the teacher.
+
+1. The puppy says "Oops, can you help me?" It has tried three questions of the skill.
+2. For each one it says what it thinks. The child marks it **Right** or **Not quite**.
+3. For a wrong answer the child picks why, from two or three reasons. The puppy answers
+   kindly straight away: proud when it was right, thankful when the child found the
+   mistake, and "let's look again together" (with the right answer) when the mark was
+   not quite it. Never a telling-off.
+
+**How the puppy gets things wrong.** Only from the content: a wrong option whose
+`distractor_insight` explains the mix-up (an insight that is only "a random guess" or
+"unrelated" is used only when the question has nothing better). The true reason is that
+insight; the other reasons are insights of the same question's other wrong answers, then
+of other questions of the skill, with near-duplicates dropped so there is one right
+choice. The puppy is wrong on two of the three questions (one when the skill has only one
+question with an explained wrong answer) and never on all three. A skill needs three
+single-choice questions (tap, true/false, drag to the blank) to be taught; spoken and
+typed skills cannot be taught yet. At most six skills are offered at once, the ones not
+taught yet first (`config.teach`).
+
+**What it counts for.** Teaching is review evidence only, and never counts against the
+child:
+
+- **Every mark right**: if the skill's review had come due, it counts as a review
+  remembered: the skill moves up one Leitner box (the same rule as a right answer on a
+  due skill, `spacing.schedule`), and the weekly journal and growth counters count one
+  review remembered. A review not due yet moves nothing (spacing is the point). The skill
+  is added to the puppy's `taught` list.
+- **Any mark not right**: nothing changes at all: no skill row, profile, journal or
+  puppy field is written.
+- Mastery, levels, the target band and the answer history are never touched: marking
+  the puppy's answers is not answering a question, so it does not go through
+  `engine.processAnswer`.
+
+**How it helps the puppy grow.** `PuppyState.taught` keeps the different skills taught
+(each counts once; never taken away). After three different skills
+(`config.puppy.teachBeat`) the puppy becomes a **little teacher**: a story beat shown as a
+"Little teacher" badge next to its stage and a line on the page. Stages, powers and
+chapters keep their rules: they still come only from skills mastered, so teaching never
+changes the stage. Nothing about teaching reads dates or time.
+
+API: `GET /api/learn/teach?lang=` (the skills, each with three prepared items: the
+question, the puppy's answer, whether it is right, the reasons) and
+`POST /api/learn/teach/:skill` (the child's marks; the server works the truth out again
+from the questions). Code: `server/services/learning/teach.js`,
+`client/src/puppy/TeachPuppy.jsx`, `client/src/puppy/teach.js`.
+
+**Known limits.** The insights were written for grown-ups in English ("off-by-one
+addition error"), so the reasons read a little grown-up and stay English in every
+language. Writing child-friendly, translated reasons is content work for later.
+
 ## Growth moments
 
 Four short clips on a green background, one for each step (s1→s2 … s4→s5): the puppy

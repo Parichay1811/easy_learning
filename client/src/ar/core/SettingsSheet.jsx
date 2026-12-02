@@ -12,7 +12,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   FaTimes, FaVolumeUp, FaHandPaper, FaEye, FaChartLine, FaUndo,
-  FaCheck, FaMobileAlt, FaExclamationTriangle,
+  FaCheck, FaExclamationTriangle,
 } from 'react-icons/fa'
 import { getSettings, updateSettings, resetSettings, DEFAULT_SETTINGS } from './settings'
 import { hapticCapabilities, haptic, sfx, unlockAudio } from './feedback'

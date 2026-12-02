@@ -62,6 +62,14 @@ jobs.register('orgHealth.snapshot', {
   },
 })
 
+// Daily: return and learning by week (OPS-008), stored in PlatformWeek for the console's
+// "Return and learning" page. Recomputes the last 13 weeks (52 on the first run).
+jobs.register('platform.weeks', {
+  description: 'Stores return and learning by week: new learners, back on day 1/7/30, learning days, learning weeks, rounds, reviews, minutes per visit, quiet hours.',
+  everyMs: 24 * 3600_000,
+  run: ({ progress }) => require('./platformWeeks').run({ progress }),
+})
+
 // Daily: data-rights requests close to or past their due date.
 jobs.register('dataRights.due', {
   description: 'Reminds support of data-rights requests due within 5 days or overdue.',
@@ -84,6 +92,14 @@ jobs.register('dataRights.erase', {
     for (const d of done) await audit({ actor: { role: 'system', id: 'jobs' } }, 'learner.erase', { targetType: 'data_request', targetId: String(d.id), meta: d.counts })
     return { erased: done.length }
   },
+})
+
+// Daily: time limits that need more than a TTL index (CMP-001, config/retention.js). Contact
+// messages older than the limit go with their attachment file and the support desk's notes.
+jobs.register('retention.sweep', {
+  description: 'Deletes contact messages (and their attachments) older than the retention period in config/retention.js.',
+  everyMs: 24 * 3600_000,
+  run: async () => require('./erasure/common').sweepRetention(),
 })
 
 // Manual: build LearnerDay rollups from old history, in a separate low-priority process (FND-080).

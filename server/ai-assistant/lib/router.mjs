@@ -11,7 +11,7 @@ import { parseArith, arithPlan } from '../shared/arith.js';
 import { TEMPLATES, solvePlan, withQuiz, withInvite, answerPlan, parseChoice, rng } from '../shared/solvers.js';
 import { testScope, countFrom, askCountPlan, buildTest } from './test.mjs';
 import { wordsToDigits, parseUnit } from '../shared/numbers.js';
-import { MISS, OFFER, STOPPED, TALK, GENERIC_ACKS } from '../shared/lines.js';
+import { MISS, OFFER, STOPPED, GENERIC_ACKS } from '../shared/lines.js';
 
 // With no fast model (small servers) the first line is a generic one.
 let ackTurn = 0;
@@ -63,6 +63,13 @@ export function fixHeard(t) {
   return t.replace(/^(\w+) (me|us) (about|on)\b/i, (m, w, who, prep) => (VERBS.has(w.toLowerCase()) ? m : `tell ${who} ${prep}`));
 }
 
+// "what if it's 10 by 4?" is the last shape again; "what are the 5 precepts?"
+// names a thing of its own, so it is a new question, not a radius of 5.
+const FOLLOW_WORDS = new Set("what what's whats if it it's its is are the a an by and x now about how instead with make change try then so ok okay let let's lets say of times one same but radius diameter width length height base side sides long wide tall high deep area perimeter circumference size bigger smaller".split(' '));
+function onlyNumbers(t) {
+  return t.replace(NUM, ' ').toLowerCase().split(/[^a-z']+/).every((w) => w.length < 2 || FOLLOW_WORDS.has(w));
+}
+
 // Numbers and a shape in the words -> { template, params }, or null.
 export function parseMath(t, ctx = {}) {
   const found = [...t.matchAll(NUM)].map((m) => ({ v: parseFloat(m[1]), unit: parseUnit(m[2] || '') }));
@@ -84,7 +91,7 @@ export function parseMath(t, ctx = {}) {
     nums = [values[0], values[0]];
   } else if (values.length >= 2 && RECT.test(t)) {
     template = PERIMETER.test(t) ? 'rect_perimeter' : 'rect_area';
-  } else if (ctx.template && TEMPLATES[ctx.template]) {
+  } else if (ctx.template && TEMPLATES[ctx.template] && onlyNumbers(t)) {
     template = ctx.template; // a follow-up: "what if it's 10 by 4?"
   }
   if (!template) return null;
@@ -605,9 +612,9 @@ async function answer(text, { context = {}, history = [], packs, kb, llm, fast, 
     // model's first word and the article is there, the article is read instead.
     const refused = new AbortController();
     const asked = new Set(tokens(`${text} ${web?.title || ''} ${a?.topic || ''}`).map((w) => w.slice(0, 5)));
-    const n = await llm.chat(text, {
+    await llm.chat(text, {
       history, notes, signal: signal ? AbortSignal.any([signal, refused.signal]) : refused.signal,
-      onSentence: (sentence, i0) => {
+      onSentence: (sentence) => {
         if (HEDGE.test(sentence.trim()) || SELF.test(sentence)) { if (!said.length && web) refused.abort(); return; }
         // A question back about something else (from a stray note) is dropped.
         if (/\?\s*$/.test(sentence) && !tokens(sentence).some((w) => !GENERIC.has(w) && w.length > 3 && asked.has(w.slice(0, 5)))) return;

@@ -2,7 +2,7 @@
 // First sign-in: choose a new password, add Learnigo to the app (key shown),
 // confirm with a code and save the recovery codes.
 import { useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { FaEnvelope, FaLock, FaKey } from "react-icons/fa";
 import { useAdminAuth } from "../context/AdminAuthContext";
@@ -36,7 +36,10 @@ const SuperAdminLogin = () => {
   const [error, setError] = useState(params.get("expired") ? t("saLogin.expired", "Your session ended. Please sign in again.") : "");
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
-  const { superAdminLogin, superAdminCompleteLogin } = useAdminAuth();
+  const { superAdminUser, superAdminLogin, superAdminCompleteLogin } = useAdminAuth();
+  // Already signed in (like every other role's sign-in page): open the console instead.
+  // Decided once, on arrival, so finishing a sign-in here never skips the recovery codes.
+  const [signedInOnArrival] = useState(() => Boolean(superAdminUser) && !params.has("expired") && !params.has("switch"));
 
   const enter = () => {
     sfx.enter();
@@ -93,6 +96,8 @@ const SuperAdminLogin = () => {
     setup: null,
     codes: t("saLogin.codesHelp", "If you lose your phone, each of these codes signs you in once. Store them somewhere safe now: they are not shown again."),
   }[step];
+
+  if (signedInOnArrival) return <Navigate to="/superadmin-dashboard" replace />;
 
   return (
     <EntryShell

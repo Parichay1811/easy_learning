@@ -51,9 +51,9 @@ client/src/
   pages/games/       SpellingGame, MemoryGame, PuzzleGame
   pages/admin/       AdminDashboard (org admin)
   pages/superadmin/  SuperAdminDashboard
-  pages/teacher/     TeacherLogin, TeacherDashboard, TeacherBatchDetail, TeacherQuestionUpload
+  pages/teacher/     TeacherLogin, TeacherDashboard, TeacherQuestionUpload
   components/        shared UI: Navbar, AIAssistantWidget (embeds /ai-assistant/), RoundComplete, ContactForm, LanguageSwitcher, Background3D, ...
-  components/Admin/  admin+teacher shared UI: DataTable, Modal, StatCard, SearchBar, BatchDetail,
+  components/Admin/  admin+teacher shared UI: DataTable, Modal, BatchDetail,
                      QuestionBatchDetailModal, ScheduleEditor, WeeklyScheduleGrid, MultiSelect(Modal)
   store/slices/       one Redux slice per content collection + dashboardSlice
   context/            AuthContext (student), AdminAuthContext (org admin + super admin + teacher — tri-role)
@@ -150,6 +150,10 @@ Rules that must hold (each has a test in `server/test/integration/together.test.
 - **Switches**: `Child.together` (every verified guardian; the strictest wins), the
   learner's own on `PlayerCard`, and the school's `OrgPolicy.competitions`. Check with
   `standing()` (or `ctx.policy`) on the server, never only in the UI.
+- **The AI Teacher switch** (AIX-001) is `Child.together.aiTeacher`: off under 13 (or with
+  no known age) until a grown-up switches it on, on from 13 unless switched off. The API
+  checks it before `/api/ai-assistant/ask` and `/asr` (`services/aiTeacherAccess.js`,
+  `aiTeacherStanding()` in guard.js). See `server/ai-assistant/README.md` "Children's safety".
 - A learner under 13 with a grown-up linked needs that grown-up's yes for each new friend
   (`Friendship.status = 'awaiting_adult'`) unless the grown-up turned that off.
 
@@ -309,6 +313,20 @@ local day) and a raw `LearningEvent` log. Every dashboard reads the same query l
 the numbers agree across roles. Metric definitions are in `utils/metrics.js`. Plans are lists of
 feature modules (`config/plans.js`, `utils/entitlements.js`, `requireModule`); the super admin can
 override modules per organisation. See `docs/todo/FOUNDATION_API.md`.
+
+**Return and learning by week (OPS-008).** The daily `platform.weeks` job (`services/consoleJobs.js`
+→ `services/platformWeeks.js`) works out the platform's weekly figures from its own records (no
+third-party tool) and stores one `PlatformWeek` per Monday (superAdminDb, counts only); the console's
+Insights → "Return and learning" page reads them (`GET /api/superadmin/platform/weeks`, owner, engineer,
+support). Figures: new learners, back on day 1/7/30, learning days per learner, the north star
+"learning weeks" (3+ learning days and a skill moved forward), rounds started/finished, reviews right
+first time, median minutes per visit by age band, visits in quiet hours. The exact definitions are
+`PLATFORM_WEEK_METRICS` in `utils/metrics.js` (the page shows them behind each card's (i)); change
+code and words together. Rounds and reviews come from `LearnerDay` counters the engine writes
+(`analytics/record.js recordSteps`). Demo/test accounts (reserved domains: `.test`, `.example`,
+`.localhost`, `example.com/net/org`) and `Staff` emails are left out; managed learners
+(`@managed.learnigo.invalid`) are real children and count. Note `METRICS.mastery` is an accuracy
+band (label "Accuracy"), not the engine's skill mastery (`services/learning/mastery.js`).
 
 ### 5.4 Admin / Super-Admin / Organization lifecycle
 
@@ -581,7 +599,15 @@ checks in the controller. If it needs a cross-DB join, extend or reuse
 - **`QuestionUploadBatch` (superAdminDb) vs `Batch` (adminDb)** are unrelated models that
   happen to share a name fragment — the former is a question-upload/review event, the
   latter is a class/roster grouping. Don't conflate them.
-- No automated test suite currently exists in this repo; verification for past features was
-  done via throwaway Node scripts hitting the real dev databases directly (see git history)
-  or by manually driving the UI. Confirm with the user before assuming Jest/Vitest/etc. are
-  set up.
+- Tests use the built-in `node --test` (no Jest/Vitest): `cd server && npm test` (unit tests,
+  and integration tests that boot the real server on an in-memory MongoDB via
+  `test/integration/harness.js`), `cd server/ai-assistant && npm test`, and `cd client && npm test`
+  (every `src/**/*.test.mjs`). CI runs all three.
+- **Trust nothing the browser sends (SEC-006).** Field names starting with `$` are refused in
+  any body, query string or upload form (`middleware/noOperators.js`); mongoose's global
+  `sanitizeFilter` is NOT on, because it would also rewrite the operators the server builds
+  itself. Search text goes into `$regex` only through `utils/regex.js` (`containsText`,
+  `sameText`, `startsWith`). A logged answer is re-marked on the server when its question is in
+  the bank (`services/learning/serverCheck.js`), and XP is worked out on the server (10 per right
+  answer, the question's `points`; 10 per round star), never read from the body. A 500 reply
+  says "Internal server error"; the details go to the server log.

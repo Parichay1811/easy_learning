@@ -17,12 +17,20 @@
 // kokoro), LT_TTS_STEPS (5), LT_VOICE (F1, F2, M1, M2; af_heart for kokoro),
 // LT_ASR (moonshine, moonshine-tiny, whisper or whisper-small),
 // LT_DATA (./data), LT_CACHE (~/.cache/learnigo-teacher, the models).
+//
+// Children (AIX-001): every lesson pack is served, drafts included
+// (LT_DRAFTS=off keeps only the reviewed ones), in the subject areas of
+// child-safety.json (all of them by default), and every
+// question and answer goes through lib/safety.mjs. In a child's session (all
+// of them, unless LT_CHILD_MODE=off on a developer's machine) the open
+// sources and the models are not used at all: answers come from the rules
+// and the packs, or are fixed lines (lib/child.mjs).
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadPacks } from "./lib/packs.mjs";
 import { catalogOf, everyTopic } from "./lib/catalog.mjs";
-import { respond, setTerms } from "./lib/router.mjs";
+import { setTerms } from "./lib/router.mjs";
 import { createLLM } from "./lib/llm.mjs";
 import { createFast } from "./lib/fast.mjs";
 import {
@@ -40,12 +48,19 @@ import { setSimsMeta } from "./shared/autoviz.js";
 import { createSpeech } from "./lib/speech.mjs";
 import { operatorAllowed } from "./lib/operator.mjs";
 import { createStore } from "./lib/store.mjs";
+import { createSafety } from "./lib/safety.mjs";
+import {
+  loadScope,
+  withinScope,
+  approvedVideos,
+  answerSafely,
+} from "./lib/child.mjs";
 import { buildCards, createIndex } from "./lib/knowledge.mjs";
 import { createEmbedder } from "./lib/embed.mjs";
 import { createTools } from "./lib/tools.mjs";
 import { createMcp } from "./lib/mcp.mjs";
 import { quizStep } from "./shared/solvers.js";
-import { RENDERS, findRender } from "./shared/renders.js";
+import { RENDERS } from "./shared/renders.js";
 import {
   GREETING,
   FILLERS,
@@ -278,8 +293,23 @@ function sameSite(req) {
 // Loads the packs, models and indexes, then returns { handle, close }.
 export async function createAIAssistant() {
   const PACKS = path.join(ROOT, "packs");
-  // LT_DRAFTS=off serves only reviewed packs (generated drafts are unchecked).
+  // Every lesson pack, drafts included (the owner's choice, December 2026: all
+  // 4,308 lessons). LT_DRAFTS=off serves only the reviewed packs. The safety
+  // checks run on every question and every answer either way.
   const DRAFTS = process.env.LT_DRAFTS !== "off";
+  // LT_CHILD_MODE=off (a developer's machine only) brings back Wikipedia,
+  // open data and the models; the safety checks stay on either way.
+  const CHILD = process.env.LT_CHILD_MODE !== "off";
+  const scope = loadScope();
+  const safety = createSafety({
+    log: (m) => console.warn(m),
+    skip: ["faith", "philosophy", "law"].filter((c) => !scope.topicChecks.has(c)),
+  });
+  const load = () =>
+    withinScope(
+      loadPacks(PACKS, { drafts: DRAFTS, log: (m) => console.warn(m) }),
+      scope,
+    );
   // Each topic's opening picture (a simulation, shapes, a map...), from its
   // curriculum row and the simulations the board has.
   const simsMeta = await loadSimsMeta();
@@ -291,14 +321,13 @@ export async function createAIAssistant() {
       p.visual = topicVisual(topicRows.get(p.id) || p, simsMeta);
     return all;
   };
-  let packs = withVisuals(
-    loadPacks(PACKS, { drafts: DRAFTS, log: (m) => console.warn(m) }),
-  );
+  let packs = withVisuals(load());
   const store = createStore(DATA);
   // The small model: inside this server by default (llama.cpp, nothing else to
   // install); LT_LLM=ollama uses an Ollama server instead; LT_LLM=off never.
   // The classifier only routes maths questions with numbers: topics with a template.
-  const ENGINE = process.env.LT_LLM || "local";
+  // Children's sessions never use it, so it is not even loaded for them.
+  const ENGINE = CHILD ? "off" : process.env.LT_LLM || "local";
   const llmTopics = [...packs.values()]
     .filter((p) => p.template)
     .map((p) => ({ id: p.id, title: p.title }));
@@ -334,7 +363,7 @@ export async function createAIAssistant() {
           });
   const heard = createHeard(packs, topicRows, { dataDir: DATA });
   const wiki =
-    process.env.LT_WIKI === "off"
+    CHILD || process.env.LT_WIKI === "off"
       ? null
       : createWiki({
           dataDir: DATA,
@@ -350,7 +379,7 @@ export async function createAIAssistant() {
         });
   // Exact answers from open data: Wikidata, World Bank, PubChem, Wiktionary, NASA, art, quakes, weather.
   const opendata =
-    process.env.LT_DATA_SOURCES === "off"
+    CHILD || process.env.LT_DATA_SOURCES === "off"
       ? null
       : createOpenData({ dataDir: DATA, log: (m) => console.warn(m) });
 
@@ -386,10 +415,14 @@ export async function createAIAssistant() {
   }
   setTimeout(() => fillPictures().catch(() => {}), 15000).unref();
   const speech = createSpeech({ dataDir: DATA, log: (m) => console.log(m) });
+  // Videos only from the approved channels (child-safety.json); none when the list is empty.
   const videos =
     process.env.LT_VIDEOS === "off"
       ? null
-      : createVideos({ dataDir: DATA, log: (m) => console.warn(m) });
+      : approvedVideos(
+          createVideos({ dataDir: DATA, log: (m) => console.warn(m) }),
+          scope,
+        );
   // The knowledge base: every pack as searchable cards, hybrid search with a
   // small embedding model (LT_EMBED=off for word search only).
   const embedder =
@@ -430,9 +463,7 @@ export async function createAIAssistant() {
   }
   let stamp = packsStamp().join();
   function reload() {
-    packs = withVisuals(
-      loadPacks(PACKS, { drafts: DRAFTS, log: (m) => console.warn(m) }),
-    );
+    packs = withVisuals(load());
     heard.rebuild(packs);
     fillPictures().catch(() => {});
     index();
@@ -657,8 +688,12 @@ export async function createAIAssistant() {
         if (!res.writableEnded) res.write(JSON.stringify({ ...e, ms }) + "\n");
       };
       let tier = "error";
+      let caught = null;
       try {
-        tier = await respond(text, {
+        // The safety check, then the router with a child's sources (lib/child.mjs).
+        caught = await answerSafely(text, {
+          safety,
+          child: CHILD,
           context: ctx,
           history,
           packs,
@@ -672,6 +707,7 @@ export async function createAIAssistant() {
           signal: gone.signal,
           onTodo: (q, extra) => store.addTodo(q, extra),
         });
+        tier = caught.tier;
       } catch (e) {
         // The 200 is already sent: the page hears the error as a line, and
         // the stream still ends.
@@ -680,8 +716,11 @@ export async function createAIAssistant() {
       } finally {
         res.end();
       }
+      // A message the safety rules caught is logged by its kind only: what a
+      // child said about being hurt, or their address, is never written down.
       store.log({
-        text,
+        text: caught?.withheld ? null : text,
+        ...(caught?.category && { safety: caught.category }),
         tier,
         kind,
         topic,
@@ -821,6 +860,6 @@ export async function createAIAssistant() {
   return {
     handle,
     // Pending saves (the TODO list) are written before the process ends.
-    close: () => store.flush(),
+    close: () => store.close(),
   };
 }

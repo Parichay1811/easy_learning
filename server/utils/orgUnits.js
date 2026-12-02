@@ -2,6 +2,7 @@
 // ("/<campus>/<grade>/<section>/"), so a subtree is a prefix and a move rewrites
 // the prefix of every descendant. Pure helpers are exported for unit tests.
 const mongoose = require('mongoose')
+const { sameText, startsWith } = require('./regex')
 
 const lower = (s) => String(s || '').toLowerCase()
 const idStr = (x) => (x == null ? null : String(x))
@@ -101,7 +102,7 @@ async function createUnit(orgId, { parentId = null, type, name, subject = '' }) 
   if (!ALLOWED_PARENTS[type].includes(parent ? parent.type : null)) {
     throw new TreeError(`A ${type} can't go ${parent ? `inside a ${parent.type}` : 'at the top of the school'}.`)
   }
-  const dup = await OrgUnit.exists({ orgId, parentId: parent ? parent._id : null, archivedAt: null, name: { $regex: `^${clean.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, $options: 'i' } })
+  const dup = await OrgUnit.exists({ orgId, parentId: parent ? parent._id : null, archivedAt: null, name: sameText(clean) })
   if (dup) throw new TreeError(`"${clean}" already exists here.`, 409)
   const _id = new mongoose.Types.ObjectId()
   const order = await OrgUnit.countDocuments({ orgId, parentId: parent ? parent._id : null })
@@ -155,7 +156,7 @@ async function moveUnit(orgId, unitId, { parentId = null, order } = {}) {
   const newPath = childPath(parent?.path, unit._id)
   const depthShift = (parent ? parent.depth + 1 : 0) - unit.depth
   if (oldPath !== newPath) {
-    const desc = await OrgUnit.find({ orgId, path: { $regex: `^${oldPath}` } }).select('path depth').lean()
+    const desc = await OrgUnit.find({ orgId, path: startsWith(oldPath) }).select('path depth').lean()
     await OrgUnit.bulkWrite(desc.map((d) => ({
       updateOne: { filter: { _id: d._id }, update: { $set: { path: newPath + d.path.slice(oldPath.length), depth: d.depth + depthShift } } },
     })))
@@ -169,7 +170,7 @@ async function deleteUnit(orgId, unitId) {
   const { OrgUnit, Batch, Student, Tutor } = models()
   const unit = await getUnit(orgId, unitId)
   if (!unit) throw new TreeError('Unit not found', 404)
-  const ids = (await OrgUnit.find({ orgId, path: { $regex: `^${unit.path}` } }).select('_id').lean()).map((u) => u._id)
+  const ids = (await OrgUnit.find({ orgId, path: startsWith(unit.path) }).select('_id').lean()).map((u) => u._id)
   const [kids, groups, students, tutors] = await Promise.all([
     OrgUnit.countDocuments({ orgId, parentId: unit._id }),
     Batch.countDocuments({ orgId, unitId: { $in: ids } }),

@@ -8,7 +8,7 @@ const { getStudentOrgInfo, getVisibleUploadBatchIds } = require('../../utils/que
 const { applyQuestionTranslation } = require('../../utils/applyQuestionTranslation')
 const { cached } = require('../../utils/ttlCache')
 const cfg = require('../../config/learning')
-const { metaOf, isServable, META_FIELDS } = require('./questionMeta')
+const { metaOf, isServable, META_FIELDS, deriveSkill } = require('./questionMeta')
 
 const lower = (s) => String(s || '').trim().toLowerCase()
 
@@ -94,6 +94,8 @@ async function resetProfile(email, { settings = false } = {}) {
       keep.goals = old.goals.filter((g) => g.by !== 'learner'); kept = true
     }
     if (kept) await saveProfile(e, keep)
+    // Today's adventure is not personalisation: an unfinished one keeps waiting.
+    if (old.adventure) await saveAdventure(e, old.adventure)
   }
   return { skills: removedSkills, profile: old ? 1 : 0 }
 }
@@ -146,16 +148,31 @@ const ENGINE_FIELDS = `${META_FIELDS} distractor_insight`
 // One question the learner could see, for logging an answer. Older school uploads stored numeric
 // ids (e.g. 9001) although the schema says String: the query is cast to a string and would miss
 // them, so a numeric id is matched as a number too.
-async function findQuestion(email, module, subject, questionId) {
+// `fields`: what to load (the engine's fields; `null` for the whole question, to check an answer).
+async function findQuestion(email, module, subject, questionId, { fields = ENGINE_FIELDS } = {}) {
   const Model = getQuestionModel(module, subject)
   const qid = typeof questionId === 'number' && Number.isInteger(questionId) ? String(questionId) : questionId
   if (!Model || typeof qid !== 'string' || !qid) return null
   const vis = await visibilityFor(email)(module, subject)
   const base = { status: 'approved', ...vis }
-  const doc = await Model.findOne({ id: qid.slice(0, 80), ...base }).select(ENGINE_FIELDS).lean()
+  const one = (filter) => (fields ? Model.findOne(filter).select(fields) : Model.findOne(filter)).lean()
+  const doc = await one({ id: qid.slice(0, 80), ...base })
   if (doc || !/^\d{1,15}$/.test(qid)) return doc
   // (Mongoose casts a plain number here too, so compare the stored id as text.)
-  return Model.findOne({ $expr: { $eq: [{ $toString: '$id' }, qid] }, ...base }).select(ENGINE_FIELDS).lean()
+  return one({ $expr: { $eq: [{ $toString: '$id' }, qid] }, ...base })
+}
+
+// The questions of one module x subject this learner can see, with what it takes to show
+// them (instruction, prompt, options) and their distractor insights, for teaching the puppy
+// (LOOP-007, teach.js). `lang` adds that language's words (English subjects stay English).
+//   -> [{ q (plain doc: English base + translations.<lang>), module, skill }]
+async function teachPool(email, subject, module, lang = 'en', vis = visibilityFor(email)) {
+  const Model = getQuestionModel(module, subject)
+  if (!Model) return []
+  const useLang = subject === 'english' ? 'en' : lang
+  const t = useLang && useLang !== 'en' ? ['instruction', 'prompt', 'audio_text', 'options'].map((f) => ` translations.${useLang}.${f}`).join('') : ''
+  const docs = await Model.find(baseFilter(await vis(module, subject))).select(`${ENGINE_FIELDS} instruction prompt audio_text${t}`).lean()
+  return docs.filter(isServable).map((q) => ({ q, module, skill: deriveSkill(q, subject) }))
 }
 
 // Levels of question ids within a subject (any module), for baseline results.
@@ -318,8 +335,32 @@ async function saveRounds(email, rounds) {
   await LearnerProfile.updateOne({ email: lower(email) }, { $set: { rounds } }, { upsert: true, runValidators: true })
 }
 
+// The learner's own days (YYYY-MM-DD, from..to) with any learning in them: from the daily
+// rollups (LearnerDay) and the older activity records (StudentActivity, kept as UTC midnight
+// of the learner's date). For "Days you learned this week": only days learned, never others.
+async function learnedDays(email, from, to) {
+  const LearnerDay = require('../../models/analytics/LearnerDay')
+  const StudentActivity = require('../../models/StudentActivity')
+  const e = lower(email)
+  const [days, acts] = await Promise.all([
+    LearnerDay.find({ email: e, date: { $gte: from, $lte: to } }).select('date answered sessions minutes').lean(),
+    StudentActivity.find({ email: e, date: { $gte: new Date(`${from}T00:00:00Z`), $lte: new Date(`${to}T00:00:00Z`) } })
+      .select('date totalSessions totalMinutes totalXP').lean(),
+  ])
+  const out = new Set()
+  for (const d of days) if ((d.answered || 0) > 0 || (d.sessions || 0) > 0 || (d.minutes || 0) > 0) out.add(d.date)
+  for (const a of acts) if ((a.totalSessions || 0) > 0 || (a.totalMinutes || 0) > 0 || (a.totalXP || 0) > 0) out.add(new Date(a.date).toISOString().slice(0, 10))
+  return out
+}
+
+// Writes only today's adventure (LOOP-003). It is not in STORED, so the engine's profile
+// saves after each answer can never write back an older copy of it.
+async function saveAdventure(email, adventure) {
+  await LearnerProfile.updateOne({ email: lower(email) }, { $set: { adventure } }, { upsert: true, runValidators: true })
+}
+
 module.exports = {
   serial, defaultProfile, getProfile, saveProfile, getSkills, getSkill, saveSkill, resetProfile,
-  visibilityFor, loadPool, ceilings, findQuestion, levelsOf, fullQuestions, questionNotes, LearnerProfile, SkillMastery, LearningDecision,
-  skillIndex, historyBaseline, explainFor, addDecisions, getDecisions, awardAchievement, saveRounds, answeredSince, activityCounts,
+  visibilityFor, loadPool, ceilings, findQuestion, teachPool, levelsOf, fullQuestions, questionNotes, LearnerProfile, SkillMastery, LearningDecision,
+  skillIndex, historyBaseline, explainFor, addDecisions, getDecisions, awardAchievement, saveRounds, saveAdventure, learnedDays, answeredSince, activityCounts,
 }

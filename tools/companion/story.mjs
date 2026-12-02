@@ -10,6 +10,8 @@
 //   node story.mjs scenes  [--only english-read-1,...] [--takes 2] [--weights default]
 //   node story.mjs contests [--takes 2]
 //   node story.mjs clips   --kind chapters|contests|growth|companion [--only ...] [--draft]
+//   node story.mjs walkposes [--only s2] [--takes 2]  side-on walk pose per grown stage; pick in "walk", then "use"
+//   node story.mjs clips   --kind moves [--only s2]   walk + sit-down per grown stage (stand-up = sit-down reversed)
 //   add --plan to any of them to print what would run and the cost, without calling the API;
 //   --budget <dollars> stops before a run whose estimate is above it; --parallel N (default 4).
 import { mkdir, writeFile, copyFile, access, readFile } from "node:fs/promises";
@@ -94,10 +96,27 @@ if (cmd === "stages") {
     for (let t = 1; t <= takes; t++) editJob({ out: `${W}/stages/${st.id}-${t}.png`, prompt: st.edit, refs: [from], seed: seed0 + t });
   }
   await go();
+} else if (cmd === "walkposes") {
+  // The side-on walk pose for each grown stage (as poses.mjs made it for s1), edited from
+  // the stage's seated portrait: the clips that stand up, walk and sit down start or end on it.
+  await mkdir(`${W}/moves/poses`, { recursive: true });
+  for (const st of S.stages.filter((s) => !s.keep && pick(s.id))) {
+    const from = stageRef(st.id);
+    if (!plan && !existsSync(from)) { console.error(`${st.id} needs ${from}`); continue; }
+    const common = C.poseCommon.replace("blue bandana with the yellow star", `clothes and accessories (${st.look.replace(/^an? /, "")})`);
+    const prompt = `${common} ${C.poses.walk.prompt.replace(/[Pp]uppy/g, "dog")}`;
+    for (let t = 1; t <= takes; t++) editJob({ out: `${W}/moves/poses/${st.id}-walk-${t}.png`, prompt, refs: [from], seed: seed0 + t });
+  }
+  await go();
 } else if (cmd === "use") {
   for (const [id, take] of Object.entries(selection.stages || {})) {
     await copyFile(`${W}/stages/${take}.png`, `${W}/${id}.png`);
     console.log(`${take} -> ${W}/${id}.png`);
+  }
+  // story-selection.json "walk": { "s2": "s2-walk-1" } -> .work/story/s2-walk.png
+  for (const [id, take] of Object.entries(selection.walk || {})) {
+    await copyFile(`${W}/moves/poses/${take}.png`, `${W}/${id}-walk.png`);
+    console.log(`${take} -> ${W}/${id}-walk.png`);
   }
 } else if (cmd === "scenes") {
   const weights = opt("--weights", "subject_consistency");
@@ -121,7 +140,7 @@ if (cmd === "stages") {
   await go();
 } else if (cmd === "clips") {
   const kind = opt("--kind");
-  const tag = draft ? "draft" : "final";
+  const tag = opt("--tag", draft ? "draft" : "final"); // a retake can go in its own folder
   if (kind === "chapters") {
     for (const ch of S.chapters.filter((c) => pick(c.id))) {
       const shot = selection.scenes?.[ch.id]?.clip || "shot2";
@@ -146,16 +165,35 @@ if (cmd === "stages") {
     }
   } else if (kind === "companion") {
     // The seated companion set (clips.json) for each grown stage, first and last frame on its home pose.
-    const seated = C.clips.filter((c) => !c.from && !c.to && !c.move);
+    // --clips talk: only those (a retake). "grownPrompt" replaces "prompt" for a grown dog
+    // (the talk's "small head nods" became deep ducks of the head on s2 to s4).
+    const only2 = (opt("--clips", "") || "").split(",").filter(Boolean);
+    const seated = C.clips.filter((c) => !c.from && !c.to && !c.move && (!only2.length || only2.includes(c.id)));
     for (const st of S.stages.filter((s) => !s.keep && pick(s.id))) {
       await mkdir(`${W}/clips/${tag}/companion/${st.id}`, { recursive: true });
       const common = C.common.replace("A cute 3D cartoon puppy with golden fur and a blue bandana with a yellow star", `The 3D cartoon character in the image, ${st.look},`).replace("The puppy", "The dog");
       for (const c of seated) {
-        videoJob({ out: `${W}/clips/${tag}/companion/${st.id}/${c.id}.mp4`, prompt: `${common} ${c.prompt.replace(/[Pp]uppy/g, "dog")}`, image: stageRef(st.id), last: stageRef(st.id), seconds: c.seconds, seed: c.seed ?? seed0 });
+        videoJob({ out: `${W}/clips/${tag}/companion/${st.id}/${c.id}.mp4`, prompt: `${common} ${(c.grownPrompt || c.prompt).replace(/[Pp]uppy/g, "dog")}`, image: stageRef(st.id), last: stageRef(st.id), seconds: c.seconds, seed: c.seed ?? seed0 });
+      }
+    }
+  } else if (kind === "moves") {
+    // The grown stages' walk and sit-down (clips.json "move" clips, "from"/"to" on the
+    // stage's walk pose or seated portrait). The stand-up is the sit-down played
+    // backwards, as for s1 (docs/companion/PIPELINE.md).
+    const which = (opt("--moves", "walk,sitDown") || "").split(",");
+    const moves = C.clips.filter((c) => c.move && which.includes(c.id));
+    for (const st of S.stages.filter((s) => !s.keep && pick(s.id))) {
+      const walkPose = `${W}/${st.id}-walk.png`;
+      if (!plan && !existsSync(walkPose)) { console.error(`${st.id} needs ${walkPose}: pick it in story-selection.json "walk", then "use"`); continue; }
+      await mkdir(`${W}/clips/${tag}/moves/${st.id}`, { recursive: true });
+      const common = C.commonMove.replace("A cute 3D cartoon puppy with golden fur and a blue bandana with a yellow star", `The 3D cartoon character in the image, ${st.look},`).replace("The puppy", "The dog");
+      const ref = (p) => (p === "walk" ? walkPose : stageRef(st.id));
+      for (const c of moves) {
+        videoJob({ out: `${W}/clips/${tag}/moves/${st.id}/${c.id}.mp4`, prompt: `${common} ${c.prompt.replace(/[Pp]uppy/g, "dog")}`, image: ref(c.from), last: ref(c.to), seconds: c.seconds, seed: c.seed ?? seed0 });
       }
     }
   } else {
-    console.error("--kind chapters|contests|growth|companion");
+    console.error("--kind chapters|contests|growth|companion|moves");
     process.exit(1);
   }
   await go();

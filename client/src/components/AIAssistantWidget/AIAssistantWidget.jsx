@@ -6,6 +6,8 @@ import { useTranslation } from "react-i18next";
 import { FaTimes } from "react-icons/fa";
 import { BsStars } from "react-icons/bs";
 import AIAssistantOrb from "./AIAssistantOrb";
+import { useAITeacherAccess } from "./useAITeacherAccess";
+import { useAuth } from "../../context/AuthContext";
 import { playSlide } from "../../utils/sounds";
 import styles from "./AIAssistantWidget.module.css";
 
@@ -38,6 +40,8 @@ const AIAssistantWidget = () => {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const frameRef = useRef(null);
+  const { user } = useAuth();
+  const access = useAITeacherAccess(user?.email || "");
   const [isCompact, setIsCompact] = useState(
     () => typeof window !== "undefined" && window.matchMedia?.(COMPACT_QUERY).matches
   );
@@ -63,7 +67,9 @@ const AIAssistantWidget = () => {
   }, [open]);
 
   // The AI Teacher page already is the assistant: no second way in on top of it.
-  if (pathname === "/ai-teacher") return null;
+  // And no "Ask AI" at all until the server says this visitor may use it (AIX-001:
+  // a grown-up's switch, off by default under 13).
+  if (pathname === "/ai-teacher" || !access?.allowed) return null;
 
   const handleOpen = () => {
     playSlide();

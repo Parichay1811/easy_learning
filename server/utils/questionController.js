@@ -14,6 +14,13 @@ const { applyQuestionTranslation } = require('./applyQuestionTranslation')
 // Teacher uploads have no qa block, and $ne matches a missing field, so they are unaffected.
 const NOT_EXCLUDED = { 'qa.status': { $ne: 'excluded' } }
 
+// A failure is logged here; the reply says only that something went wrong (SEC-006):
+// database messages name collections, fields and values, and are not for the browser.
+function serverError(res, err, where) {
+  console.error(`questions ${where}:`, err)
+  res.status(500).json({ success: false, message: 'Internal server error' })
+}
+
 function createQuestionController(Model, seedFileName, module, subject) {
   const getAllQuestions = async (req, res) => {
     try {
@@ -31,7 +38,7 @@ function createQuestionController(Model, seedFileName, module, subject) {
       const data = questions.map((q) => applyQuestionTranslation(q, lang))
       res.json({ success: true, count: data.length, data, noOrgQuestions })
     } catch (err) {
-      res.status(500).json({ success: false, message: err.message })
+      serverError(res, err, `${module}/${subject}`)
     }
   }
 
@@ -45,7 +52,7 @@ function createQuestionController(Model, seedFileName, module, subject) {
       const lang = String(req.query.lang || '').toLowerCase()
       res.json({ success: true, data: applyQuestionTranslation(question, lang) })
     } catch (err) {
-      res.status(500).json({ success: false, message: err.message })
+      serverError(res, err, `${module}/${subject}`)
     }
   }
 
@@ -56,7 +63,7 @@ function createQuestionController(Model, seedFileName, module, subject) {
       const inserted = await Model.insertMany(questions)
       res.status(201).json({ success: true, message: `Seeded ${inserted.length} questions` })
     } catch (err) {
-      res.status(500).json({ success: false, message: err.message })
+      serverError(res, err, `${module}/${subject}`)
     }
   }
 
@@ -65,7 +72,7 @@ function createQuestionController(Model, seedFileName, module, subject) {
       const result = await Model.deleteMany({ uploadBatchId: null })
       res.json({ success: true, message: `Deleted ${result.deletedCount} questions` })
     } catch (err) {
-      res.status(500).json({ success: false, message: err.message })
+      serverError(res, err, `${module}/${subject}`)
     }
   }
 

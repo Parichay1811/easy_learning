@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { saveData, useLiteMode } from "../utils/useLiteMode";
+import { setLive } from "./bus";
 import { savedStage, companionBase, STAGE_EVENT } from "../puppy/puppyApi";
 
 // Mount once, inside the router and outside the error boundary (the companion can
@@ -24,10 +25,18 @@ export default function CompanionStage() {
     return () => window.removeEventListener(STAGE_EVENT, changed);
   }, []);
 
+  // The stage the dog on screen was started for: a change of stage hands over from one
+  // dog to the next (no still pictures flashing in between; the new one fades in).
+  const started = useRef(null);
+  useEffect(() => () => setLive(false), []);
+
   useEffect(() => {
-    if (!on) return undefined;
+    if (!on) { started.current = null; setLive(false); return undefined; }
     // What the dog is doing, as data-* on <html> (tests and debugging read it).
     const root = document.documentElement.dataset;
+    root.companionStage = stage;
+    const grew = started.current !== null && started.current !== stage;
+    started.current = stage;
     let gone = false;
     let dog = null;
     let flock = null;
@@ -38,6 +47,7 @@ export default function CompanionStage() {
         if (gone) return;
         dog = startCompanion({
           base: companionBase(stage),
+          arrive: grew ? "fade" : undefined,
           onState: (st) => {
             if (gone) return;
             if ("live" in st) root.companionLive = String(st.live);
@@ -45,14 +55,17 @@ export default function CompanionStage() {
           },
         });
       })
-      .catch(() => {});
+      .catch(() => { if (!gone) setLive(false); }); // no dog after all: the stills come back
     import("./butterflies")
       .then(({ startButterflies }) => { if (!gone) flock = startButterflies(); })
       .catch(() => {});
     return () => {
       gone = true;
-      dog?.stop();
+      // Handing over: if the next run is off (lite mode) or never starts, it, or the
+      // unmount above, says the companion is gone and the still pictures come back.
+      dog?.stop({ handoff: true });
       flock?.stop();
+      delete root.companionStage;
       delete root.companionLive;
       delete root.companionClip;
       delete root.companionBeat;

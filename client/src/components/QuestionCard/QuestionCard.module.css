@@ -272,7 +272,6 @@
   box-shadow: 0 4px 0 #c7cde0;
   cursor: pointer;
 }
-.legacyText { color: white; font-size: calc(19px * var(--lp-text-scale, 1)); margin-bottom: 20px; }
 
 /* ── narrow arena (a phone upright): fill the height, answers at the bottom ── */
 @container arena (max-width: 640px) {
@@ -368,6 +367,15 @@
 .speaking {
   background-image: linear-gradient(transparent 62%, rgba(255, 214, 92, 0.38) 62%);
   border-radius: 4px;
+}
+/* The result sheet is dark and its lines are blocks: the marker band above (the lower 38%
+   of the whole line box, the full width of the sheet) sat across the letters like a bar.
+   There the line being said gets a soft glow around it instead. */
+.sheet .speaking {
+  background-image: none;
+  background-color: rgba(255, 214, 92, 0.14);
+  box-shadow: 0 0 0 4px rgba(255, 214, 92, 0.14);
+  border-radius: 6px;
 }
 .hintBubble.speaking, .workedBubble.speaking { box-shadow: 0 0 0 3px #ffd45c, 0 6px 14px rgba(0, 0, 0, 0.35); background-image: none; }
 

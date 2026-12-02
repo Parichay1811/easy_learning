@@ -35,7 +35,7 @@ export default function TeacherTestsApp() {
   const { pathname } = useLocation();
 
   useEffect(() => {
-    if (teacherUser === null) navigate("/teacher-login");
+    if (teacherUser === null) navigate("/teacher-login", { replace: true });
   }, [teacherUser, navigate]);
 
   const base = "/teacher/tests";

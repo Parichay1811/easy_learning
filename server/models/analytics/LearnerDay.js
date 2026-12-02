@@ -17,6 +17,13 @@ const schema = new mongoose.Schema({
   timedCount: { type: Number, default: 0 },
   xp: { type: Number, default: 0 },
   stars: { type: Number, default: 0 },
+  // Learning-engine steps for the platform weeks (OPS-008, analytics/record.js recordSteps):
+  // rounds whose first / last answer arrived that day, and answers on a skill whose review
+  // was due (and of those, right first try without a hint).
+  roundsStarted: { type: Number, default: 0 },
+  roundsFinished: { type: Number, default: 0 },
+  reviewsDue: { type: Number, default: 0 },
+  reviewsFirstTry: { type: Number, default: 0 },
   // { 'listen_english': { answered, correct, minutes } }
   byModuleSubject: { type: mongoose.Schema.Types.Mixed, default: {} },
   // { '13': 4 } : events per local hour

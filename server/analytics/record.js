@@ -95,4 +95,24 @@ function recordRound(e) {
   })
 }
 
-module.exports = { recordAnswer, recordSession, recordRound, contextFrom, localParts, parseDevice, validTz }
+// Steps the learning engine saw on one answer (OPS-008): a round's first or last answer,
+// and a review that was due (right first try without a hint, or not). Only the day's
+// counters move: no raw event and no hour, device or source, because the answer itself
+// was already counted by recordAnswer.
+function recordSteps(e) {
+  return guard(async () => {
+    const email = String(e.email || '').toLowerCase()
+    if (!email) return
+    const $inc = {}
+    if (e.roundStarted) $inc.roundsStarted = 1
+    if (e.roundFinished) $inc.roundsFinished = 1
+    if (e.reviewDue) $inc.reviewsDue = 1
+    if (e.reviewDue && e.reviewFirstTry) $inc.reviewsFirstTry = 1
+    if (!Object.keys($inc).length) return
+    const tz = validTz(e.tz || 'UTC')
+    const { date } = localParts(e.ts || new Date(), tz)
+    await LearnerDay.updateOne({ email, date }, { $inc, $setOnInsert: { tz } }, { upsert: true })
+  })
+}
+
+module.exports = { recordAnswer, recordSession, recordRound, recordSteps, contextFrom, localParts, parseDevice, validTz }

@@ -6,6 +6,7 @@ import { Button, PlanLockCard, EmptyState, SubTabs, SubPanel, usePane } from "..
 import { useLoad, useTeacherApi } from "./teacherApi";
 import { Meter, Modal } from "./teacherUi";
 import { GROUP_COLORS, limitText } from "./teacherShared";
+import AccountDeletion from "../../components/comms/AccountDeletion";
 import s from "./teacher.module.css";
 
 function Upgrade({ w }) {
@@ -177,8 +178,8 @@ export default function PlanView({ workspace: w, reload }) {
     <section className={`${s.card} ${s.planCard}`}>
       <h2 className={s.h2}>{t("teacher.plan.current", { defaultValue: "You are on {{plan}}", plan: w.plan.label })}</h2>
       <div className={s.usage}>
-        <Meter label={t("teacher.usage.groups", { defaultValue: "Groups" })} used={w.usage.groups} max={w.limits.groups} />
-        <Meter label={t("teacher.usage.students", { defaultValue: "Students" })} used={w.usage.students} max={w.limits.students} />
+        <Meter label={solo ? t("teacher.usage.groups", { defaultValue: "Groups" }) : t("teacher.usage.schoolGroups", { defaultValue: "Groups in your school" })} used={w.usage.groups} max={w.limits.groups} />
+        <Meter label={solo ? t("teacher.usage.students", { defaultValue: "Students" }) : t("teacher.usage.schoolStudents", { defaultValue: "Students in your school" })} used={w.usage.students} max={w.limits.students} />
       </div>
       {!solo && <p className={s.muted} style={{ margin: 0 }}>{t("teacher.plan.school", { defaultValue: "Your school looks after the plan. Ask your admin about extra features." })}</p>}
     </section>
@@ -212,7 +213,7 @@ export default function PlanView({ workspace: w, reload }) {
         ]} />
       <SubPanel key={pane} id={pane} value={pane} idBase="plan">
         {pane === "plan" && <>{planCard}<Upgrade w={w} /></>}
-        {pane === "workspace" && <Details w={w} onSaved={reload} />}
+        {pane === "workspace" && <><Details w={w} onSaved={reload} /><AccountDeletion role="teacher" /></>}
         {pane === "branding" && <Branding w={w} onSaved={reload} onSeePlans={() => setPane("plan")} />}
         {pane === "page" && <PublicPage w={w} onSaved={reload} />}
       </SubPanel>

@@ -26,6 +26,9 @@ import { journeyFetch, signedIn, langOf } from "../journey/journeyApi";
 import { msgText, actionHref, langOfKey } from "../journey/words";
 import { getPrefs, reducedMotion } from "../../utils/learnerPrefs";
 import { SUBJECT_ICON_IMAGES } from "../../data/subjectIcons";
+import AdventureCard from "../adventure/AdventureCard";
+import { getAdventure } from "../adventure/adventureApi";
+import { line as adventureLine, lineLang as adventureLang } from "../adventure/words";
 
 const MODULE_ICONS = {
   listen: FaHeadphones, read: FaBookOpen, write: FaPencilAlt, speak: FaMicrophone,
@@ -70,6 +73,9 @@ const Hero = () => {
   // undefined while asking, false when there is none (visitor, older server, slow).
   const [engineWelcome, setEngineWelcome] = useState(undefined);
   const welcomeAsk = useRef(null);
+  // Today's adventure (LOOP-003): the one place a signed-in learner starts. undefined while
+  // asking, null when there is none (visitor, older server, slow): then the big button as before.
+  const [adventure, setAdventure] = useState(undefined);
 
   // Coming back from a module page reopens the subject overlay instead of
   // landing on a blank Home — then clear the state so it doesn't reopen again.
@@ -102,15 +108,36 @@ const Hero = () => {
     return () => { live = false; };
   }, [user, i18n.language]);
 
+  // Ask for today's adventure (at most 2.5 s, then Home as it was).
+  useEffect(() => {
+    if (user === undefined) return undefined;
+    let live = true;
+    if (!user || !signedIn()) {
+      const id = setTimeout(() => setAdventure(null), 0);
+      return () => clearTimeout(id);
+    }
+    const slow = new Promise((resolve) => setTimeout(() => resolve(null), 2500));
+    Promise.race([getAdventure(), slow]).then((a) => { if (live) setAdventure(a || null); });
+    return () => { live = false; };
+  }, [user]);
+
   // The welcome, once per visit: spoken in the AI teacher's voice and shown
   // in the mascot's bubble. A learner with history hears the engine's
   // welcome-back (true to what they did, never invented); everyone else one of
   // the usual greetings. (Guarded: React runs effects twice in development.)
   useEffect(() => {
-    if (user === undefined || engineWelcome === undefined) return undefined;
+    if (user === undefined || engineWelcome === undefined || adventure === undefined) return undefined;
     if (!greeted.current) {
       greeted.current = true;
-      if (engineWelcome) {
+      if (adventure?.say) {
+        // The adventure's own greeting: short, and said once a visit (a finished adventure's
+        // end card says its own words instead).
+        const line = adventureLine(t, adventure.say);
+        spokenRef.current = line;
+        let said = false;
+        try { said = Boolean(sessionStorage.getItem("learnigo_welcomed_home")); sessionStorage.setItem("learnigo_welcomed_home", "1"); } catch { /* private mode */ }
+        if (!said && line && !adventure.done) setTimeout(() => { narrate(line, { lang: getSpeechLang(adventureLang(i18n, adventure.say)) }); }, 350);
+      } else if (engineWelcome) {
         const key = engineWelcome.message?.key;
         const line = msgText(t, engineWelcome.message);
         spokenRef.current = line;
@@ -125,7 +152,7 @@ const Hero = () => {
     const id = setTimeout(() => { if (line) setSpoken(line); }, 0);
     const stop = setTimeout(() => setGreeting(false), 4200);
     return () => { clearTimeout(id); clearTimeout(stop); };
-  }, [user, firstName, engineWelcome, t, i18n]);
+  }, [user, firstName, engineWelcome, adventure, t, i18n]);
 
   useEffect(() => {
     let active = true;
@@ -179,7 +206,8 @@ const Hero = () => {
     navigate("/module/listen/english");
   };
 
-  const bubbleText = spoken || [
+  // A learner with an adventure sees its short line (it changes as the stops are done).
+  const bubbleText = (adventure?.say && adventureLine(t, adventure.say)) || spoken || [
     firstName ? t("hero.greeting", { name: firstName }) : "",
     t("hero.readyForAdventure", { defaultValue: "Ready for your next adventure?" }),
   ].filter(Boolean).join(" ");
@@ -189,7 +217,8 @@ const Hero = () => {
     setGreeting(true);
     setTimeout(() => setGreeting(false), 3000);
     // The engine's words are in the site's language only once translated (else English).
-    const lang = engineWelcome ? langOfKey(i18n, engineWelcome.message?.key) : i18n.language;
+    const lang = adventure?.say ? adventureLang(i18n, adventure.say)
+      : engineWelcome ? langOfKey(i18n, engineWelcome.message?.key) : i18n.language;
     narrate(bubbleText, { lang: getSpeechLang(lang), user: true });
   };
 
@@ -235,7 +264,14 @@ const Hero = () => {
           </FramerMotion.motion.div>
         </div>
 
-        <div className={styles.quest}>
+        <div className={styles.quest} data-adventure-home={adventure ? "" : undefined}>
+          {adventure ? (
+            <AdventureCard adventure={adventure} onChange={setAdventure} />
+          ) : adventure === undefined && user ? (
+            // Today's adventure is on its way (about half a second): its place is kept, so the
+            // worlds below do not jump down when it arrives (layout shift).
+            <div className={styles.questWait} role="status" aria-label={t("journey.loading", "Getting your day ready…")} />
+          ) : (
           <FramerMotion.motion.button
             type="button"
             className={styles.ctaBtn}
@@ -266,6 +302,7 @@ const Hero = () => {
               )}
             </span>
           </FramerMotion.motion.button>
+          )}
 
           {todoCount > 0 && (
             <button type="button" className={styles.todoBtn} onClick={openTodo} aria-haspopup="dialog" data-sound="none">

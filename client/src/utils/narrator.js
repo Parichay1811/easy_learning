@@ -23,6 +23,13 @@
 // Only one thing ever speaks: a new narration stops the one before (or waits
 // for it, with `queue: true`).
 //
+// Read-along (utils/readAlong.js): while a sentence is said, "word" events say
+// which of its words is being spoken, so captions can light it up. The browser
+// voice reports each word as it starts it ("boundary" events, where the voice
+// sends them); for the server voice the word timings are estimated and fitted
+// to the clip, then followed with the clip's own clock (so a pause or a slow
+// start never puts the highlight ahead of the voice).
+//
 // The learner's settings (utils/learnerPrefs.js):
 //  - voiceRate: the speed, unless the caller passes `rate`;
 //  - voice: when OFF the teacher never speaks on her own. Only narrations the
@@ -33,6 +40,7 @@
 // in development.
 import { getPrefs } from "./learnerPrefs";
 import { speakMath, splitSentences } from "./speakMath";
+import { estimateTimings, speechSpan, wordAt, wordAtChar, mapWord } from "./readAlong";
 
 export { splitSentences };
 
@@ -138,9 +146,11 @@ function browserVoice(lang) {
 
 /**
  * Calls fn(event) as narration happens; returns an unsubscribe function.
- * event.type: "start" | "sentence" | "pause" | "resume" | "end" | "unavailable".
+ * event.type: "start" | "sentence" | "word" | "pause" | "resume" | "end" | "unavailable".
  * "sentence" carries { text (as written, for captions), index, total, source:
- * "server" | "browser" | "none" }; "end" carries { ok }; "unavailable" carries
+ * "server" | "browser" | "none", lang }; "word" carries { index (the sentence),
+ * word (which word of the sentence's text, counted as readAlong.js tokenize
+ * does) }, only ever forward within a sentence; "end" carries { ok }; "unavailable" carries
  * { lang, id }: this device has no voice for that language (and the server
  * voice is not there), so nothing is said and the words are only shown.
  */
@@ -156,7 +166,7 @@ function emit(evt) {
 export function getNarrationState() {
   if (!job || job.done) return { speaking: false, paused: false, sentence: "", text: "", canReplay: Boolean(lastRequest) };
   const seg = job.segments[job.index];
-  return { speaking: true, paused: job.paused, sentence: job.caption ? seg?.show || "" : "", text: job.caption ? job.text : "", caption: job.caption, source: job.source, canReplay: true };
+  return { speaking: true, paused: job.paused, sentence: job.caption ? seg?.show || "" : "", word: job.caption ? job.word : -1, lang: job.lang, text: job.caption ? job.text : "", caption: job.caption, source: job.source, canReplay: true };
 }
 
 /* ── The server voice ───────────────────────────────────────────────────── */
@@ -210,8 +220,16 @@ function fetchClip(text, lang, speed, signal, waitMs, priority = "live") {
   });
 }
 
+// The "Play now" demo (client/src/play) sends nothing to the server, not even the
+// words to be read: while it runs, only this device's own voice speaks.
+let deviceVoiceOnly = false;
+/** true: never ask the server for the voice (the browser's voice, or captions only). */
+export function setDeviceVoiceOnly(on) {
+  deviceVoiceOnly = Boolean(on);
+}
+
 function serverUsable(lang) {
-  return Date.now() >= serverDownUntil && SERVER_LANGS.has(lang) && !noServerLang.has(lang) && Boolean(player());
+  return !deviceVoiceOnly && Date.now() >= serverDownUntil && SERVER_LANGS.has(lang) && !noServerLang.has(lang) && Boolean(player());
 }
 
 // A failure the next try will not fix: the language has no server voice (422),
@@ -242,14 +260,74 @@ function waitWhilePaused(j) {
   return new Promise((resolve) => j.resumers.push(resolve));
 }
 
-function playClip(j, blob) {
+/* ── Read-along ─────────────────────────────────────────────────────────── */
+
+// Says which word of sentence i is being spoken (only forward, and only for
+// words that are shown: a hidden listening text gives nothing away).
+function emitWord(j, i, word) {
+  if (!j.caption || j.stopped || j.index !== i || j.shown !== i || !(word > j.word)) return;
+  j.word = word;
+  emit({ type: "word", id: j.id, index: i, word });
+}
+
+// The word timings of a server clip. A sentence's own timings come first:
+// real ones from a forced aligner, once the voice files carry them (SPD-009;
+// readAlong.js has the shape). Otherwise an estimate fitted to this clip: its
+// length, and where the speech and its pauses are (read from the WAV itself).
+const spans = new WeakMap(); // blob -> Promise<span | null>
+function clipSpan(blob) {
+  if (!spans.has(blob)) spans.set(blob, (blob.arrayBuffer ? blob.arrayBuffer() : Promise.reject(new Error("no bytes"))).then(speechSpan, () => null));
+  return spans.get(blob);
+}
+async function timingsFor(seg, blob, el) {
+  if (seg.timings?.words?.length) return seg.timings;
+  const span = await clipSpan(blob);
+  if (span) return estimateTimings(seg.say, span);
+  // Not a WAV: only its length is known (once the element has read it).
+  if (!(Number.isFinite(el.duration) && el.duration > 0)) {
+    await new Promise((resolve) => el.addEventListener("loadedmetadata", resolve, { once: true }));
+  }
+  return Number.isFinite(el.duration) && el.duration > 0 ? estimateTimings(seg.say, { duration: el.duration }) : null;
+}
+
+// A word lights up this much before the clock reaches it: about the time the
+// page takes to draw it, so it appears as the word is heard.
+const WORD_AHEAD_S = 0.04;
+
+// Follows the clip's clock (currentTime: it stands still while paused) and
+// says each word as it is reached. Returns a function that stops following.
+function followClip(j, seg, i, blob, el) {
+  let timings = null;
+  let live = true;
+  let frame = 0;
+  const raf = typeof requestAnimationFrame === "function";
+  const tick = () => {
+    if (!live) return;
+    if (timings && !el.paused) {
+      const w = wordAt(timings, el.currentTime + WORD_AHEAD_S);
+      if (w >= 0) emitWord(j, i, mapWord(seg.say, seg.show, w));
+    }
+    frame = raf ? requestAnimationFrame(tick) : setTimeout(tick, 40);
+  };
+  timingsFor(seg, blob, el).then((t) => { timings = t; }, () => {});
+  tick();
+  return () => {
+    live = false;
+    if (raf) cancelAnimationFrame(frame);
+    else clearTimeout(frame);
+  };
+}
+
+function playClip(j, blob, seg, i) {
   return new Promise((resolve) => {
     const a = player();
     const url = URL.createObjectURL(blob);
     let ended = false;
+    let unfollow = () => {};
     const end = (result) => {
       if (ended) return;
       ended = true;
+      unfollow();
       URL.revokeObjectURL(url);
       a.onended = null;
       a.onerror = null;
@@ -267,13 +345,14 @@ function playClip(j, blob) {
     if (j.volume != null) a.volume = Math.min(1, Math.max(0, j.volume));
     else a.volume = 1;
     a.playbackRate = 1;
+    if (j.caption && seg) unfollow = followClip(j, seg, i, blob, a);
     // The browser may refuse sound before the learner has tapped anything on
     // the page (autoplay rules): that is "blocked", not a reason for another voice.
     a.play().catch((err) => end(err?.name === "NotAllowedError" ? "blocked" : "error"));
   });
 }
 
-function utter(j, text) {
+function utter(j, text, onWord) {
   return new Promise((resolve) => {
     if (!synth || typeof SpeechSynthesisUtterance === "undefined") return resolve("none");
     // Only ever a voice of the text's language (saySegment checked there is one).
@@ -297,6 +376,16 @@ function utter(j, text) {
       clearTimeout(guard);
       j.current = null;
       resolve(result);
+    }
+    // Read-along: the voice says which word it is starting (charIndex into
+    // `text`). Some voices (often network ones) send none: then the sentence
+    // stays lit as a whole, as before.
+    if (onWord) {
+      u.onboundary = (e) => {
+        if (ended || (e.name && e.name !== "word")) return;
+        const w = wordAtChar(text, e.charIndex);
+        if (w >= 0) onWord(w);
+      };
     }
     u.onend = () => finish("ok");
     u.onerror = (e) => finish(e.error === "interrupted" || e.error === "canceled" ? "cancel" : "error");
@@ -331,7 +420,7 @@ async function saySegment(j, seg, i) {
         if (j.source && j.source !== "server") j.mixed = true;
         j.source = "server";
         emitSentence(j, seg, i);
-        const r = await playClip(j, blob);
+        const r = await playClip(j, blob, seg, i);
         if (r === "ok" || r === "stopped") return r;
         // Sound not allowed yet (nothing tapped on this page): say nothing rather
         // than switch to a robotic voice; the learner can press Listen / Replay.
@@ -363,7 +452,7 @@ async function saySegment(j, seg, i) {
     }
     emitSentence(j, seg, i);
     if (j.source === "none") return "none";
-    const r = await utter(j, seg.say);
+    const r = await utter(j, seg.say, (w) => emitWord(j, i, mapWord(seg.say, seg.show, w)));
     if (r === "cancel" && j.paused && !j.stopped) continue; // paused: say it again on resume
     if (r === "cancel") return j.stopped ? "stopped" : "ok";
     return r === "none" ? "none" : r === "error" ? "error" : r;
@@ -373,11 +462,12 @@ async function saySegment(j, seg, i) {
 function emitSentence(j, seg, i) {
   if (j.shown === i) return;
   j.shown = i;
+  j.word = -1;
   if (!j.startedEmitted) {
     j.startedEmitted = true;
     j.onStart?.();
   }
-  emit({ type: "sentence", text: j.caption ? seg.show : "", caption: j.caption, index: i, total: j.segments.length, source: j.source, id: j.id });
+  emit({ type: "sentence", text: j.caption ? seg.show : "", caption: j.caption, index: i, total: j.segments.length, source: j.source, lang: j.lang, id: j.id });
 }
 
 async function run(j) {
@@ -468,12 +558,14 @@ function buildSegments(input, lang, math) {
  * @param {string|string[]} text
  * @param {{lang?: string, rate?: number, pitch?: number, volume?: number,
  *   user?: boolean, queue?: boolean, math?: boolean, caption?: boolean,
- *   onStart?: Function, onEnd?: Function, onError?: Function, onNoVoice?: Function}} opts
+ *   replay?: boolean, onStart?: Function, onEnd?: Function, onError?: Function, onNoVoice?: Function}} opts
  *   user: the learner pressed something to hear this (spoken even with the voice setting off).
  *   queue: wait for the current narration to finish instead of stopping it.
  *   math: make maths speakable first (default true).
  *   caption: false keeps the words out of the captions (a listening task's
  *     hidden text: hearing it is the exercise).
+ *   replay: false leaves Replay saying what it said before (a word tapped to
+ *     hear it alone is not what "Say it again" should repeat).
  */
 export function narrate(text, opts = {}) {
   const prefs = getPrefs();
@@ -482,13 +574,13 @@ export function narrate(text, opts = {}) {
   const short = String(lang).slice(0, 2).toLowerCase();
   const segments = buildSegments(text, short, math);
   if (!segments.length) return Promise.resolve(false);
-  lastRequest = { input: text, opts: { ...opts, onStart: undefined, onEnd: undefined, onError: undefined } };
+  if (opts.replay !== false) lastRequest = { input: text, opts: { ...opts, onStart: undefined, onEnd: undefined, onError: undefined } };
 
   const start = () => {
     const j = {
       id: ++seq,
       text: Array.isArray(text) ? text.filter(Boolean).join(" ") : String(text),
-      segments, index: 0, shown: -1, lang, short, rate, pitch, volume,
+      segments, index: 0, shown: -1, word: -1, lang, short, rate, pitch, volume,
       speed: Math.min(1.3, Math.max(0.7, rate)).toFixed(2),
       source: null, paused: false, stopped: false, done: false,
       ctrl: new AbortController(), wakers: [], resumers: [], current: null,
@@ -537,7 +629,3 @@ export function isNarrating() {
   return Boolean(job && !job.done && !job.stopped);
 }
 
-/** True while a narration is paused. */
-export function isNarrationPaused() {
-  return Boolean(job && !job.done && job.paused);
-}

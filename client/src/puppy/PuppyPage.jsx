@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { FaArrowLeft, FaPaw, FaLock } from "react-icons/fa";
@@ -6,10 +6,13 @@ import "../components/dashboard/tokens.css";
 import VideoBackground from "../components/VideoBackground/VideoBackground";
 import { words } from "../pages/together/words";
 import { sfx } from "../utils/sounds";
-import { usePuppy, nameThePuppy, sawGrowth, sawChapter, posterOf, STAGES } from "./puppyApi";
+import { langOf } from "../components/journey/journeyApi";
+import { skillName } from "../components/learning/levels";
+import { usePuppy, nameThePuppy, sawGrowth, sawChapter, posterOf, fetchTeach, STAGES } from "./puppyApi";
 import { WORLDS, AREAS, chapterWords } from "./story";
 import GrowthMoment from "./GrowthMoment";
 import ChapterPlayer from "./ChapterPlayer";
+import TeachPuppy from "./TeachPuppy";
 import s from "./puppy.module.css";
 
 const POWER_ICON = { listen: "👂", read: "📖", write: "✏️", speak: "💬" };
@@ -25,12 +28,19 @@ const CONTESTS = [
  * skills mastered; nothing here is ever taken away (docs/learning/PUPPY-STORY.md).
  */
 export default function PuppyPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const w = useMemo(() => words(t), [t]);
   const navigate = useNavigate();
-  const { puppy, loading, error, set } = usePuppy();
+  const { puppy, loading, error, set, reload } = usePuppy();
   const [open, setOpen] = useState(null);
   const [naming, setNaming] = useState(false);
+  // Teach the puppy (LOOP-007): the skills the child can teach, and the lesson being taught.
+  const [teach, setTeach] = useState(null);
+  const [lesson, setLesson] = useState(null);
+  const lang = langOf(i18n.language);
+  const loadTeach = useCallback(() => fetchTeach(lang).then((r) => setTeach(r.ok ? r : null)), [lang]);
+  const hasPuppy = Boolean(puppy);
+  useEffect(() => { if (hasPuppy) loadTeach(); }, [hasPuppy, loadTeach]);
 
   const stageName = (id) => t(`puppy.stage.${id}`, { s1: "Tiny pup", s2: "Curious pup", s3: "Brave explorer", s4: "Clever companion", s5: "Hero dog" }[id]);
   const areaName = (a) => w.module?.(a) || a;
@@ -46,6 +56,8 @@ export default function PuppyPage() {
     const r = await sawGrowth(puppy.stage.id);
     if (r.ok) set(r.puppy);
   };
+  // A lesson finished: a new lesson next time, and the puppy's "taught" count.
+  const doneTeaching = () => { loadTeach(); reload(); };
   const doneChapter = async (id) => {
     const r = await sawChapter(id);
     if (r.ok) set(r.puppy);
@@ -85,7 +97,10 @@ export default function PuppyPage() {
                   <img className={s.heroPic} src={posterOf(puppy.stage.id)} alt={t("puppy.picAlt", { defaultValue: "Your puppy, a {{stage}}", stage: stageName(puppy.stage.id) })} />
                   <div className={s.heroText}>
                     <h2 id="puppy-name" className={s.heroName}>{name || t("puppy.yourPuppy", "Your puppy")}</h2>
-                    <p className={s.stageBadge}>{stageName(puppy.stage.id)}</p>
+                    <p className={s.badges}>
+                      <span className={s.stageBadge}>{stageName(puppy.stage.id)}</span>
+                      {puppy.taught?.helper && <span className={s.helperBadge}>⭐ {t("puppy.teach.helper", "Little teacher")}</span>}
+                    </p>
                     <p className={s.next}>{nextLine()}</p>
                     {(!name || naming) ? (
                       <div className={s.names} role="group" aria-label={t("puppy.pickName", "Pick a name for your puppy")}>
@@ -98,6 +113,37 @@ export default function PuppyPage() {
                       <button type="button" className={s.link} onClick={() => setNaming(true)} data-sound="tab">{t("puppy.rename", "Change the name")}</button>
                     )}
                   </div>
+                </section>
+
+                <section className={s.card} aria-labelledby="puppy-teach">
+                  <h2 id="puppy-teach" className={s.h2}>{t("puppy.teach.title", "Teach your puppy")}</h2>
+                  <p className={s.small}>{t("puppy.teach.text", { defaultValue: "{{name}} wants to learn what you know. Check its answers and help it when it gets one wrong.", name: name || t("puppy.yourPuppy", "Your puppy") })}</p>
+                  {teach && teach.skills.length > 0 && (
+                    <ul className={s.teachList}>
+                      {teach.skills.map((k) => (
+                        <li key={k.skill} className={s.teachSkill}>
+                          <span className={s.teachSkillText}>
+                            <span className={s.teachSkillName}>{skillName(t, { id: k.skill, name: k.name })}</span>
+                            <span className={s.chapterMeta}>
+                              {worldName(k.subject)}
+                              {k.taught && <b className={s.taughtChip}>{t("puppy.teach.taught", "Taught")}</b>}
+                            </span>
+                          </span>
+                          <button type="button" className={s.secondary} onClick={() => { sfx.open?.(); setLesson(k); }} data-sound="none">{t("puppy.teach.teachIt", "Teach it")}</button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {teach && !teach.skills.length && (
+                    <p className={s.small}>{teach.mastered
+                      ? t("puppy.teach.noneYet", "Nothing to teach just now. Master another skill and come back!")
+                      : t("puppy.teach.masterFirst", "Master a skill first, then you can teach it to your puppy.")}</p>
+                  )}
+                  {teach && (teach.taught?.count || 0) > 0 && (
+                    <p className={s.small}>{teach.taught.helper
+                      ? t("puppy.teach.helperText", { defaultValue: "You taught {{name}} {{count}} skills, so it is a little teacher now!", name: name || t("puppy.teach.yourPuppy", "your puppy"), count: teach.taught.count })
+                      : t("puppy.teach.toHelper", { defaultValue: "Skills taught: {{count}} of {{need}}. Teach {{need}} different skills and {{name}} becomes a little teacher.", name: name || t("puppy.teach.yourPuppy", "your puppy"), count: teach.taught.count, need: teach.taught.need })}</p>
+                  )}
                 </section>
 
                 <section className={s.card} aria-labelledby="puppy-stages">
@@ -187,6 +233,7 @@ export default function PuppyPage() {
       </div>
 
       {puppy?.grew && <GrowthMoment grew={puppy.grew} stageName={stageName(puppy.stage.id)} name={name} onDone={doneGrowing} />}
+      {lesson && puppy && !puppy.grew && <TeachPuppy lesson={lesson} name={name} stage={puppy.stage.id} onDone={doneTeaching} onClose={() => setLesson(null)} />}
       {open && !puppy?.grew && <ChapterPlayer chapter={open} name={name} onDone={() => doneChapter(open.id)} onClose={() => setOpen(null)} />}
     </>
   );

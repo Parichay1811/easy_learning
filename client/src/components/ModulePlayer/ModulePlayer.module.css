@@ -159,20 +159,27 @@
 }
 
 /* The companion's seat beside the card (wide screens only; there is no room on smaller
-   ones, where it visits the answer sheet instead). Never covers the card: the card is
-   at most 760px wide and centred, so from 1180px there are 190px+ on each side. */
+   ones, where it visits the answer sheet instead). A column of its own in the arena's
+   row, so the card is laid out beside it and can never cover it: some boards (Read's
+   two panes) are much wider than 760px, and an absolutely placed seat in the bottom
+   corner left the dog behind the board with its head hidden. Its width leaves room for
+   the ears and paws that reach past the seat (the clip's frame is wider than the body). */
 .buddy { display: none; }
 @media (min-width: 1180px) and (min-height: 620px) {
   .buddy {
-    display: block;
-    position: absolute;
-    z-index: 1;
-    left: clamp(20px, 3vw, 64px);
-    bottom: max(clamp(14px, 3vh, 40px), env(safe-area-inset-bottom));
     --buddy-size: clamp(116px, 10vw, 168px);
+    display: flex;
+    flex: none;
+    align-items: flex-end;
+    justify-content: center;
+    position: relative;
+    z-index: 1;
+    width: calc(var(--buddy-size) * 1.2);
+    padding-bottom: max(clamp(14px, 3vh, 40px), env(safe-area-inset-bottom));
     pointer-events: none;
   }
-  .buddyRight { left: auto; right: clamp(20px, 3vw, 64px); }
+  .slot { order: 1; }
+  .buddyRight { order: 2; }
 }
 
 /* The card's container: the card reads its size (container units/queries). */
@@ -252,6 +259,28 @@
 }
 .messageText { margin: 0; max-width: 520px; font-size: clamp(1.05rem, calc(2.6vh * var(--lp-text-scale, 1)), 1.35rem); font-weight: 600; text-shadow: 0 2px 8px rgba(0, 0, 0, 0.5); }
 .messageActions { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+/* "Sign in to play" (a signed-out visitor on a lesson page). */
+.messageTitle { margin: 0; font-size: clamp(1.5rem, calc(3.6vh * var(--lp-text-scale, 1)), 2.1rem); font-weight: 800; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.5); }
+.primaryBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 8px 24px;
+  border-radius: 999px;
+  border: none;
+  background: #ffd45c;
+  box-shadow: 0 4px 0 #c99712;
+  color: #3a2600;
+  font-family: inherit;
+  font-size: 1.0625rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.15s;
+}
+.primaryBtn:active { transform: translateY(3px); box-shadow: 0 1px 0 #c99712; }
+.primaryBtn:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 
 /* ── a phone or small tablet upright: two HUD rows ────────────────────── */
 /* Row one: back, the module, the clock, (extra), stars. Row two: mode, progress.

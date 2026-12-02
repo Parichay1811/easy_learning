@@ -7,7 +7,7 @@ const teams = require('../services/social/teams')
 const cheers = require('../services/social/cheers')
 const awards = require('../services/social/awards')
 const interests = require('../services/shorts/interests')
-const { strictest } = require('../services/social/guard')
+const { strictest, aiTeacherSwitch } = require('../services/social/guard')
 const { verifiedRows } = require('../services/parentFamily')
 const { audit } = require('../utils/audit')
 
@@ -30,8 +30,9 @@ const together = handle(async (req, res) => {
   res.json({
     success: true,
     // My own switches, and what applies once every grown-up's choice is counted (the strictest).
-    switches: { friends: mine.friends !== false, friendApproval: mine.friendApproval !== false, matches: mine.matches !== false, mystery: mine.mystery === true, shorts: mine.shorts !== false },
-    inEffect: strictest(rows),
+    // The AI Teacher: a choice made, or else what the age gives (off under 13).
+    switches: { friends: mine.friends !== false, friendApproval: mine.friendApproval !== false, matches: mine.matches !== false, mystery: mine.mystery === true, shorts: mine.shorts !== false, aiTeacher: typeof mine.aiTeacher === 'boolean' ? mine.aiTeacher : aiTeacherSwitch([req.child], req.child.age).on },
+    inEffect: { ...strictest(rows), aiTeacher: aiTeacherSwitch(rows, Math.min(...rows.map((r) => r.age).filter(Number.isFinite), Infinity)).on },
     friends: f, matches: m, teams: t, cheers: c, trophies: a,
   })
 })

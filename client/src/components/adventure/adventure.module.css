@@ -1,0 +1,194 @@
+/* Today's adventure on Home (LOOP-003): three stops in a row, the end card, the week's
+   dots. Phone first: it fits a 360px screen without scrolling sideways. */
+.card {
+  width: 100%;
+  max-width: 480px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(6px, 1.2vh, 10px);
+  padding: clamp(8px, 1.4vh, 12px);
+  border-radius: 22px;
+  background: rgba(255, 253, 246, 0.96);
+  color: #2b2350;
+  box-shadow: 0 10px 26px rgba(10, 20, 40, 0.3);
+  font-family: "Fredoka", sans-serif;
+}
+
+.stops {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* A stop is a row: badge, name and line, Listen. The next one is the orange one. */
+.stop {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 6px 6px 8px;
+  border-radius: 16px;
+  background: #f1eefc;
+}
+.stop[data-next] {
+  background: linear-gradient(180deg, #ffb347, #ef6c00);
+  color: #fff;
+  box-shadow: 0 4px 0 #b45309;
+}
+.stop[data-done] { background: #e3f6ec; color: #1f5f43; }
+
+.stopRow { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.stopRow > :not(.listen) { flex: 1 1 auto; }
+.stopLink {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 44px;
+  color: inherit;
+  text-decoration: none;
+  border-radius: 12px;
+}
+.stopLink:focus-visible, .option:focus-visible, .pick:focus-visible, .listen:focus-visible {
+  outline: 3px solid #4f46e5;
+  outline-offset: 2px;
+}
+
+.badge {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: rgba(43, 35, 80, 0.1);
+  font-size: 16px;
+}
+.badge small {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  min-width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: #2b2350;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+.badge small:empty { display: none; }
+.stop[data-next] .badge { background: rgba(255, 255, 255, 0.28); }
+.stop[data-done] .badge { background: #2e9c6e; color: #fff; }
+
+.stopText { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
+.stopLabel {
+  font-weight: 700;
+  font-size: clamp(14px, 3.8vw, 16px);
+  line-height: 1.15;
+}
+.stopLine {
+  font-size: clamp(13px, 3.5vw, 15px);
+  line-height: 1.25;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.listen {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: none;
+  background: #2e9c6e;
+  color: #fff;
+  font-size: 14px;
+  cursor: pointer;
+}
+.stop[data-next] .listen { background: rgba(255, 255, 255, 0.3); }
+
+.options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding-left: 46px; }
+.option {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #fff;
+  color: #2b2350;
+  font-size: clamp(13px, 3.5vw, 15px);
+  font-weight: 700;
+  text-decoration: none;
+  min-width: 0;
+  box-shadow: 0 2px 0 rgba(43, 35, 80, 0.15);
+}
+.option span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.option[data-chosen] { outline: 2px solid #2e9c6e; }
+
+/* ── the end card ── */
+.end { display: flex; flex-direction: column; gap: 6px; }
+.endHead { display: flex; align-items: center; gap: 8px; }
+.endIcon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #e3f6ec; color: #2e9c6e; flex: none; }
+.endTitle { flex: 1; margin: 0; font-size: clamp(16px, 4.2vw, 20px); line-height: 1.2; }
+.endLine { margin: 0; font-size: clamp(14px, 3.6vw, 16px); font-weight: 600; }
+.picks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.pick {
+  min-height: 44px;
+  padding: 6px 10px;
+  border: none;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #ffb347, #ef6c00);
+  color: #fff;
+  font-family: inherit;
+  font-size: clamp(13px, 3.4vw, 15px);
+  font-weight: 700;
+  line-height: 1.2;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  box-shadow: 0 3px 0 #b45309;
+}
+.pick:disabled { opacity: 0.7; cursor: default; }
+
+/* ── the week's dots ── */
+.week { display: flex; flex-direction: column; gap: 4px; }
+.weekHead { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.weekTitle { font-size: clamp(12px, 3.2vw, 14px); font-weight: 700; }
+.week .listen { width: 26px; height: 26px; font-size: 11px; }
+.dots { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.dot { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.dotMark {
+  display: grid;
+  place-items: center;
+  width: clamp(20px, 6vw, 26px);
+  height: clamp(20px, 6vw, 26px);
+  border-radius: 50%;
+  border: 2px solid rgba(43, 35, 80, 0.2);
+  background: #fff;
+  color: #fff;
+  font-size: 11px;
+}
+.dot[data-learned] .dotMark { background: #ffb020; border-color: #e08e00; }
+.dot[data-today] .dotMark { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #4f46e5; }
+.dotDay { font-size: 11px; font-weight: 600; opacity: 0.75; }
+.cheer { margin: 0; text-align: center; font-weight: 700; font-size: clamp(13px, 3.4vw, 15px); color: #b45309; }
+.week[data-celebrate] .dot[data-learned] .dotMark { animation: glow 1.6s ease-in-out 2; }
+@keyframes glow {
+  50% { transform: scale(1.15); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .week[data-celebrate] .dot[data-learned] .dotMark { animation: none; }
+}

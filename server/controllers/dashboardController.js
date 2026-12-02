@@ -6,6 +6,7 @@ const StudentAnswer      = require('../models/StudentAnswer')
 const StudentRound       = require('../models/StudentRound')
 const { processAnswer }  = require('../services/learning/engine')
 const growth = require('../services/learning/achievements')
+const { markLoggedAnswer, sessionAnswerPoints } = require('../services/learning/serverCheck')
 
 // ── Achievement definitions ────────────────────────────────────────────────────
 const ACHIEVEMENTS = [
@@ -44,6 +45,15 @@ const round1 = (n) => Math.round((Number(n) || 0) * 10) / 10
 const ANSWER_MAX_MINUTES = 3
 // Most minutes one round can show as its length.
 const ROUND_MAX_MINUTES = 60
+// Most minutes one session from an older client can add (it sent its whole length).
+const SESSION_MAX_MINUTES = 60
+// XP is worked out here, never taken from the body (SEC-006): 10 per right answer
+// (the question's points), and a round's stars at 10 each.
+const XP_PER_STAR = 10
+const XP_PER_BONUS_STAR = 2
+// Most questions in a round from an older client (it sent no count: rounds were 10 questions).
+const OLD_ROUND_QUESTIONS = 10
+const MAX_ROUND_QUESTIONS = 50
 
 // todayMs: the learner's today (dayKey(now, tz).getTime()).
 function calcStreak(activityDocs, todayMs = dayKey().getTime()) {
@@ -126,20 +136,25 @@ const badgeCards = (ids) => (ids || [])
 const logSession = async (req, res) => {
   try {
     const { email } = req.user
-    const { module: mod, subject, durationMinutes, xpEarned, score, startTime } = req.body
+    const { module: mod, subject, startTime } = req.body
 
     if (!mod) return res.status(400).json({ success: false, message: 'module is required' })
 
+    // An answer's XP is the question's points when it was right (score 100), whatever the body says.
+    const xpEarned = await sessionAnswerPoints(email, req.body)
+    const score = clampNum(req.body.score, 0, 100)
+    const durationMinutes = round1(clampNum(req.body.durationMinutes, 0, SESSION_MAX_MINUTES))
     const now     = new Date()
-    const start   = startTime ? new Date(startTime) : new Date(now - (durationMinutes || 1) * 60000)
+    const startAt = startTime ? new Date(startTime) : null
+    const start   = startAt && !Number.isNaN(startAt.getTime()) ? startAt : new Date(now - (durationMinutes || 1) * 60000)
     const day     = dayKey(now, tzOf(req))
 
     // One answered question (kind 'answer'): its XP and its real minutes (capped, so an idle tab does not
     // count) go on the day, but it is not a session: the round it belongs to is (logRound). Older clients
     // send neither kind nor real minutes and keep the old behaviour.
     if (req.body.kind === 'answer') {
-      const minutes = clampNum(durationMinutes, 0, ANSWER_MAX_MINUTES)
-      const xp = clampNum(xpEarned, 0, 100)
+      const minutes = clampNum(req.body.durationMinutes, 0, ANSWER_MAX_MINUTES)
+      const xp = xpEarned
       await StudentActivity.findOneAndUpdate(
         { email, date: day },
         { $inc: { totalMinutes: minutes, totalXP: xp } },
@@ -210,7 +225,9 @@ const getStats = async (req, res) => {
       })
     })
     const maxHour = hourBuckets.indexOf(Math.max(...hourBuckets))
-    const peakLabel = `${maxHour % 12 || 12}${maxHour < 12 ? 'AM' : 'PM'} – ${(maxHour + 2) % 12 || 12}${(maxHour + 2) < 12 ? 'AM' : 'PM'}`
+    // peakHour (0-23) is for the page to write in its own language; peakTimeLabel stays for older pages.
+    const endHour = (maxHour + 2) % 24
+    const peakLabel = `${maxHour % 12 || 12}${maxHour < 12 ? 'AM' : 'PM'} – ${endHour % 12 || 12}${endHour < 12 ? 'AM' : 'PM'}`
 
     const level = Math.floor(totalXP / 100) + 1
 
@@ -220,6 +237,7 @@ const getStats = async (req, res) => {
         totalXP, totalMinutes, totalSessions, streak, daysThisWeek: daysLearnedThisWeek,
         todayMinutes, todayXP,
         peakTimeLabel: hourBuckets.every(b => b === 0) ? null : peakLabel,
+        peakHour: hourBuckets.every(b => b === 0) ? null : maxHour,
         level,
         achievementCount: achievements.length,
       },
@@ -312,8 +330,12 @@ const answerText = (v) => (v == null ? '' : typeof v === 'string' ? v : JSON.str
 const logAnswer = async (req, res) => {
   try {
     const { email } = req.user
-    const { module: mod, subject, question, userAnswer, correctAnswer, correct, xpEarned, timeTaken, mode } = req.body
-    const uncertain = req.body.status === 'uncertain' || req.body.uncertain === true
+    const { module: mod, subject, question, userAnswer, correctAnswer, timeTaken, mode } = req.body
+    // Right or wrong, and its XP, as the server finds them (services/learning/serverCheck.js).
+    const mark = await markLoggedAnswer(email, req.body)
+    const correct = mark.correct
+    const body = mark.changed ? { ...req.body, status: mark.status, correct } : req.body
+    const uncertain = mark.status === 'uncertain' || req.body.status === 'uncertain' || req.body.uncertain === true
     if (!uncertain) {
       await StudentAnswer.create({
         email,
@@ -323,7 +345,7 @@ const logAnswer = async (req, res) => {
         userAnswer: answerText(userAnswer),
         correctAnswer: answerText(correctAnswer),
         correct: !!correct,
-        xpEarned: xpEarned || 0,
+        xpEarned: mark.points,
         timeTaken: (typeof timeTaken === 'number' && timeTaken > 0) ? timeTaken : null,
         mode: mode || 'practice',
         questionId: typeof req.body.questionId === 'string' ? req.body.questionId.slice(0, 60) : Number.isInteger(req.body.questionId) ? String(req.body.questionId) : null,
@@ -340,7 +362,7 @@ const logAnswer = async (req, res) => {
     // The adaptive engine never breaks answer logging.
     let learn = null
     try {
-      learn = await processAnswer(email, req.body, { tz: contextFrom(req).tz })
+      learn = await processAnswer(email, body, { tz: contextFrom(req).tz })
     } catch (err) {
       console.error('learning engine error:', err.message)
     }
@@ -382,50 +404,59 @@ const getModuleStars = async (req, res) => {
 const logRound = async (req, res) => {
   try {
     const { email } = req.user
-    const { module: mod, subject, mode, stars, bonusStars, totalStars, passed } = req.body
+    const { module: mod, subject, mode } = req.body
     // Newer clients send the round's length in questions and minutes: the round is then one session with
     // its real length, and its XP and minutes are not added again (each answer already added its own).
-    const questions = Number.isInteger(req.body.questions) && req.body.questions > 0 ? Math.min(req.body.questions, 50) : null
+    const questions = Number.isInteger(req.body.questions) && req.body.questions > 0 ? Math.min(req.body.questions, MAX_ROUND_QUESTIONS) : null
+    // Never more stars than questions (an older client's round was 10 questions).
+    const stars = Math.round(clampNum(req.body.stars, 0, questions || OLD_ROUND_QUESTIONS))
+    const bonusStars = Math.round(clampNum(req.body.bonusStars, 0, questions || OLD_ROUND_QUESTIONS))
+    const totalStars = Math.round(clampNum(req.body.totalStars, 0, stars + bonusStars))
+    const passed = typeof req.body.passed === 'boolean' ? req.body.passed : null
+    // What the round's score is out of (newer clients): its questions less the ones the microphone could
+    // not hear (never marked wrong) and, in Warrior, the open ones. 0 = nothing could be scored: the round
+    // has no score, so it does not pull the learner's average down. Older clients: every question.
+    const scored = questions && Number.isInteger(req.body.scored) && req.body.scored >= 0 ? Math.min(req.body.scored, questions) : questions
 
     await StudentRound.create({
       email,
       module: mod || 'unknown',
       subject: subject || 'general',
       mode: mode || 'practice',
-      stars: stars || 0,
-      bonusStars: bonusStars || 0,
-      totalStars: totalStars || 0,
-      passed: passed ?? null,
+      stars,
+      bonusStars,
+      totalStars,
+      passed,
     })
 
     const day = dayKey(new Date(), tzOf(req))
     if (questions) {
       const now = new Date()
       const minutes = round1(clampNum(req.body.durationMinutes, 0, ROUND_MAX_MINUTES))
-      const right = Math.min(Math.max(0, Number(stars) || 0), questions)
-      const xpEarned = Math.max(0, Math.min(Number(req.body.xpEarned) || 0, questions * 100))
+      const right = stars
+      const xpEarned = right * XP_PER_STAR
       await StudentActivity.findOneAndUpdate(
         { email, date: day },
         {
-          $push: { sessions: { startTime: new Date(now - minutes * 60000), endTime: now, durationMinutes: minutes, module: mod || 'unknown', subject: subject || 'general', xpEarned, score: Math.round((right / questions) * 100) } },
+          $push: { sessions: { startTime: new Date(now - minutes * 60000), endTime: now, durationMinutes: minutes, module: mod || 'unknown', subject: subject || 'general', xpEarned, score: scored ? Math.round((Math.min(right, scored) / scored) * 100) : null } },
           $inc: { totalSessions: 1 },
         },
         { upsert: true, new: true }
       )
-      await recordRound({ email, module: mod, subject, mode: mode || 'practice', stars: stars || 0, totalStars: totalStars || 0, countSession: true, ...contextFrom(req) })
+      await recordRound({ email, module: mod, subject, mode: mode || 'practice', stars, totalStars, countSession: true, ...contextFrom(req) })
     } else {
       // Older clients: 10 XP per correct answer + 2 per bonus star, a fixed 5 minutes.
-      const xpEarned = (stars || 0) * 10 + (bonusStars || 0) * 2
+      const xpEarned = stars * XP_PER_STAR + bonusStars * XP_PER_BONUS_STAR
       await StudentActivity.findOneAndUpdate(
         { email, date: day },
         {
-          $push: { sessions: { startTime: new Date(), endTime: new Date(), durationMinutes: 5, module: mod || 'unknown', subject: subject || 'general', xpEarned, score: Math.round(((stars || 0) / 10) * 100) } },
+          $push: { sessions: { startTime: new Date(), endTime: new Date(), durationMinutes: 5, module: mod || 'unknown', subject: subject || 'general', xpEarned, score: Math.round((stars / OLD_ROUND_QUESTIONS) * 100) } },
           $inc: { totalMinutes: 5, totalXP: xpEarned, totalSessions: 1 },
         },
         { upsert: true, new: true }
       )
       // Stars only: minutes come from real session durations (logSession), not the fixed 5 above.
-      await recordRound({ email, module: mod, subject, mode: mode || 'practice', stars: stars || 0, totalStars: totalStars || 0, ...contextFrom(req) })
+      await recordRound({ email, module: mod, subject, mode: mode || 'practice', stars, totalStars, ...contextFrom(req) })
     }
 
     // The page shows new badges when the round ends (badges: what it needs to show them).

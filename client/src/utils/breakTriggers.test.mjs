@@ -25,6 +25,12 @@ test("never twice a round, and not again within ten minutes", () => {
   assert.equal(breakOffer({ answered: 6, total: 10, lastStretchAt: now - STRETCH_GAP_MS, now }), "stretch");
 });
 
+test("no break after the last answer: the round ends there", () => {
+  assert.equal(breakOffer({ answered: 8, total: 8, missRun: 3, now }), null);
+  assert.equal(breakOffer({ answered: 6, total: 6, missRun: 3, now }), null);
+  assert.equal(breakOffer({ answered: 7, total: 8, missRun: 3, now }), "calm");
+});
+
 test("the calm corner comes first when both would apply", () => {
   assert.equal(breakOffer({ answered: 6, total: 10, missRun: 3, now }), "calm");
 });

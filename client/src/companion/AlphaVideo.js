@@ -129,7 +129,9 @@ export class AlphaVideo {
     v.preload = "auto";
     v.crossOrigin = "anonymous";
     v.disableRemotePlayback = true;
-    v.src = this.base + clip.src;
+    // The size in the address: a rebuilt clip (a new crop, a new manifest) is never
+    // matched with an old copy of the file still in the browser's cache.
+    v.src = this.base + clip.src + (clip.bytes ? `?v=${clip.bytes}` : "");
     e = { id, v, tex: this.makeTex(), used: performance.now(), ready: false, frames: 0 };
     v.addEventListener("error", () => { if (this.cur === id) this.fail(`video error ${id}`); });
     this.videos.set(id, e);
@@ -300,6 +302,9 @@ export class AlphaVideo {
     try { e.v.currentTime = 0; } catch { /* not seekable yet: starts at 0 anyway */ }
     e.t = -1;
     this.pump();
+    // Paused (off screen, tab hidden, the dog away): the clip is chosen and starts on
+    // resume(). Playing it now would decode video nobody sees.
+    if (this.paused) return;
     await e.v.play();
   }
 

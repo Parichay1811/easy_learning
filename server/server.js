@@ -64,6 +64,12 @@ app.use('/api/ai-assistant', operatorGuard({
   staffAuth: require('./middleware/superadminAuth'),
   allowStaff: (req) => ['owner', 'content'].includes(req.superadmin?.staffRole),
 }))
+// AIX-001: a question (/ask, /asr) reaches the assistant only for a learner whose
+// grown-up switched the AI Teacher on (off by default under 13) or for a grown-up;
+// GET /api/ai-assistant/access tells the page which (services/aiTeacherAccess.js).
+// The cookie parser reads a Google sign-in's session cookie; it leaves the request
+// itself untouched for the proxy.
+app.use('/api/ai-assistant', cookieParser(process.env.COOKIE_SECRET || process.env.JWT_SECRET), require('./services/aiTeacherAccess').aiTeacherGate())
 app.use('/api/ai-assistant', aiAssistant.handle)
 
 const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:5173')
@@ -82,6 +88,9 @@ app.use('/api/ar', express.json({ limit: '2mb' }))
 // Stripe signs the exact bytes, so its webhook gets the raw body (FND-032).
 app.post('/api/billing/webhook', express.raw({ type: 'application/json', limit: '1mb' }), require('./routes/billing').webhook)
 app.use(express.json())
+// Field names starting with "$" (MongoDB operators) are refused in any body or query string
+// (SEC-006, middleware/noOperators.js). Upload forms are checked after multer (middleware/upload.js).
+app.use('/api', require('./middleware/noOperators').noOperators)
 // Signed cookies need a secret; the student session cookie is signed so it can't be forged.
 app.use(cookieParser(process.env.COOKIE_SECRET || process.env.JWT_SECRET))
 // Request metrics for the health page, then platform-wide rules: read-only "view as",
@@ -134,6 +143,7 @@ app.use('/api/admin', require('./routes/teacherInvite')) // TCH-002 invite email
 app.use('/api/status', require('./routes/status'))
 app.use('/api/visit', require('./routes/visits')) // website visit counts, no cookies (client/src/seo/visits.js)
 app.use('/api/billing', require('./routes/billing'))
+app.use('/api/account', require('./routes/account')) // delete my account / my organisation (CMP-001)
 app.post('/api/view-as/end', require('./controllers/superadmin/viewAsController').endFromBanner)
 app.use('/api/public', require('./routes/publicReport'))
 

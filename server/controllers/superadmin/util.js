@@ -1,5 +1,6 @@
 // Small helpers shared by the console controllers.
 const mongoose = require('mongoose')
+const { escapeRegex } = require('../../utils/regex')
 
 // Wrap an async handler: errors with .status answer that status, others 500.
 const h = (fn) => async (req, res) => {
@@ -25,7 +26,7 @@ const paging = (query, { max = 200, def = 25 } = {}) => {
 }
 
 // Regex-safe search text.
-const rx = (s) => new RegExp(String(s).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
+const rx = (s) => new RegExp(escapeRegex(String(s).trim()), 'i')
 
 // CSV with a header row; formula-looking cells are escaped (CSV injection).
 function toCsv(rows, columns) {

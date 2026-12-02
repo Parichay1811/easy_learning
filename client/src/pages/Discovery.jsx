@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useDispatch } from "react-redux";
 import { useTranslation } from "react-i18next";
 import { FaArrowLeft, FaLightbulb, FaMountain, FaCompass, FaHome, FaRedo } from "react-icons/fa";
@@ -10,8 +10,9 @@ import ProgressBar from "../components/ProgressBar/ProgressBar";
 import Mascot from "../components/Mascot/Mascot";
 import { ComfortSettingsButton } from "../components/settings/ComfortSettings";
 import GrowthToast from "../components/journey/GrowthToast";
-import { journeyFetch, signedIn, markDiscoveryDone } from "../components/journey/journeyApi";
+import { journeyFetch, signedIn } from "../components/journey/journeyApi";
 import { SUBJECTS, MODULES, SOURCES, subjectLabel } from "../components/journey/words";
+import { adventureTag, reportStop } from "../components/adventure/adventureApi";
 import { useVoiceBarHost } from "../components/VoiceBar/useNarration";
 import { logDashboardAnswer, logDashboardSession, logRoundResult } from "../store/slices/dashboardSlice";
 import { getQuestionLang } from "../utils/questionLang";
@@ -57,6 +58,11 @@ export default function Discovery() {
   const askSkill = (params.get("skill") || "").slice(0, 120) || null;
   const askSource = params.get("source");
   const lang = getQuestionLang(i18n.language);
+  // Stop 3 of today's adventure (?adventure=<id>.choice): told when it is done (LOOP-003).
+  const { search } = useLocation();
+  const advRef = useRef(undefined);
+  if (advRef.current === undefined) advRef.current = adventureTag(search);
+  const advTag = advRef.current;
   useVoiceBarHost(true);
 
   // { status: loading | ready | empty | failed | guest, items, roundId, date, subject, module }
@@ -97,7 +103,11 @@ export default function Discovery() {
         const r = await journeyFetch(`/learn/discovery?lang=${encodeURIComponent(lang)}`, { signal: ctrl.signal });
         if (ctrl.signal.aborted) return;
         if (!r.ok || !r.item) setRound({ status: r.ok || r.status === 404 ? "empty" : "failed", items: [] });
-        else if (r.answered) setRound({ status: "answered", items: [], date: r.date || null });
+        else if (r.answered) {
+          // Already done today (from somewhere else): it counts for the adventure too.
+          if (advRef.current) reportStop(advRef.current, "discovery");
+          setRound({ status: "answered", items: [], date: r.date || null });
+        }
         else setRound({ status: "ready", items: [r.item], date: r.date || null, subject: subjectOf(r.subject || r.item.subject), module: moduleOf(r.module || r.item.module) });
       }
       setIdx(0);
@@ -125,7 +135,7 @@ export default function Discovery() {
     const xp = correct ? (q.points || 10) : 0;
     const at = idx;
     const tally = tallyRef.current;
-    dispatch(logDashboardSession({ kind: "answer", module, subject, durationMinutes: minutesSince(tally.questionStart, 3), xpEarned: xp, score: correct ? 100 : 0, startTime: new Date(tally.questionStart || nowMs()).toISOString() }));
+    dispatch(logDashboardSession({ kind: "answer", questionId: q.id, module, subject, durationMinutes: minutesSince(tally.questionStart, 3), xpEarned: xp, score: correct ? 100 : 0, startTime: new Date(tally.questionStart || nowMs()).toISOString() }));
     tally.xp += xp;
     if (correct) tally.stars += 1;
     dispatch(logDashboardAnswer({
@@ -149,13 +159,13 @@ export default function Discovery() {
       const got = Array.isArray(learn?.achievements) ? learn.achievements.filter((a) => a && a.id) : [];
       if (got.length) setBadges((list) => [...list, ...got.filter((b) => !list.some((x) => x.id === b.id))]);
     });
-    if (!challenge) markDiscoveryDone(q.id, round.date || undefined);
   };
 
   const next = () => {
     if (isLast) {
       setFinished(true);
       sfx.levelUp?.();
+      if (advTag) reportStop(advTag, challenge ? "round" : "discovery");
       // The whole discovery or challenge is one session; new badges come back with it.
       const tally = tallyRef.current;
       dispatch(logRoundResult({
@@ -170,7 +180,8 @@ export default function Discovery() {
       });
     } else setIdx((i) => i + 1);
   };
-  const toToday = () => { sfx.back(); navigate("/dashboard"); };
+  // Today's plan lives on Home now (LOOP-003): "Back to Today" goes there.
+  const toToday = () => { sfx.back(); navigate("/home"); };
 
   const Icon = challenge ? FaMountain : FaLightbulb;
   const title = challenge ? t("journey.challenge.title", "Mini challenge") : t("journey.discovery.title", "Today's quick discovery");
