@@ -267,6 +267,10 @@ const Hero = () => {
         <div className={styles.quest} data-adventure-home={adventure ? "" : undefined}>
           {adventure ? (
             <AdventureCard adventure={adventure} onChange={setAdventure} />
+          ) : adventure === undefined && user ? (
+            // Today's adventure is on its way (about half a second): its place is kept, so the
+            // worlds below do not jump down when it arrives (layout shift).
+            <div className={styles.questWait} role="status" aria-label={t("journey.loading", "Getting your day ready…")} />
           ) : (
           <FramerMotion.motion.button
             type="button"
