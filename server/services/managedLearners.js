@@ -1,8 +1,11 @@
 // Managed learners (FND-011): children without an email, created by a parent or
 // a teacher, who sign in with a login code and a picture password.
 //
-//   const { learner, loginCode, picturePassword } = await createManagedLearner({ name, age, avatar, createdByRole, createdById, orgId, batchId })
+//   const { learner, loginCode, picturePassword, student } = await createManagedLearner({ name, age, avatar, createdByRole, createdById, orgId, batchId, studentId })
 //
+// With `orgId` the learner also gets a school roster row (`student`): a new one, or, with
+// `studentId`, an existing row of that school that has no email yet (a teacher making a
+// login card for a child already on the class list).
 // `loginCode` and `picturePassword` are returned ONCE, in clear, so the adult can
 // write them down or print a card; only hashes are stored. The learner's data is
 // keyed by `learner.email` (synthetic, `ml-<id>@managed.learnigo.invalid`).
@@ -51,7 +54,8 @@ function cleanPictures(input) {
 // A display code people can read out: 'ABC 234'.
 const formatCode = (code) => `${code.slice(0, 3)} ${code.slice(3)}`
 
-async function createManagedLearner({ name, age, avatar, createdByRole, createdById, orgId = null, batchId = null }) {
+async function createManagedLearner({ name, age, avatar, createdByRole, createdById, orgId = null, batchId = null, studentId = null }) {
+  if (studentId && !orgId) throw Object.assign(new Error('A roster row needs its school'), { status: 400 })
   const cleanName = String(name || '').trim().slice(0, 60)
   if (!cleanName) throw Object.assign(new Error('A name is required'), { status: 400 })
   if (!['parent', 'teacher', 'admin'].includes(createdByRole) || !createdById) throw Object.assign(new Error('Unknown creator'), { status: 400 })
@@ -69,17 +73,39 @@ async function createManagedLearner({ name, age, avatar, createdByRole, createdB
         createdByRole, createdById: String(createdById), orgId: orgId ? String(orgId) : null, batchId: batchId ? String(batchId) : null,
       })
       // A school learner also needs a roster row so the existing teacher and admin scopes see them.
+      let student = null
       if (orgId) {
-        const Student = require('../models/admin/Student')
-        await Student.create({ name: cleanName, email: learner.email, age: Number(age) >= 3 ? Number(age) : null, orgId, batchIds: batchId ? [batchId] : [], status: 'active' })
+        try {
+          student = await rosterRowFor({ learner, name: cleanName, age, orgId, batchId, studentId })
+        } catch (err) {
+          await ManagedLearner.deleteOne({ _id: learner._id }) // no learner without its roster row
+          throw err
+        }
       }
-      return { learner, loginCode: formatCode(loginCode), picturePassword }
+      return { learner, loginCode: formatCode(loginCode), picturePassword, student }
     } catch (err) {
       if (err.code === 11000 && /loginCodeHash/.test(err.message)) continue
       throw err
     }
   }
   throw new Error('Could not create a unique login code')
+}
+
+// The roster row for a school's managed learner: a new one, or the existing email-less row.
+// The existing row is claimed only while it still has no email and no pending invite, so two
+// teachers making a card at the same moment can't give one child two sign-ins.
+async function rosterRowFor({ learner, name, age, orgId, batchId, studentId }) {
+  const Student = require('../models/admin/Student')
+  if (!studentId) {
+    return Student.create({ name, email: learner.email, age: Number(age) >= 3 ? Number(age) : null, orgId, batchIds: batchId ? [batchId] : [], status: 'active' })
+  }
+  const row = await Student.findOneAndUpdate(
+    { _id: studentId, orgId, email: { $in: ['', null] }, pendingEmail: { $in: ['', null] } },
+    { $set: { email: learner.email } },
+    { new: true },
+  )
+  if (!row) throw Object.assign(new Error('This student already has a way to sign in'), { status: 409 })
+  return row
 }
 
 // New code and pictures for a learner whose card got lost. Old ones stop working.

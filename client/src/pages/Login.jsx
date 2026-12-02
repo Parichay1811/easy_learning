@@ -21,7 +21,10 @@ const OFFLINE = /failed to fetch|networkerror|load failed|network request failed
 const Login = () => {
   const [isSignup, setIsSignup] = useState(false);
   const [step, setStep] = useState("form"); // form | code | forgot | reset
-  const [classCode, setClassCode] = useState(false); // young learners: code + picture password
+  const { search } = useLocation();
+  // Young learners: code + picture password. ?classcode=1 (the link and QR on a printed login
+  // card, which carry no code) opens it straight away.
+  const [classCode, setClassCode] = useState(() => new URLSearchParams(search).get("classcode") === "1");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
@@ -31,7 +34,7 @@ const Login = () => {
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
   // Sent here from a page that needs a sign-in (?next=/module/read/english): back there afterwards.
-  const next = nextFrom(useLocation().search);
+  const next = nextFrom(search);
   const { loginManual, registerManual, verifyCode, requestReset, resetPassword } = useAuth();
   const { t } = useTranslation();
 
