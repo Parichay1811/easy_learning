@@ -79,7 +79,7 @@ Very quiet (about a quarter of a button press), made in the browser (`dogSfx` in
 | Page | Place | Size |
 |---|---|---|
 | Entry pages (`/`, sign-in pages) | beside the welcome bubble | `var(--pup)` |
-| Home (`/home`) | welcome card | `WelcomeBack` size |
+| Home (`/home`) | welcome card | the card's puppy spot |
 | Question round, 1180 px and wider | beside the card, bottom corner (right when the Speak side panel is open) | 116–168 px |
 | Question round, narrower | in the answer sheet when it opens (`fallback`) | 56 px |
 | Round complete | in the results dialog | 110 px |
