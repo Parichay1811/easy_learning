@@ -10,7 +10,7 @@ import { badgeName } from '../../components/journey/words'
 import { useLearnProfile } from './learnApi'
 import { useCountUp } from './hooks'
 import { ReadOnlyContext } from './context'
-import { DEFAULT_DAILY_GOAL, fmtMinutes, fmtNumber, moduleName, subjectName, playTarget, dayKeyOf, localDateStr } from './helpers'
+import { DEFAULT_DAILY_GOAL, fmtMinutes, fmtNumber, fmtPeakHours, moduleName, subjectName, playTarget, dayKeyOf, localDateStr } from './helpers'
 import TodayHub from './TodayHub'
 import { usePrefs } from '../../components/settings/usePrefs'
 import { reducedMotion } from '../../utils/learnerPrefs'
@@ -142,9 +142,21 @@ function ClassicOverview({
     () => moduleStars == null ? null : Object.entries(moduleStars).filter(([k]) => /^(listen|read|write|speak)_(english|maths|science)$/.test(k)).reduce((sum, [, v]) => sum + (Number(v) || 0), 0),
     [moduleStars],
   )
-  // Days learned in the last 7 (nothing is lost by missing a day; docs/learning/GAME-ROADMAP.md G-006).
-  // An older server without daysThisWeek: the streak, capped at 7.
-  const daysLearned = stats?.daysThisWeek ?? Math.min(7, stats?.streak ?? 0)
+  // Today's goal: the family's goal when a grown-up set one, else a gentle default.
+  const goal = family?.goal && family?.progress ? family.progress.minutesPerDay : DEFAULT_DAILY_GOAL
+  const famToday = family?.progress?.days?.find((d) => d.today)
+  const todayMin = famToday ? famToday.minutes : (stats?.todayMinutes ?? 0)
+  const famDays = family?.goal && family?.progress?.days ? family.progress.days : null
+  const days = famDays || weekDays(performance, now)
+
+  // "Days this week": the days of this week (Monday on) with learning, the same days the
+  // week's dots under Today's goal show as played, so the two never disagree. (The
+  // server's daysThisWeek counts the last 7 days instead, so it said 7/7 beside three
+  // dots.) Without the days (no history from this server): the server's count, or the
+  // streak capped at 7. Nothing is lost by missing a day (docs/learning/GAME-ROADMAP.md G-006).
+  const daysLearned = famDays || Array.isArray(performance)
+    ? days.filter((d) => !d.future && d.minutes > 0).length
+    : stats?.daysThisWeek ?? Math.min(7, stats?.streak ?? 0)
 
   // The puppy waves hello to a new learner and cheers a new badge or a good week,
   // for a few seconds, then settles into its calm idle (busy motion that never
@@ -159,11 +171,7 @@ function ClassicOverview({
   }, [lively])
   const mood = !lively || settled ? 'idle' : isNew ? 'wave' : 'cheer'
 
-  // Today's goal: the family's goal when a grown-up set one, else a gentle default.
-  const goal = family?.goal && family?.progress ? family.progress.minutesPerDay : DEFAULT_DAILY_GOAL
-  const famToday = family?.progress?.days?.find((d) => d.today)
-  const todayMin = famToday ? famToday.minutes : (stats?.todayMinutes ?? 0)
-  const days = family?.goal && family?.progress?.days ? family.progress.days : weekDays(performance, now)
+  const peakHours = fmtPeakHours(stats?.peakHour, lang, stats?.peakTimeLabel)
   const goalTarget = goal || DEFAULT_DAILY_GOAL
   const goalDone = todayMin >= goalTarget
   const weekdayLetter = (iso) => {
@@ -262,7 +270,7 @@ function ClassicOverview({
       ) : (
         <section className={s.counters} aria-label={t('studentDash.myNumbers', 'My numbers')}>
           <Counter kind="streak" icon={FaCalendarCheck} value={daysLearned} of={7} label={t('studentDash.counter.weekDays', 'Days this week')}
-            sub={t('studentDash.counter.weekDaysSub', 'Learning days in the last 7')} delay={150} lang={lang} />
+            sub={t('studentDash.counter.weekDaysSubWeek', 'Learning days since Monday')} delay={150} lang={lang} />
           <Counter kind="stars" icon={FaStar} value={starsTotal} of={36} label={t('studentDash.counter.stars', 'Stars')} delay={250} lang={lang} />
           <Counter kind="badges" icon={FaMedal} value={earned} of={achievements.length || null} label={t('studentDash.counter.badges', 'Badges')} delay={350} lang={lang} />
           <Counter kind="xp" icon={FaBolt} value={xp} label={t('dashboard.stats.totalXP')} delay={450} lang={lang} />
@@ -283,7 +291,7 @@ function ClassicOverview({
           </p>
           <p className={s.goalMeta}>
             {t('dashboard.stats.todayTime')}: <b>{fmtMinutes(todayMin)}</b>
-            {stats?.peakTimeLabel ? <> · {t('dashboard.heatmap.mostActive', { time: stats.peakTimeLabel })}</> : null}
+            {peakHours ? <> · {t('dashboard.heatmap.mostActive', { time: peakHours })}</> : null}
           </p>
           <div className={s.week} aria-label={family?.goal && family?.progress
             ? t('family.goalDays', { defaultValue: '{{met}} of {{n}} days this week', met: family.progress.daysMet, n: family.progress.daysPerWeek })

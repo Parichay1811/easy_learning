@@ -49,6 +49,21 @@ export function fmtDayTime(date, lang) {
   } catch { return '' }
 }
 
+/**
+ * "Most active" hours: the two hours from `hour` (0–23, the learner's own clock), in the
+ * page's language ("9 – 11 AM", "09–11 Uhr", "22 Uhr – 00 Uhr"). Falls back to `fallback`
+ * (an older server's English label) when the hour is unknown.
+ */
+export function fmtPeakHours(hour, lang, fallback = null) {
+  if (!Number.isInteger(hour) || hour < 0 || hour > 23) return fallback
+  try {
+    const f = new Intl.DateTimeFormat(lang || undefined, { hour: 'numeric', timeZone: 'UTC' })
+    const at = (h) => new Date(Date.UTC(2020, 0, 1, h))
+    // Past midnight the range would name two dates: write the two hours instead.
+    return hour + 2 < 24 && f.formatRange ? f.formatRange(at(hour), at(hour + 2)) : `${f.format(at(hour))} – ${f.format(at((hour + 2) % 24))}`
+  } catch { return fallback }
+}
+
 export function fmtNumber(n, lang) {
   try { return new Intl.NumberFormat(lang || undefined).format(Math.round(Number(n) || 0)) } catch { return String(n) }
 }
