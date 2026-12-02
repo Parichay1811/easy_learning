@@ -10,14 +10,14 @@ import EmailAddress from "../EmailAddress";
 import styles from "./Footer.module.css";
 
 // The game screens (Home, a subject, a question round, the games hubs, the
-// student's dashboard, today's discovery, the AI teacher) are one screen each,
+// student's dashboard, today's discovery, the AI teacher, My puppy) are one screen each,
 // with nothing below the fold, so the footer steps aside there (it would only
 // sit hidden behind the fixed screen, its links still reachable by Tab).
 // Its links stay one tap away in the navbar's menu and on every content page
 // (FAQ, Policy, the guides…), which keep the full footer. About and Contact are
 // one screen too (components/OnePage), with their own policy, terms and contact
 // links, in every language (/es/about-us…).
-const PLAY_PATHS = ["/home", "/games", "/games/ar", "/dashboard", "/discovery", "/ai-teacher", "/together", "/shorts"];
+const PLAY_PATHS = ["/home", "/games", "/games/ar", "/dashboard", "/discovery", "/ai-teacher", "/together", "/shorts", "/puppy"];
 const PLAY_PREFIXES = ["/subject/", "/module/", "/together/"];
 const ONE_SCREEN = /^(\/[a-z]{2})?\/(about-us|contact-us)\/?$/;
 
