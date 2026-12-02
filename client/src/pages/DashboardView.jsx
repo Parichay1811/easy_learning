@@ -39,7 +39,7 @@ const HUE = {
  */
 export default function DashboardView({
   stats, activity = [], achievements = [], performance = [], rounds = [], answers = [], arInsights,
-  moduleStars, family,
+  moduleStars, family, player = null,
   status, error,
   selectedYear, yearOptions, onYearChange, onRetry, onOpenResults, answersLoaded,
   displayName, avatarUrl, who,
@@ -126,7 +126,7 @@ export default function DashboardView({
     panel = (
       <OverviewTab
         stats={stats} achievements={achievements} rounds={rounds} performance={performance}
-        moduleStars={moduleStars} family={family} displayName={firstName} avatarUrl={avatarUrl}
+        moduleStars={moduleStars} family={family} displayName={firstName} avatarUrl={avatarUrl} player={player}
         isNew={isNew} newBadge={newBadge} now={now} onGoTab={setTab}
       />
     )

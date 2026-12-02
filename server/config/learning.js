@@ -200,6 +200,12 @@ module.exports = {
   // Where a round was started from by the learner's own choice (?source= on the round): counted in
   // the evidence as `activity.chosen` (with challenge / discovery rounds and the daily discovery).
   CHOICE_SOURCES: ['next', 'welcome', 'journey', 'explore', 'challenge', 'discovery'],
+  // ── One progression model (LOOP-001, services/learning/player.js) ─────────
+  // The player level comes from learning XP only, never from minutes.
+  player: {
+    xp: { firstTry: 10, right: 5, mastered: 50, discovery: 10, reviewRight: 5 },
+    xpPerLevel: 100,
+  },
   // ── The puppy's story (PUP-001, docs/learning/PUPPY-STORY.md) ──────────────
   // The puppy grows only from skills mastered (SkillMastery, mastery.isMastered). Nothing
   // here may ever read dates, days in a row or minutes: a test fails if it does. What

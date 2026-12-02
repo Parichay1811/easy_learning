@@ -1,3 +1,4 @@
+const { moduleStars } = require('../utils/moduleStars')
 const { recordAnswer, recordSession, recordRound, contextFrom, localParts } = require('../analytics/record')
 const StudentActivity   = require('../models/StudentActivity')
 const StudentAchievement = require('../models/StudentAchievement')
@@ -369,25 +370,8 @@ const getModuleStars = async (req, res) => {
   try {
     const { email } = req.user
     const activity = await StudentActivity.find({ email }).select('sessions').lean()
-
-    const totals = {}
-    activity.forEach(day => {
-      day.sessions.forEach(s => {
-        const key = s.subject && s.subject !== 'general'
-          ? `${s.module}_${s.subject}`
-          : s.module
-        if (!totals[key]) totals[key] = { sum: 0, count: 0 }
-        totals[key].sum += (s.score || 0)
-        totals[key].count += 1
-      })
-    })
-
-    const stars = {}
-    Object.entries(totals).forEach(([key, { sum, count }]) => {
-      const avg = sum / count
-      stars[key] = avg >= 84 ? 3 : avg >= 66 ? 2 : avg >= 33 ? 1 : 0
-    })
-
+    // One rule for area stars (utils/moduleStars.js, also used by /api/learn/player).
+    const stars = moduleStars(activity)
     res.json({ success: true, data: stars })
   } catch (err) {
     console.error('getModuleStars error:', err)
