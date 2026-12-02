@@ -629,7 +629,3 @@ export function isNarrating() {
   return Boolean(job && !job.done && !job.stopped);
 }
 
-/** True while a narration is paused. */
-export function isNarrationPaused() {
-  return Boolean(job && !job.done && job.paused);
-}

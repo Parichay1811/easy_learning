@@ -115,14 +115,6 @@ export function getPrefs() {
   return cache;
 }
 
-/** Group keys in the order the settings sheet shows them. */
-export const PREF_GROUPS = ["voice", "reading", "focus", "time", "sound"];
-
-/** True when a settings object differs from the defaults. */
-export function isCustomised(prefs = getPrefs()) {
-  return PREF_FIELDS.some((f) => f.group && prefs[f.key] !== f.def);
-}
-
 /** Changes some settings, saves them and tells everyone listening. */
 export function setPrefs(patch, { silent = false } = {}) {
   cache = sanitize({ ...getPrefs(), ...(patch || {}) });
@@ -133,11 +125,6 @@ export function setPrefs(patch, { silent = false } = {}) {
   } catch { /* private mode */ }
   if (!silent) listeners.forEach((fn) => { try { fn(cache); } catch { /* a listener failed */ } });
   return cache;
-}
-
-/** Applies a preset on top of the current settings. */
-export function applyPreset(name) {
-  return PRESETS[name] ? setPrefs(chosen(PRESETS[name])) : getPrefs();
 }
 
 export function resetPrefs() {

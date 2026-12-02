@@ -51,9 +51,9 @@ client/src/
   pages/games/       SpellingGame, MemoryGame, PuzzleGame
   pages/admin/       AdminDashboard (org admin)
   pages/superadmin/  SuperAdminDashboard
-  pages/teacher/     TeacherLogin, TeacherDashboard, TeacherBatchDetail, TeacherQuestionUpload
+  pages/teacher/     TeacherLogin, TeacherDashboard, TeacherQuestionUpload
   components/        shared UI: Navbar, AIAssistantWidget (embeds /ai-assistant/), RoundComplete, ContactForm, LanguageSwitcher, Background3D, ...
-  components/Admin/  admin+teacher shared UI: DataTable, Modal, StatCard, SearchBar, BatchDetail,
+  components/Admin/  admin+teacher shared UI: DataTable, Modal, BatchDetail,
                      QuestionBatchDetailModal, ScheduleEditor, WeeklyScheduleGrid, MultiSelect(Modal)
   store/slices/       one Redux slice per content collection + dashboardSlice
   context/            AuthContext (student), AdminAuthContext (org admin + super admin + teacher — tri-role)

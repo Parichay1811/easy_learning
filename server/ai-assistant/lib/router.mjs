@@ -11,7 +11,7 @@ import { parseArith, arithPlan } from '../shared/arith.js';
 import { TEMPLATES, solvePlan, withQuiz, withInvite, answerPlan, parseChoice, rng } from '../shared/solvers.js';
 import { testScope, countFrom, askCountPlan, buildTest } from './test.mjs';
 import { wordsToDigits, parseUnit } from '../shared/numbers.js';
-import { MISS, OFFER, STOPPED, TALK, GENERIC_ACKS } from '../shared/lines.js';
+import { MISS, OFFER, STOPPED, GENERIC_ACKS } from '../shared/lines.js';
 
 // With no fast model (small servers) the first line is a generic one.
 let ackTurn = 0;
@@ -605,9 +605,9 @@ async function answer(text, { context = {}, history = [], packs, kb, llm, fast, 
     // model's first word and the article is there, the article is read instead.
     const refused = new AbortController();
     const asked = new Set(tokens(`${text} ${web?.title || ''} ${a?.topic || ''}`).map((w) => w.slice(0, 5)));
-    const n = await llm.chat(text, {
+    await llm.chat(text, {
       history, notes, signal: signal ? AbortSignal.any([signal, refused.signal]) : refused.signal,
-      onSentence: (sentence, i0) => {
+      onSentence: (sentence) => {
         if (HEDGE.test(sentence.trim()) || SELF.test(sentence)) { if (!said.length && web) refused.abort(); return; }
         // A question back about something else (from a stray note) is dropped.
         if (/\?\s*$/.test(sentence) && !tokens(sentence).some((w) => !GENERIC.has(w) && w.length > 3 && asked.has(w.slice(0, 5)))) return;

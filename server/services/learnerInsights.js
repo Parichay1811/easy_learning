@@ -59,8 +59,6 @@ const RULES = {
   groupHardShare: 0.3,
 }
 
-const DAY = 86400000
-const round1 = (x) => Math.round(x * 10) / 10
 const pctOf = (k, n) => (n > 0 ? Math.round((k / n) * 100) : null)
 const lower = (s) => String(s || '').toLowerCase()
 

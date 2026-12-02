@@ -14,7 +14,7 @@
 const fs = require('fs')
 const path = require('path')
 const ExcelJS = require('exceljs')
-const { TEMPLATE_COLUMNS, WRITE_TYPES, SPEAK_SCIENCE_CATEGORIES } = require('../utils/questionValidation')
+const { TEMPLATE_COLUMNS } = require('../utils/questionValidation')
 
 const OUT_DIR = path.join(__dirname, '../templates/questions')
 

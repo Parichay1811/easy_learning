@@ -60,7 +60,7 @@ import { createEmbedder } from "./lib/embed.mjs";
 import { createTools } from "./lib/tools.mjs";
 import { createMcp } from "./lib/mcp.mjs";
 import { quizStep } from "./shared/solvers.js";
-import { RENDERS, findRender } from "./shared/renders.js";
+import { RENDERS } from "./shared/renders.js";
 import {
   GREETING,
   FILLERS,
