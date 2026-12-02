@@ -11,6 +11,7 @@ import { SubjectHeader, ModuleGrid } from "../components/SubjectOverlay/SubjectO
 import Mascot from "../components/Mascot/Mascot";
 import styles from "./SubjectPage.module.css";
 import { sfx } from "../utils/sounds";
+import { studentToken } from "../utils/authHeaders";
 import { FaArrowLeft } from "react-icons/fa";
 
 
@@ -22,8 +23,9 @@ const SubjectPage = () => {
   const { t } = useTranslation();
   const reduce = useCalmMotion();
 
+  // Stars need a signed-in learner: either sign-in (Google keeps firebase_jwt, not jwt_token).
   useEffect(() => {
-    if (localStorage.getItem("jwt_token")) dispatch(fetchModuleStars());
+    if (studentToken()) dispatch(fetchModuleStars());
   }, [dispatch]);
 
   const subjectKey = ["english", "maths", "science"].includes(subject) ? subject : null;

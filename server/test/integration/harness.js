@@ -14,10 +14,41 @@ const SECRETS = {
 
 const freePort = () => new Promise((resolve) => { const s = net.createServer().listen(0, () => { const p = s.address().port; s.close(() => resolve(p)) }) })
 
+// How long a test waits for the server to answer. Several test files start servers at
+// once (and CI machines are slow), so the first start can take well over 15 seconds.
+const START_TIMEOUT_MS = 60_000
+const POLL_MS = 200
+
+// The in-memory MongoDB picks a free port, but another test file starting at the same moment
+// can take it first ("Port ... already in use"): then it is simply tried once more.
+async function startMongo() {
+  try {
+    return await MongoMemoryServer.create()
+  } catch (err) {
+    if (!/already in use|EADDRINUSE/i.test(String(err?.message || err))) throw err
+    await new Promise((r) => setTimeout(r, 250 + Math.random() * 500))
+    return MongoMemoryServer.create()
+  }
+}
+
+// Polls until the server answers, it exits, or START_TIMEOUT_MS passes.
+async function waitForServer(url, child, log) {
+  let exited = null
+  child.once('exit', (code, signal) => { exited = signal || code })
+  const until = Date.now() + START_TIMEOUT_MS
+  while (Date.now() < until) {
+    try { const r = await fetch(`${url}/api/meta/metrics`); if (r.ok) return } catch { /* not up yet */ }
+    if (exited !== null) throw new Error(`server exited (${exited}) before it started:\n${log()}`)
+    await new Promise((r) => setTimeout(r, POLL_MS))
+  }
+  child.kill()
+  throw new Error(`server did not start within ${START_TIMEOUT_MS / 1000} s:\n${log()}`)
+}
+
 // `env` adds environment variables; `preload` lists modules required before server.js
 // (e.g. test/integration/fake-firebase.js so sign-in endpoints accept test tokens).
 async function start({ port: fixedPort, clientUrl, env: extraEnv = {}, preload = [] } = {}) {
-  const mongo = await MongoMemoryServer.create()
+  const mongo = await startMongo()
   const base = mongo.getUri().replace(/\/$/, '')
   const uris = { MONGODB_URI: `${base}/main`, ADMIN_MONGODB_URI: `${base}/admin`, SUPERADMIN_MONGODB_URI: `${base}/superadmin` }
   const port = fixedPort || await freePort()
@@ -32,10 +63,11 @@ async function start({ port: fixedPort, clientUrl, env: extraEnv = {}, preload =
   let log = ''
   child.stdout.on('data', (d) => { log += d }); child.stderr.on('data', (d) => { log += d })
   const url = `http://127.0.0.1:${port}`
-  for (let i = 0; i < 100; i++) {
-    try { const r = await fetch(`${url}/api/meta/metrics`); if (r.ok) break } catch { /* not up yet */ }
-    await new Promise((r) => setTimeout(r, 150))
-    if (i === 99) { child.kill(); throw new Error(`server did not start:\n${log}`) }
+  try {
+    await waitForServer(url, child, () => log)
+  } catch (err) {
+    await mongo.stop().catch(() => {})
+    throw err
   }
   // The test process talks to the same databases, to seed and inspect data.
   const main = await mongoose.createConnection(uris.MONGODB_URI).asPromise()
