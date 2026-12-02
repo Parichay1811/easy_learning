@@ -15,6 +15,7 @@ const { recordBand, restartBand } = require('./band')
 const { decisionsFromAttempt } = require('./decisions')
 const { trackAnswer } = require('./roundState')
 const { newlyEarned, badgeView, GROWTH_IDS } = require('./achievements')
+const { recordSteps } = require('../../analytics/record')
 
 const MINUTE = 60000
 const newId = () => crypto.randomBytes(6).toString('hex')
@@ -325,6 +326,11 @@ async function processAnswer(email, body, { tz = 'UTC', now = new Date() } = {})
     if (won.length) profile.growth = { ...growthOf(profile), badges: [...new Set([...(growthOf(profile).badges || []), ...won.map((w) => w.id)])] }
     await store.saveProfile(e, profile)
     if (decisions.length) await store.addDecisions(e, decisions)
+    // The platform weeks count rounds started / finished and reviews right first time (OPS-008).
+    await recordSteps({
+      email: e, tz, ts: now, roundStarted: !!tracked.info?.started, roundFinished: !!tracked.info?.done,
+      reviewDue: !!events?.wasReviewDue, reviewFirstTry: cls.outcome === 'independent',
+    })
     const achievements = []
     for (const w of won) if (await store.awardAchievement(e, w.id, w.params, now)) achievements.push(badgeView(w.id, w.params))
 

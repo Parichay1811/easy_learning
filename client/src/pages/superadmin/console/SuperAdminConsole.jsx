@@ -7,7 +7,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
   FaBuilding, FaChartLine, FaClipboardCheck, FaCog, FaComments, FaFlag, FaHeartbeat, FaHome, FaHistory,
-  FaMoneyBillWave, FaQuestionCircle, FaSignOutAlt, FaUserShield, FaUsers, FaChild, FaUserSecret, FaBullhorn, FaGraduationCap,
+  FaMoneyBillWave, FaQuestionCircle, FaSignOutAlt, FaUserShield, FaUsers, FaChild, FaUserSecret, FaBullhorn, FaGraduationCap, FaRedo,
 } from "react-icons/fa";
 import { DashboardShell, Skeleton, SubTabs } from "../../../components/dashboard";
 import { NotificationBell } from "../../../components/comms";
@@ -21,6 +21,7 @@ const Approvals = lazy(() => import("./Approvals"));
 const People = lazy(() => import("./People"));
 const Families = lazy(() => import("./Families"));
 const Analytics = lazy(() => import("./Analytics"));
+const Weeks = lazy(() => import("./Weeks"));
 const Support = lazy(() => import("./Support"));
 const Privacy = lazy(() => import("./Privacy"));
 const Content = lazy(() => import("./Content"));
@@ -40,6 +41,7 @@ const SECTIONS = [
   { key: "people", icon: FaUsers, label: "People", roles: ["support"], C: People },
   { key: "families", icon: FaChild, label: "Families", roles: ["support"], C: Families },
   { key: "analytics", icon: FaChartLine, label: "Analytics", roles: ["analyst", "support", "finance", "engineer", "content"], C: Analytics },
+  { key: "weeks", icon: FaRedo, label: "Return and learning", roles: ["engineer", "support"], C: Weeks },
   { key: "support", icon: FaComments, label: "Support", roles: ["support"], C: Support, badge: "openSupport" },
   { key: "announcements", icon: FaBullhorn, label: "Announcements", roles: ["support"], C: Announcements },
   { key: "privacy", icon: FaUserSecret, label: "Data rights", roles: ["support"], C: Privacy, badge: "dataPending" },
@@ -67,6 +69,7 @@ const GROUPS = [
   { key: "insights", icon: FaChartLine, label: "Insights", pages: [
     { key: "growth", section: "analytics", tab: "growth", label: "Growth", icon: FaChartLine },
     { key: "learning", section: "analytics", tab: "learning", label: "Learning", icon: FaGraduationCap },
+    { key: "weeks", section: "weeks", label: "Return and learning", icon: FaRedo },
     { key: "revenue", section: "analytics", tab: "revenue", label: "Revenue", icon: FaMoneyBillWave, roles: ["owner", "finance", "analyst"] },
     { key: "orghealth", section: "analytics", tab: "health", label: "Organisation health", icon: FaBuilding },
     { key: "health", section: "health" },

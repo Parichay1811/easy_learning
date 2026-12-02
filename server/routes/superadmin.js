@@ -116,6 +116,8 @@ router.get('/platform/growth', ANALYTICS, h(async (req) => ({ growth: await plat
 router.get('/platform/visits', ANALYTICS, h(async (req) => ({ visits: await platform.visits({ days: req.query.days }) })))
 router.get('/platform/learning', ANALYTICS, h(async (req) => ({ learning: await platform.learning({ days: req.query.days }) })))
 router.get('/platform/revenue', role('finance', 'analyst'), h(async () => ({ revenue: await platform.revenue() })))
+// Return and learning by week (OPS-008), from the daily `platform.weeks` job.
+router.get('/platform/weeks', role('engineer', 'support'), h(async (req) => require('../services/platformWeeks').list({ weeks: req.query.weeks })))
 
 // ── Operations (SUP-040..043) ───────────────────────────────────────────────
 const ENG = role('engineer')
