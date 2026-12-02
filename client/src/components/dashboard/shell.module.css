@@ -315,6 +315,10 @@
     border: 2px solid var(--d-line);
     box-shadow: 0 4px 0 var(--d-lip), 0 16px 36px -10px rgba(16, 27, 48, 0.35);
   }
+  /* Things fixed to the bottom of the screen (the teacher's voice captions: VoiceBar) sit
+     above the tab dock instead of over it: its height (60 + 2×6 padding + 2×2 border) and
+     its 10px gap, plus a little air. */
+  :global(html):has(.tabbar) { --dock-clear: 92px; }
   .nav_tab {
     flex-direction: column;
     justify-content: center;

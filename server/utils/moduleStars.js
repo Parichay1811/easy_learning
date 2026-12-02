@@ -5,6 +5,8 @@ function moduleStars(activity) {
   const totals = {}
   for (const day of activity || []) {
     for (const s of day.sessions || []) {
+      // A round with nothing to score (every question unheard by the microphone) has no score: left out.
+      if (s.score === null) continue
       const key = s.subject && s.subject !== 'general' ? `${s.module}_${s.subject}` : s.module
       if (!totals[key]) totals[key] = { sum: 0, count: 0 }
       totals[key].sum += s.score || 0

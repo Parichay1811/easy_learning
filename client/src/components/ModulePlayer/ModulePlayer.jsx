@@ -431,7 +431,7 @@ function ModuleRound({ module, warriorSeconds = 30, icon, accent = "#6c63ff", lo
         {roundDone && (
           <RoundComplete
             module={module} subject={subject || "general"} mode={roundResult.mode || mode}
-            stars={roundResult.stars} total={roundResult.total || data.length} challenge={challenge}
+            stars={roundResult.stars} total={roundResult.total} challenge={challenge}
             best={roundResult.best} newBest={roundResult.newBest}
             learned={learned} badges={newBadges}
             onPlayAgain={() => { handlePlayAgain(); setExtraKey((k) => k + 1); }}
@@ -440,7 +440,7 @@ function ModuleRound({ module, warriorSeconds = 30, icon, accent = "#6c63ff", lo
         )}
       </AnimatePresence>
       {!roundDone && <Momentum streak={streak} />}
-      {breakKind && !roundDone && <BreakCard kind={breakKind} onDone={() => setBreakKind(null)} />}
+      {breakKind && !roundDone && <BreakCard kind={breakKind} last={answered && idx >= data.length - 1} onDone={() => setBreakKind(null)} />}
     </>
   );
 }

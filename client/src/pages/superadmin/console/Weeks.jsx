@@ -14,7 +14,7 @@ const BANDS = [["all", "All"], ["child", "Child"], ["teen", "Teen"], ["adult", "
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export default function Weeks({ role }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const api = useConsoleApi();
   const [n, setN] = useState(13);
   const w = useLoad(`/platform/weeks?weeks=${n}`);
@@ -29,7 +29,8 @@ export default function Weeks({ role }) {
   // "5 of 12 · 42 %": a share is never shown without the counts it comes from.
   const share = (num, den) => (den ? `${t("sa.wk.of", "{{n}} of {{d}}", { n: fmtNumber(num), d: fmtNumber(den) })} · ${fmtPercent(num / den)}` : "—");
   const weekLabel = (r) => {
-    const d = new Date(`${r.week}T12:00:00Z`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "2-digit", timeZone: "UTC" });
+    // The full year: "Nov 30, 26" read like a day number.
+    const d = new Date(`${r.week}T12:00:00Z`).toLocaleDateString(i18n.language || undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
     return r.partial ? t("sa.wk.soFar", "{{date}} (so far)", { date: d }) : d;
   };
   const weekCol = { key: "week", label: t("sa.wk.week", "Week"), render: weekLabel };

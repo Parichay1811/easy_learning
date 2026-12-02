@@ -450,7 +450,7 @@ const SuperAdminDashboard = () => {
   const [parentChatUnreadTotal, setParentChatUnreadTotal] = useState(0);
 
   useEffect(() => {
-    if (!superAdminUser && superAdminUser !== undefined) navigate("/superadmin-login");
+    if (!superAdminUser && superAdminUser !== undefined) navigate("/superadmin-login", { replace: true });
   }, [superAdminUser, navigate]);
 
   const loadStats = useCallback(async () => {

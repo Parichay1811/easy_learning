@@ -327,7 +327,7 @@ const AdminDashboard = () => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!adminUser && adminUser !== undefined) navigate("/admin-login");
+    if (!adminUser && adminUser !== undefined) navigate("/admin-login", { replace: true });
   }, [adminUser, navigate]);
 
   // School staff (coordinator, office, viewer) work in the school dashboard (ADM-023).

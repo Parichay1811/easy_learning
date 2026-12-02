@@ -23,13 +23,17 @@ const HALF_S = 4; // breathe in 4 s, out 4 s
  * corner is four slow breaths. Each step is read aloud and shown in words. onDone()
  * closes it either way.
  */
-export default function BreakCard({ kind, onDone }) {
+export default function BreakCard({ kind, onDone, last = false }) {
   const { t, i18n } = useTranslation();
   const calm = useCalmMotion();
   const [phase, setPhase] = useState("offer"); // offer | doing | done
   const [step, setStep] = useState(0);
   const firstRef = useRef(null);
   const say = (text) => narrate(text, { lang: i18n.language });
+  // `last`: the round's last question is already answered, so what comes next is the round's end.
+  const doneText = last
+    ? t("breaks.doneSayLast", "Well done! Ready to finish the round?")
+    : t("breaks.doneSay", "Well done! Ready for the next question?");
 
   useEffect(() => { firstRef.current?.focus(); }, [phase]);
   useEffect(() => () => stopNarration(), []);
@@ -46,7 +50,7 @@ export default function BreakCard({ kind, onDone }) {
     if (step >= n) {
       sfx.star?.();
       companion.signal("success", { size: "big" });
-      say(t("breaks.doneSay", "Well done! Ready for the next question?"));
+      say(doneText);
       const done = setTimeout(() => setPhase("done"), 0);
       return () => clearTimeout(done);
     }
@@ -102,7 +106,7 @@ export default function BreakCard({ kind, onDone }) {
         )}
         {phase === "done" && (
           <>
-            <p className={s.text}>{t("breaks.doneSay", "Well done! Ready for the next question?")}</p>
+            <p className={s.text}>{doneText}</p>
             <button ref={firstRef} type="button" className={s.primary} onClick={onDone} data-sound="none">{t("breaks.ready", "Let's go!")}</button>
           </>
         )}

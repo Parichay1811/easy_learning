@@ -11,7 +11,7 @@ import Mascot from '../../components/Mascot/Mascot'
 import TabBar from './TabBar'
 import { ReadOnlyContext } from './context'
 import { monthBlocks, placeBlocks, moveDay } from '../../components/dashboard/charts/monthBlocks'
-import { dayKeyOf, fmtDayKey, fmtDayTime, fmtMinutes, localDateStr, moduleColor, moduleIcon, moduleName, prefersReducedMotion, subjectName } from './helpers'
+import { dayKeyOf, fmtDayKey, fmtDayTime, fmtMinutes, fmtPeakHours, localDateStr, moduleColor, moduleIcon, moduleName, prefersReducedMotion, subjectName } from './helpers'
 import c from './common.module.css'
 import h from './HistoryTab.module.css'
 
@@ -274,6 +274,7 @@ function ChartTip({ active, payload, label }) {
 function Calendar({ activity, performance, stats, selectedYear, yearOptions, onYearChange }) {
   const { t, i18n } = useTranslation()
   const thisYear = new Date().getFullYear()
+  const peakHours = fmtPeakHours(stats?.peakHour, i18n.language, stats?.peakTimeLabel)
   // Each point is a calendar day from the server: named as that date, in any timezone.
   const data = useMemo(() => performance.map((p) => ({ date: fmtDayKey(p.date, i18n.language), xp: p.totalXP })), [performance, i18n.language])
   const [chartReady, setChartReady] = useState(false)
@@ -298,9 +299,9 @@ function Calendar({ activity, performance, stats, selectedYear, yearOptions, onY
           <span className={c.pill} style={{ background: 'var(--d-grass-soft)', color: 'var(--d-grass-ink)' }}>
             <FaCheckCircle aria-hidden="true" /> {t('dashboard.heatmap.activeDays', { count: activity.length })}
           </span>
-          {selectedYear === thisYear && stats?.peakTimeLabel && (
+          {selectedYear === thisYear && peakHours && (
             <span className={c.pill} style={{ background: 'var(--d-sky-soft)', color: 'var(--d-sky-ink)' }}>
-              <FaClock aria-hidden="true" /> {t('dashboard.heatmap.mostActive', { time: stats.peakTimeLabel })}
+              <FaClock aria-hidden="true" /> {t('dashboard.heatmap.mostActive', { time: peakHours })}
             </span>
           )}
           {selectedYear === thisYear && stats?.todayMinutes > 0 && (

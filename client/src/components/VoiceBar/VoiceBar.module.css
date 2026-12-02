@@ -1,7 +1,8 @@
 .dock {
   position: fixed;
   left: 50%;
-  bottom: calc(12px + env(safe-area-inset-bottom));
+  /* --dock-clear: room for a bar fixed at the bottom of the page (a dashboard's tab dock on phones). */
+  bottom: calc(12px + env(safe-area-inset-bottom) + var(--dock-clear, 0px));
   transform: translateX(-50%);
   z-index: 1900;
   width: min(680px, calc(100vw - 24px));

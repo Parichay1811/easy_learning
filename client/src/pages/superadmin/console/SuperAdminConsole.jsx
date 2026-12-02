@@ -86,7 +86,7 @@ export default function SuperAdminConsole() {
   const { superAdminUser, superAdminLogout } = useAdminAuth();
   const role = superAdminUser?.staffRole || "owner";
 
-  useEffect(() => { if (!superAdminUser) navigate("/superadmin-login"); }, [superAdminUser, navigate]);
+  useEffect(() => { if (!superAdminUser) navigate("/superadmin-login", { replace: true }); }, [superAdminUser, navigate]);
   useEffect(() => { document.title = t("sa.title", "Learnigo console"); }, [t]);
 
   const live = useLoad("/live", { pollMs: 30_000, skip: !superAdminUser });
@@ -118,7 +118,7 @@ export default function SuperAdminConsole() {
       await fetch(`${API}/api/superadmin/auth/logout`, { method: "POST", headers: { Authorization: `Bearer ${localStorage.getItem("superadmin_jwt")}` } });
     } catch { /* signed out locally anyway */ }
     superAdminLogout();
-    navigate("/superadmin-login");
+    navigate("/superadmin-login", { replace: true });
   };
 
   const liveBar = (where) => (

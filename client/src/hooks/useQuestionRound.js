@@ -169,6 +169,10 @@ export function useQuestionRound({ module, subject, warriorSeconds: baseSeconds 
   // Warrior: open questions answered (speaking or writing with no right answer).
   // They are not scored there: no star, and left out of the pass mark.
   const roundUnscoredRef = useRef(0);
+  // Any round: questions skipped because the microphone could not hear the learner
+  // ("uncertain", never their fault). Not marked wrong: left out of what the result is
+  // out of ("Nothing is marked wrong when the microphone can't hear you").
+  const roundUnheardRef = useRef(0);
   const roundXpRef = useRef(0);
   const roundStartRef = useRef(0);
   const questionStartRef = useRef(new Date().toISOString());
@@ -262,19 +266,24 @@ export function useQuestionRound({ module, subject, warriorSeconds: baseSeconds 
   const finishRound = () => {
     const warriorRound = mode === "warrior";
     const unscored = warriorRound ? roundUnscoredRef.current : 0;
+    // Questions the microphone could not hear are not in the result at all (any mode).
+    const heard = Math.max(0, data.length - roundUnheardRef.current);
     // Warrior: the result is out of the questions that were scored. A round
     // with nothing to score (every question was open) has no Warrior result:
     // it is kept and shown as the practice round it was, a star for each answer.
-    const result = warriorResult({ total: data.length, unscored, stars: roundStarsRef.current });
+    const result = warriorResult({ total: heard, unscored, stars: roundStarsRef.current });
     const warrior = warriorRound && result.scored > 0;
     const s = warriorRound && !warrior ? unscored : roundStarsRef.current;
-    const total = warrior ? result.scored : data.length;
+    // What the result is out of: 0 when nothing could be heard (RoundComplete says so).
+    const total = warrior ? result.scored : warriorRound ? unscored : heard;
     const shownMode = warrior ? "warrior" : warriorRound ? "practice" : mode;
     dispatch(logRoundResult({
       module, subject: subject || "general", mode: shownMode,
       stars: s, bonusStars: 0, totalStars: s,
       passed: warrior ? result.passed : undefined,
-      questions: total,
+      // The round's length; `scored`: what its score is out of (the server's session score).
+      questions: data.length,
+      scored: total,
       durationMinutes: Math.round(minutesSince(roundStartRef.current, 60) * 10) / 10,
       xpEarned: roundXpRef.current,
     })).then((action) => {
@@ -342,11 +351,15 @@ export function useQuestionRound({ module, subject, warriorSeconds: baseSeconds 
       if (learn && q?.id) setLearnById((m) => ({ ...m, [q.id]: learn }));
       noteReply(learn, at);
     });
+    // A question skipped because the microphone could not hear the learner
+    // ("uncertain", never their fault) is not scored in any round: no star, and
+    // left out of what the result is out of (finishRound).
     // Warrior: an open question (nothing to mark: status "ungraded") is not
-    // scored, nor one skipped because the microphone could not hear the
-    // learner ("uncertain", never their fault). It is no star and it is left
-    // out of the pass mark (finishRound). In Practice it stays a star, as it always was.
-    if (mode === "warrior" && (o.status === "ungraded" || o.open || (o.status === "uncertain" && !correct))) {
+    // scored either: no star, and left out of the pass mark. In Practice it
+    // stays a star, as it always was.
+    if (o.status === "uncertain" && !correct) {
+      roundUnheardRef.current += 1;
+    } else if (mode === "warrior" && (o.status === "ungraded" || o.open)) {
       roundUnscoredRef.current += 1;
     } else if (correct) {
       setTotalScore((s) => s + 1);
@@ -401,6 +414,7 @@ export function useQuestionRound({ module, subject, warriorSeconds: baseSeconds 
     setRoundResult({ stars: 0, bonusStars: 0, total: 0, mode: "practice" });
     roundStarsRef.current = 0;
     roundUnscoredRef.current = 0;
+    roundUnheardRef.current = 0;
     roundXpRef.current = 0;
     roundStartRef.current = nowMs();
     setIdx(0);
