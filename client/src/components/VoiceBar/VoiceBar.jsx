@@ -37,7 +37,6 @@ export default function VoiceBar({ hidden = false }) {
               <FaClosedCaptioning className={styles.ccIcon} aria-hidden="true" />
               {/* Read-along: the word being said lights up; tap one to hear it alone. */}
               <ReadAlongText text={n.sentence} lang={n.lang || "en-US"} />
-
             </p>
           ) : null}
           {n.source === "none" && (

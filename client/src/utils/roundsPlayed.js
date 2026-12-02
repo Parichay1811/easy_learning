@@ -8,10 +8,6 @@ function get(storage) {
   try { return Number(storage?.getItem(KEY)) || 0; } catch { return 0; }
 }
 
-export function roundsDone(storage = typeof localStorage !== "undefined" ? localStorage : null) {
-  return get(storage);
-}
-
 export function noteRoundDone(storage = typeof localStorage !== "undefined" ? localStorage : null) {
   try { storage?.setItem(KEY, String(get(storage) + 1)); } catch { /* private mode: the switch shows after a reload */ }
 }

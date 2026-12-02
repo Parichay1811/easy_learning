@@ -1,5 +1,5 @@
 // LOOP-003: the words of today's adventure. Every line a child sees or hears there (the
-// server's words, the page's English defaults, the pending translations' English) is at
+// server's words, the page's English defaults, the English locale file) is at
 // most eight words a sentence, and none of them talks about losing, missing, streaks or
 // anything broken. Plus: the camera games it names exist in the camera games' catalogue,
 // and the pure rules (warm-up, main stop, tomorrow's pick, the week) hold with a fixed seed.
@@ -36,8 +36,7 @@ function clientWords() {
   return out
 }
 
-// The adventure's translations, now in the locale files (they were first written to
-// client/i18n-pending/LOOP-003.json): every key under these roots, in all 14 languages.
+// The adventure's translations in the locale files: every key under these roots, in all 14 languages.
 const ADVENTURE_KEYS = ['learn.adventure.', 'adventure.', 'guide.home.adventure', 'guide.round.adventure']
 const LOCALES = ['en', 'de', 'es', 'fr', 'id', 'it', 'ja', 'ko', 'nl', 'pt', 'ru', 'tr', 'vi', 'zh']
 function nest(entries) {
@@ -50,7 +49,7 @@ function nest(entries) {
   }
   return out
 }
-const pending = () => Object.fromEntries(LOCALES.map((lang) => {
+const localeWords = () => Object.fromEntries(LOCALES.map((lang) => {
   const all = flatten(JSON.parse(read(`client/public/locales/${lang}/translation.json`)))
   return [lang, nest(all.filter(([k]) => ADVENTURE_KEYS.some((p) => k === p || k.startsWith(p))))]
 }))
@@ -59,7 +58,7 @@ test('every word of the adventure is short and kind', () => {
   const all = [
     ...Object.entries(adv.WORDS).map(([k, v]) => [`server learn.adventure.${k}`, v]),
     ...clientWords().map(([k, v]) => [`client ${k}`, v]),
-    ...flatten(pending().en).map(([k, v]) => [`pending ${k}`, v]),
+    ...flatten(localeWords().en).map(([k, v]) => [`locale ${k}`, v]),
   ]
   assert.ok(all.length > 60, `found ${all.length} lines`)
   assert.ok(clientWords().some(([k]) => k === 'guide.home.adventure'), 'the guide line is read')
@@ -73,18 +72,18 @@ test('every word of the adventure is short and kind', () => {
 test('no language talks about streaks or days missed', () => {
   // The translations too: no "streak" word in the languages a test can read simply.
   const words = { de: /serie|verpasst|verloren/i, es: /racha|perdid|falt/i, fr: /série|manqu|perdu/i, it: /serie|perso|mancat/i, nl: /reeks|gemist|verloren/i, pt: /sequência|perdid|falt/i }
-  const p = pending()
+  const p = localeWords()
   for (const [lang, re] of Object.entries(words)) {
     for (const [k, v] of flatten(p[lang])) assert.doesNotMatch(v, re, `${lang} ${k}: "${v}"`)
   }
 })
 
-test('the pending translations cover every key in all fourteen languages, placeholders kept', () => {
-  const p = pending()
+test('the translations cover every key in all fourteen languages, placeholders kept', () => {
+  const p = localeWords()
   const langs = ['en', 'de', 'es', 'fr', 'id', 'it', 'ja', 'ko', 'nl', 'pt', 'ru', 'tr', 'vi', 'zh']
   assert.deepEqual(Object.keys(p).sort(), [...langs].sort())
   const en = new Map(flatten(p.en))
-  // The server's English is the pending English, word for word.
+  // The server's English is the locale file's English, word for word.
   for (const [k, v] of Object.entries(adv.WORDS)) assert.equal(en.get(`learn.adventure.${k}`), v, k)
   for (const [k, v] of clientWords()) assert.equal(en.get(k), v, k)
   for (const lang of langs) {

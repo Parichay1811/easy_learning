@@ -41,7 +41,6 @@ function enabled() {
 // soundVolume 0.2..1 (default 0.6) -> a level around the original one.
 const levelFor = (volume) => MASTER * (0.25 + 1.25 * (Number.isFinite(volume) ? volume : 0.6));
 
-export function isSoundEnabled() { return enabled(); }
 /** The old navbar switch: now the `uiSounds` setting. */
 export function setSoundEnabled(on) {
   setPrefs({ uiSounds: Boolean(on) });
@@ -196,9 +195,9 @@ export const sfx = {
   correct: () => play((c) => { [N.C6, N.E6, N.G6].forEach((f, i) => mallet(c, f, { at: i * 0.075, gain: 0.3 })); note(c, 3136, { at: 0.24, dur: 0.25, gain: 0.06 }); }),
   /** Not quite: two soft, low notes going down. Kind, not a buzzer. */
   wrong: () => play((c) => { note(c, N.G4, { dur: 0.16, gain: 0.3, type: "triangle" }); note(c, N.E4, { at: 0.14, dur: 0.24, gain: 0.26, type: "triangle" }); }),
-  /** A star or a coin lands. */
   /** Right answers in a row (G-103): a short run up the scale that starts higher the longer the run. */
   streak: (n = 3) => play((c) => { const up = [N.C5, N.E5, N.G5, N.C6, N.E6, N.G6]; const from = Math.min(3, Math.max(0, Math.floor((n - 3) / 2))); up.slice(from, from + 3).forEach((f, i) => mallet(c, f, { at: i * 0.07, gain: 0.26 })); note(c, up[Math.min(up.length - 1, from + 3)] || N.C6, { at: 0.22, dur: 0.35, gain: 0.08 }); }),
+  /** A star or a coin lands. */
   star: () => play((c) => { [N.E6, N.G6, 2093].forEach((f, i) => note(c, f, { at: i * 0.05, dur: 0.22, gain: 0.16, pan: (i - 1) * 0.4 })); }),
   /** A round or a level finished: a small fanfare. */
   levelUp: () => play((c) => { [N.C5, N.E5, N.G5, N.C6].forEach((f, i) => mallet(c, f, { at: i * 0.11, gain: 0.3 })); note(c, N.E6, { at: 0.44, dur: 0.6, gain: 0.12 }); note(c, N.G6, { at: 0.5, dur: 0.6, gain: 0.08 }); }),
@@ -282,11 +281,8 @@ export const dogSfx = {
   pop: () => quiet((c) => note(c, 700, { dur: 0.07, gain: DOG, glide: 330 })),
 };
 
-// Old names, kept so nothing breaks.
-export const playBtn = () => sfx.tap();
+// Old name, kept for the AI Teacher widget.
 export const playSlide = () => sfx.forward();
-export const playCorrect = () => sfx.correct();
-export const playWrong = () => sfx.wrong();
 
 /** True when a navigation sound (forward/back/enter/whoosh) played in the last `ms`. */
 export function navSoundWithin(ms = 600) { return performance.now() - lastNav < ms; }
