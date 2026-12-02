@@ -43,7 +43,7 @@ export const sawChapter = (chapter) => call("/seen", { method: "POST", body: { c
 /** Teach the puppy (LOOP-007): { ok, mastered, skills: [{ skill, name, subject, taught, items }], taught }. */
 export const fetchTeach = (lang) => journeyFetch(`/learn/teach?lang=${encodeURIComponent(lang || "en")}`);
 /** { ok, allRight, results, reviewed, taught: { count, need, helper, newlyHelper } }. */
-export const sendTeach = (skill, body) => journeyFetch(`/learn/teach/${encodeURIComponent(skill)}`, { method: "POST", body });
+export const sendTeach = (skill, body, lang) => journeyFetch(`/learn/teach/${encodeURIComponent(skill)}?lang=${encodeURIComponent(lang || "en")}`, { method: "POST", body });
 
 /** { puppy, loading, error, reload, set } for the signed-in learner. */
 export function usePuppy() {

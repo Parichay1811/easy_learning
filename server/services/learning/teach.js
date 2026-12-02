@@ -17,6 +17,7 @@
 //   judge(truths, marks)          pure: which marks were right
 //   offers(email, { lang })       GET /api/learn/teach
 //   teach(email, skill, marks)    POST /api/learn/teach/:skill
+const { reasonIn } = require('./reasons')
 const cfg = require('../../config/learning')
 const store = require('./store')
 const puppy = require('./puppy')
@@ -171,9 +172,19 @@ function buildLesson(list, seed, { items = T.items, wrong = T.wrong } = {}) {
 
 // Was one mark right? A right answer must be marked right; a wrong one marked wrong, with
 // its true reason. (The client has the same rule in puppy/teach.js for its kind replies.)
+// The reason may come in the reader's language or as the bank's English note (`note`).
 function markOk(truth, mark) {
   if (truth.right) return mark?.mark === 'right'
-  return mark?.mark === 'wrong' && norm(mark.reason) === norm(truth.reason)
+  return mark?.mark === 'wrong' && [truth.reason, truth.note].some((r) => r && norm(mark.reason) === norm(r))
+}
+
+// A lesson's reasons in the reader's language. Two notes that read the same once translated
+// would give two identical buttons, so the repeat is dropped (never the true reason).
+function inLanguage(item, lang) {
+  const reason = item.reason ? reasonIn(item.reason, lang) : null
+  const seen = new Set(reason ? [norm(reason)] : [])
+  const reasons = item.reasons.map((r) => reasonIn(r, lang)).filter((r) => (reason && norm(r) === norm(reason)) || (!seen.has(norm(r)) && seen.add(norm(r))))
+  return { ...item, reason, reasons }
 }
 
 // Pure: [{ q, right, reason, correct }] + [{ mark, reason }] -> { allRight, results }.
@@ -216,7 +227,8 @@ async function offers(email, { lang = 'en' } = {}) {
         list.push({ ...x, shown: applyQuestionTranslation({ ...x.q }, useLang) })
       }
     }
-    const items = buildLesson(list, `${e}|${row.skill}|${state.lessons || 0}`)
+    const built = buildLesson(list, `${e}|${row.skill}|${state.lessons || 0}`)
+    const items = built && built.map((item) => inLanguage(item, lang))
     if (items) skills.push({ skill: row.skill, name: catalog.name(row.skill, row.name), subject: row.subject, taught: taught.has(row.skill), items })
   }
   return { mastered: mastered.length, skills, taught: puppy.taughtView(state) }
@@ -251,7 +263,7 @@ async function recordReview(e, skill, { now, tz }) {
  * The truth is worked out again from the questions, so a mark can never be made right by
  * what the client sends. -> { skill, allRight, results, reviewed, taught }
  */
-async function teach(email, skill, marks, { now = new Date(), tz = 'UTC' } = {}) {
+async function teach(email, skill, marks, { now = new Date(), tz = 'UTC', lang = 'en' } = {}) {
   const e = String(email || '').toLowerCase()
   if (!e) throw new TeachError(401, 'Not signed in')
   const row = await store.getSkill(e, skill)
@@ -264,7 +276,7 @@ async function teach(email, skill, marks, { now = new Date(), tz = 'UTC' } = {})
     const right = m.answer === correctIndex(q)
     const w = right ? null : explainedWrongs(q).find((x) => x.index === m.answer)
     if (!right && !w) throw new TeachError(400, 'The puppy never gave that answer.', 'NOT_IN_LESSON')
-    truths.push({ q: String(q.id), right, reason: w?.insight || null, correct: correctIndex(q) })
+    truths.push({ q: String(q.id), right, reason: w ? reasonIn(w.insight, lang) : null, note: w?.insight || null, correct: correctIndex(q) })
   }
   const { allRight, results } = judge(truths, marks)
   if (!allRight) {

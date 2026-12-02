@@ -70,7 +70,7 @@ export default function TeachPuppy({ lesson, name, stage, onDone, onClose }) {
   const finish = async () => {
     setI(items.length);
     setFailed(false);
-    const r = await sendTeach(lesson.skill, marksBody(items, marks));
+    const r = await sendTeach(lesson.skill, marksBody(items, marks), i18n.language);
     if (r.ok) {
       setResult(r);
       if (r.allRight) sfx.levelUp?.();

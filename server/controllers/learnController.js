@@ -247,7 +247,7 @@ const getTeach = handle(async (req, res) => {
   res.json({ success: true, ...(await teachPuppy.offers(emailOf(req), { lang: lang.split('-')[0] || 'en' })) })
 })
 
-// POST /api/learn/teach/:skill { items: [{ q, module, answer, mark: 'right' | 'wrong', reason? }] } (one per item)
+// POST /api/learn/teach/:skill?lang= { items: [{ q, module, answer, mark: 'right' | 'wrong', reason? }] } (one per item)
 const postTeach = handle(async (req, res) => {
   const skill = String(req.params.skill || '')
   const items = req.body?.items
@@ -268,7 +268,9 @@ const postTeach = handle(async (req, res) => {
   }
   if (errors.length) return bad(res, errors)
   const marks = items.map((m) => ({ q: m.q, module: m.module, answer: m.answer, mark: m.mark, reason: typeof m.reason === 'string' ? m.reason : null }))
-  res.json({ success: true, ...(await teachPuppy.teach(emailOf(req), skill, marks, { tz: tzOf(req) })) })
+  const lang = langQuery(req.query, errors)
+  if (errors.length) return bad(res, errors)
+  res.json({ success: true, ...(await teachPuppy.teach(emailOf(req), skill, marks, { tz: tzOf(req), lang: lang.split('-')[0] || 'en' })) })
 })
 
 module.exports = {

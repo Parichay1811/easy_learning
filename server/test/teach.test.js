@@ -59,3 +59,20 @@ test('judge: a wrong answer needs "wrong" and its true reason; a right one needs
   assert.equal(judge(truths, [{ mark: 'wrong' }, { mark: 'wrong', reason: 'skipped one' }]).allRight, false)
   assert.equal(judge(truths, [{ mark: 'right' }, { mark: 'right' }]).allRight, false)
 })
+
+test('reasons in the reader\'s language: the language, else English, else the bank\'s note', () => {
+  const { reasonIn, keyOf } = require('../services/learning/reasons')
+  const source = require('../data/teach-reasons/source.json')
+  for (const [k, note] of Object.entries(source)) assert.equal(keyOf(note), k)
+  const note = 'not a note in the bank'
+  assert.equal(reasonIn(`  ${note} `, 'de'), note)
+  assert.equal(reasonIn(null, 'de'), null)
+  assert.equal(reasonIn(note, '../../etc'), note)
+})
+
+test('judge: the true reason counts in the reader\'s language or as the bank\'s note', () => {
+  const truth = { q: 'a', right: false, reason: 'Das zählt nicht', note: 'does not count', correct: 0 }
+  assert.equal(judge([truth], [{ mark: 'wrong', reason: 'Das zählt nicht' }]).allRight, true)
+  assert.equal(judge([truth], [{ mark: 'wrong', reason: 'does not count' }]).allRight, true)
+  assert.equal(judge([truth], [{ mark: 'wrong', reason: 'something else' }]).allRight, false)
+})
