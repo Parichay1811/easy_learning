@@ -80,6 +80,7 @@ async function modelsHolding(needles) {
 const QUESTION_BANKS = ['ListenEnglish', 'ListenMaths', 'ListenScience', 'ReadEnglish', 'ReadMaths', 'ReadScience', 'SpeakEnglish', 'SpeakMaths', 'SpeakScience', 'WriteEnglish', 'WriteMaths', 'WriteScience'].map((n) => `main.${n}`)
 const PLATFORM = [ // Learnigo's own settings and staff: never about a customer by email or id
   'main.Counter', 'main.SiteVisitDay', 'superadmin.Incident', 'superadmin.PlanOverride', 'superadmin.Staff', 'superadmin.StaffSession', 'superadmin.JobRun',
+  'superadmin.PlatformWeek', // weekly platform counts (OPS-008): numbers only, no email or id (platform-weeks.test.js checks)
 ]
 const LEARNER_ONLY = [ // keyed by a learner's email; no adult or school id in them
   'main.User', 'main.EmailCode', 'main.IdempotencyKey', 'main.LearnerDay', 'main.StudentAnswer', 'main.StudentRound', 'main.StudentActivity',

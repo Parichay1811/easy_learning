@@ -150,6 +150,7 @@ that kind of person, so a new collection cannot be forgotten.
 | `globalsettings` (GlobalSettings) | Platform settings (e.g. last health score per organisation) | key | Kept | Organisation: its entries removed |
 | `staffs`, `staffsessions` (Staff, StaffSession) | Learnigo staff and their console sessions | email | Staff: until removed; sessions TTL 30 days after expiry (already) | Not customers; not covered by customer erasure |
 | `jobruns` (superadmin JobRun) | Background job runs | job | TTL 30 days (already) | Counts only |
+| `platformweeks` (PlatformWeek) | Weekly return and learning figures for the console (OPS-008) | week | No limit (a row per week) | Counts only; no email or id |
 | `incidents`, `planoverrides` | Status page and plan catalogue | id | Kept | No customer data |
 
 ## Outside MongoDB
