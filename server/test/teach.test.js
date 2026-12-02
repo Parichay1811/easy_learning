@@ -76,3 +76,26 @@ test('judge: the true reason counts in the reader\'s language or as the bank\'s 
   assert.equal(judge([truth], [{ mark: 'wrong', reason: 'does not count' }]).allRight, true)
   assert.equal(judge([truth], [{ mark: 'wrong', reason: 'something else' }]).allRight, false)
 })
+
+test('every language has a child-friendly wording for every teaching reason', () => {
+  const fs = require('fs')
+  const path = require('path')
+  const dir = path.join(__dirname, '..', 'data', 'teach-reasons')
+  const keys = Object.keys(require('../data/teach-reasons/source.json')).sort()
+  const quoted = (s) => (s.match(/\{\{\w+\}\}/g) || []).sort()
+  for (const lang of 'en de es fr id it ja ko nl pt ru tr vi zh'.split(' ')) {
+    const words = JSON.parse(fs.readFileSync(path.join(dir, `${lang}.json`), 'utf8'))
+    assert.deepEqual(Object.keys(words).sort(), keys, `${lang}: not the same reasons`)
+    for (const [k, w] of Object.entries(words)) {
+      assert.ok(typeof w === 'string' && w.trim() && w.length <= 110, `${lang} ${k}: ${w}`)
+      assert.deepEqual(quoted(w), [], `${lang} ${k}: a placeholder in a reason`)
+    }
+  }
+  const { reasonIn } = require('../services/learning/reasons')
+  const [k, note] = Object.entries(require('../data/teach-reasons/source.json'))[0]
+  const de = JSON.parse(fs.readFileSync(path.join(dir, 'de.json'), 'utf8'))
+  const en = JSON.parse(fs.readFileSync(path.join(dir, 'en.json'), 'utf8'))
+  assert.equal(reasonIn(note, 'de'), de[k])
+  assert.equal(reasonIn(note, 'de-AT'), de[k])
+  assert.equal(reasonIn(note, 'xx'), en[k])
+})
