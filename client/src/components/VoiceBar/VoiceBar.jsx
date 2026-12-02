@@ -5,12 +5,14 @@ import { FaPause, FaPlay, FaStop, FaRedo, FaClosedCaptioning } from "react-icons
 import { pauseNarration, resumeNarration, stopNarration, replayNarration, canReplay } from "../../utils/narrator";
 import { usePrefs } from "../settings/usePrefs";
 import { useNarration, useHasVoiceBarHost } from "./useNarration";
+import ReadAlongText from "./ReadAlongText";
 import styles from "./VoiceBar.module.css";
 
 /**
  * The teacher's captions and voice controls, floating at the bottom of the
  * screen while she speaks: the sentence being said (when the Captions setting
- * is on), Pause / Resume, Stop, and Replay for a moment after she finishes.
+ * is on) with the word being said lit up (read-along: ReadAlongText), Pause /
+ * Resume, Stop, and Replay for a moment after she finishes.
  * Hidden on pages that show their own (the question card) and when `hidden`.
  *
  *   <VoiceBar />            // mounted once in App.jsx
@@ -33,7 +35,9 @@ export default function VoiceBar({ hidden = false }) {
           {captions ? (
             <p className={`${styles.caption} ${n.source === "none" ? styles.allWords : ""}`} aria-hidden="true">
               <FaClosedCaptioning className={styles.ccIcon} aria-hidden="true" />
-              <span>{n.sentence}</span>
+              {/* Read-along: the word being said lights up; tap one to hear it alone. */}
+              <ReadAlongText text={n.sentence} lang={n.lang || "en-US"} />
+
             </p>
           ) : null}
           {n.source === "none" && (

@@ -22,6 +22,7 @@ import { afterSplash } from "../Entry/splashSignal";
 import { holdClock } from "../settings/comfortEvents";
 import { langOfKey } from "../journey/words";
 import PictureMaths from "./PictureMaths";
+import ReadAlongText from "../VoiceBar/ReadAlongText";
 import {
   findSmallSum, spokenAnswers, buildChoices, micProblem, nextStrategy, supportStepShown, messageArgs, isHiddenAudio, seedOf, scriptOf, isFirstTry,
   warriorSpeech, heardWarriorAnswer,
@@ -750,6 +751,10 @@ export default function QuestionCard({ question, subject, module, onAnswered, on
   // When the clock runs out, the right answer is shown on the tiles too.
   const feedback = { result: widgetPhase, revealed: phase === "revealed" || phase === "timeup" };
   const isSpeaking = (text) => speaking.length > 2 && String(text || "").includes(speaking);
+  // Read-along: the card's words light up one by one as the teacher says them,
+  // a tapped word is said alone, and the Syllable dots setting splits English words.
+  const cardSpeechLang = speech.speechLangFor(cardLang);
+  const readAlong = (text, lang = cardSpeechLang) => <ReadAlongText text={text} lang={lang} />;
 
   const showHintBtn = !resolved && (hintsShown < hints.length || (question.worked_example && !showWorked && (hints.length === 0 || hintsShown >= hints.length)));
   const hintLabel = hintsShown === 0 && hints.length
@@ -902,12 +907,12 @@ export default function QuestionCard({ question, subject, module, onAnswered, on
     >
       <QuestionKeys onRead={readToMe} onHint={showHintBtn ? nextHint : null} />
       <div className={styles.stimulus}>
-        <p className={`${styles.instruction} ${isSpeaking(question.instruction) ? styles.speaking : ""}`}>{question.instruction}</p>
+        <p className={`${styles.instruction} ${isSpeaking(question.instruction) ? styles.speaking : ""}`}>{readAlong(question.instruction)}</p>
         <div className={styles.stimRow}>
           {question.image?.url
             ? <img className={styles.picture} src={question.image.url} alt={question.image.alt || ""} />
             : question.image?.emoji && <div className={styles.emoji} aria-hidden="true">{question.image.emoji}</div>}
-          {question.prompt && <p className={`${styles.promptBox} ${hasVisual ? "" : styles.promptWide} ${isSpeaking(question.prompt) ? styles.speaking : ""}`}>{question.prompt}</p>}
+          {question.prompt && <p className={`${styles.promptBox} ${hasVisual ? "" : styles.promptWide} ${isSpeaking(question.prompt) ? styles.speaking : ""}`}>{readAlong(question.prompt)}</p>}
         </div>
 
         <div className={styles.toolRow}>
@@ -948,7 +953,7 @@ export default function QuestionCard({ question, subject, module, onAnswered, on
 
         {/* The narration script as captions while it is read (Captions setting). */}
         {script && prefs.captions && scriptLine && !noVoice && (
-          <p className={styles.scriptCaption} data-script-caption="" aria-hidden="true">{scriptLine}</p>
+          <p className={styles.scriptCaption} data-script-caption="" aria-hidden="true">{readAlong(scriptLine, speech.speechLangFor(script.lang))}</p>
         )}
         {noVoice && (
           <div className={styles.noVoice} role="status" data-no-voice="">
@@ -978,14 +983,14 @@ export default function QuestionCard({ question, subject, module, onAnswered, on
                   exit={{ opacity: 0, scale: 0.9 }}
                   transition={{ type: "spring", stiffness: 420, damping: 22 }}
                 >
-                  {hints.length > 1 && <span className={styles.hintNum}>{i + 1}</span>} {h}
+                  {hints.length > 1 && <span className={styles.hintNum}>{i + 1}</span>} {readAlong(h)}
                 </FramerMotion.motion.p>
               ))}
             </AnimatePresence>
             {showPictures && sum && <PictureMaths sum={pictureCaption ? { ...sum, result: "?" } : sum} seed={seedOf(question.id)} />}
             {showWorked && question.worked_example && (
               <p className={`${styles.workedBubble} ${isSpeaking(question.worked_example) ? styles.speaking : ""}`}>
-                <FaChalkboardTeacher aria-hidden="true" /> {question.worked_example}
+                <FaChalkboardTeacher aria-hidden="true" /> {readAlong(question.worked_example)}
               </p>
             )}
           </div>

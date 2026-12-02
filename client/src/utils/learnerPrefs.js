@@ -27,6 +27,9 @@ export const PREF_FIELDS = [
   { key: "font", group: "reading", type: "choice", options: ["default", "readable", "dyslexic"], def: "default" },
   { key: "textScale", group: "reading", type: "range", min: 1, max: 1.5, step: 0.1, def: 1 },
   { key: "spacing", group: "reading", type: "choice", options: ["normal", "wide"], def: "normal" },
+  // A light dot between the syllables of English words in captions and
+  // questions (utils/readAlong.js syllables; other languages are left whole).
+  { key: "syllables", group: "reading", type: "bool", def: false },
   { key: "contrast", group: "reading", type: "choice", options: ["normal", "high"], def: "normal" },
   // Movement and focus
   { key: "motion", group: "focus", type: "choice", options: ["system", "full", "reduced"], def: "system" },
