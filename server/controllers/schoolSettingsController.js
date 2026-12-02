@@ -11,7 +11,7 @@ const { getOrgPolicy, DEFAULTS } = require('../utils/orgPolicy')
 const { entitlementsFor } = require('../utils/entitlements')
 const { seatInfo } = require('../utils/seats')
 const { startsWith } = require('../utils/regex')
-const { audit, digest } = require('../utils/audit')
+const { audit, contentOk } = require('../utils/audit')
 const { validId } = require('../utils/orgUnits')
 const { getQuestionModel } = require('../utils/questionModels')
 const { PLANS } = require('../config/plans')
@@ -202,13 +202,14 @@ function auditFilter(req) {
   return f
 }
 
-// Each event's own hash must match its contents, and the event it points back to
-// must exist (it may belong to another school, so only its existence is checked).
+// Each event's own hash must match its contents (an event redacted by an erasure is taken
+// at its stored hash, utils/audit.js contentOk), and the event it points back to must
+// exist (it may belong to another school, so only its existence is checked).
 async function verifyOrgEvents(events) {
-  const okHash = events.filter((e) => e.hash === digest(e, e.prevHash))
+  const okHash = events.filter(contentOk)
   const prev = [...new Set(events.map((e) => e.prevHash).filter(Boolean))]
   const found = new Set((await AuditEvent.find({ hash: { $in: prev } }).select('hash').lean()).map((e) => e.hash))
-  const broken = events.filter((e) => e.hash !== digest(e, e.prevHash) || (e.prevHash && !found.has(e.prevHash)))
+  const broken = events.filter((e) => !contentOk(e) || (e.prevHash && !found.has(e.prevHash)))
   return { checked: events.length, intact: broken.length === 0, hashOk: okHash.length, broken: broken.map((e) => String(e._id)).slice(0, 20) }
 }
 
