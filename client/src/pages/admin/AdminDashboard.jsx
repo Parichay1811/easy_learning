@@ -548,6 +548,10 @@ const AdminDashboard = () => {
     { key: "status", label: "Status", type: "select", options: STATUS_OPTIONS },
   ];
 
+  // Defined before the field lists: they use it (a use before this line throws and
+  // took the whole admin dashboard down).
+  const T = (k, d, o) => t(`adminClassic.${k}`, { defaultValue: d, ...o });
+
   const studentFields = [
     { key: "name", label: "Full Name", required: true, minLength: 2, maxLength: 100 },
     { key: "email", label: "Email", type: "email", hint: T("students.emailChangeHint", "A new email gets a new invitation. Until it is accepted you don't see this student's progress.") },
@@ -564,7 +568,6 @@ const AdminDashboard = () => {
   ];
 
 
-  const T = (k, d, o) => t(`adminClassic.${k}`, { defaultValue: d, ...o });
   const nav = NAV.map((n) => ({
     key: n.key,
     group: T(`group.${n.group}`, GROUPS[n.group]),
