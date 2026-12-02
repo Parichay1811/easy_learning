@@ -12,6 +12,7 @@ import { installUiSounds, navSoundWithin, sfx } from "./utils/sounds";
 import { notePath } from "./utils/navMemory";
 import { countVisit } from "./seo/visits";
 import { lazyPage, preloadElement } from "./utils/lazyPage";
+import { PlayPage, PlayCamera } from "./play/pages";
 import { saveData } from "./utils/useLiteMode";
 import ErrorBoundary from "./components/ErrorBoundary/ErrorBoundary";
 
@@ -115,6 +116,9 @@ const ROUTES = (
   <>
     <Route path="/" element={<SignedInGate><RoleSelect /></SignedInGate>} />
     <Route path="/home" element={<Home />} />
+    {/* "Play now": a short round with no account, nothing sent (LOOP-006, client/src/play). */}
+    <Route path="/play" element={<PlayPage />} />
+    <Route path="/play/camera" element={<PlayCamera />} />
     <Route path="/subject/:subject" element={<SubjectPage />} />
     <Route path="/module/listen/:subject" element={<ListenModule />} />
     <Route path="/module/read/:subject" element={<ReadModule />} />
@@ -338,9 +342,11 @@ function AppLayout() {
   // scroll, and a navbar above it would be a target a child reaches into by
   // accident. The Camera Games hub is just a menu, so it keeps the normal
   // site header and background like any other page.
-  const isAR = location.pathname.startsWith("/games/ar/");
+  // The demo's camera game (/play/camera) is a camera session like the others.
+  const isAR = location.pathname.startsWith("/games/ar/") || location.pathname === "/play/camera";
+  const isPlay = location.pathname === "/play";
   const isSchool = location.pathname.startsWith("/admin-school");
-  const hideNavbar = isAR || isSchool || ["/", "/login", "/admin-login", "/superadmin-login", "/teacher-login", "/parent-login", "/admin-dashboard", "/superadmin-dashboard", "/superadmin-classic", "/view-as", "/teacher-dashboard", "/parent-dashboard", "/teach", "/parent/report"].includes(location.pathname)
+  const hideNavbar = isAR || isPlay || isSchool || ["/", "/login", "/admin-login", "/superadmin-login", "/teacher-login", "/parent-login", "/admin-dashboard", "/superadmin-dashboard", "/superadmin-classic", "/view-as", "/teacher-dashboard", "/parent-dashboard", "/teach", "/parent/report"].includes(location.pathname)
     || location.pathname.startsWith("/join/") || location.pathname.startsWith("/tutor/") || location.pathname.startsWith("/shared-report/")
     || location.pathname.startsWith("/teacher/tests") || location.pathname.startsWith("/test/");
   // Every page a logged-in student can reach — Home, About Us, Contact Us, the
@@ -350,7 +356,7 @@ function AppLayout() {
   // gate and every login page draw their own meadow scene (components/Entry) instead, and an active
   // camera session (gameplay or Insights) owns the whole viewport with its own
   // background.
-  const hideBackground3D = isAR || isSchool || [
+  const hideBackground3D = isAR || isPlay || isSchool || [
     "/", "/home", "/about-us", "/contact-us", "/faq", "/policy", "/terms-and-conditions",
     "/login", "/admin-login", "/superadmin-login", "/teacher-login", "/parent-login",
     "/games", "/games/ar", "/dashboard", "/discovery", "/ai-teacher", "/together", "/shorts", "/parent-dashboard", "/parent/report",
@@ -363,7 +369,8 @@ function AppLayout() {
 
   // The live companion and butterflies (companion/): on learner and public pages; off on
   // staff tools and while a camera game runs (the camera and its tracking need the device).
-  const companionOff = isAR || isSchool || location.pathname.startsWith("/teacher") || location.pathname.startsWith("/superadmin")
+  // Not on "Play now" either: its panels are small on a phone and the flying puppy covered them.
+  const companionOff = isAR || isPlay || isSchool || location.pathname.startsWith("/teacher") || location.pathname.startsWith("/superadmin")
     || ["/admin-dashboard", "/admin-login", "/view-as", "/status", "/shorts"].includes(location.pathname) || location.pathname.startsWith("/dev/");
 
   return (

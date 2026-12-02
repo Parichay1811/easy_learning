@@ -94,7 +94,9 @@ function cameraHelpFor(t, code) {
   }
 }
 
-export default function ARStage({ game, onExit, onNext, level: requestedLevel = null }) {
+// `demo`: the "Play now" round without an account (client/src/play): the round is
+// not kept for upload and there is no Progress button. `exitLabel` names the way out.
+export default function ARStage({ game, onExit, onNext, level: requestedLevel = null, demo = false, exitLabel = null }) {
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const wrapRef = useRef(null)
@@ -486,6 +488,7 @@ export default function ARStage({ game, onExit, onNext, level: requestedLevel = 
       difficulty: diff,
       level: opened.journey ? opened.level : null,
       promptStage: nextTargetFor(game)?.promptStage || 'A',
+      localOnly: demo,
     })
     recorderRef.current = recorder
     const api = makeApi(recorder, clock, particles)
@@ -541,7 +544,7 @@ export default function ARStage({ game, onExit, onNext, level: requestedLevel = 
     }
     tick()
     return off
-  }, [game, makeApi, beginPlay]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [game, makeApi, beginPlay, demo]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── pause / resume / restart ───────────────────────────────────────────────
   const doPause = useCallback(() => {
@@ -595,6 +598,7 @@ export default function ARStage({ game, onExit, onNext, level: requestedLevel = 
       difficulty: module.difficultySnapshot?.() || null,
       level: opened.journey ? opened.level : null,
       promptStage: nextTargetFor(game)?.promptStage || 'A',
+      localOnly: demo,
     })
     recorderRef.current = recorder
     module._api = makeApi(recorder, newClock, particlesRef.current)
@@ -603,7 +607,7 @@ export default function ARStage({ game, onExit, onNext, level: requestedLevel = 
     setHud({ trial: 0, total: 0, score: 0, streak: 0, promptStage: 'A', step: null })
     bannerRef.current = null
     beginPlay()
-  }, [game, makeApi, beginPlay])
+  }, [game, makeApi, beginPlay, demo])
 
   /** Replays or advances to a specific level. Used by the pips and by results. */
   const playLevel = useCallback(
@@ -906,7 +910,7 @@ export default function ARStage({ game, onExit, onNext, level: requestedLevel = 
                 <FaCog /> {t('ar.stage.settings', 'Settings')}
               </button>
               <button className={styles.ghostBtn} onClick={exit}>
-                <FaArrowLeft /> {t('ar.stage.games', 'Games')}
+                <FaArrowLeft /> {exitLabel || t('ar.stage.games', 'Games')}
               </button>
             </div>
           </div>
@@ -923,7 +927,8 @@ export default function ARStage({ game, onExit, onNext, level: requestedLevel = 
           onPlayLevel={playLevel}
           onExit={exit}
           onNext={onNext}
-          onInsights={() => {
+          exitLabel={exitLabel}
+          onInsights={demo ? null : () => {
             trackerRef.current?.stop()
             navigate('/games/ar/insights')
           }}
@@ -952,7 +957,7 @@ export default function ARStage({ game, onExit, onNext, level: requestedLevel = 
  * numbers underneath. Neither ever sees a single mixed score as the headline,
  * and nothing on this screen rewards being fast.
  */
-function Results({ result, progress, pinned, onAgain, onPlayLevel, onExit, onNext, onInsights }) {
+function Results({ result, progress, pinned, onAgain, onPlayLevel, onExit, onNext, onInsights, exitLabel }) {
   const { t } = useTranslation()
   const [showDetail, setShowDetail] = useState(false)
   const s = result.session.summary || {}
@@ -1127,11 +1132,13 @@ function Results({ result, progress, pinned, onAgain, onPlayLevel, onExit, onNex
             </button>
           )}
           <button className={styles.ghostBtn} onClick={onExit}>
-            <FaArrowLeft /> {t('ar.stage.games', 'Games')}
+            <FaArrowLeft /> {exitLabel || t('ar.stage.games', 'Games')}
           </button>
-          <button className={styles.ghostBtn} onClick={onInsights}>
-            <FaChartLine /> {t('ar.stage.progress', 'Progress')}
-          </button>
+          {onInsights && (
+            <button className={styles.ghostBtn} onClick={onInsights}>
+              <FaChartLine /> {t('ar.stage.progress', 'Progress')}
+            </button>
+          )}
         </div>
       </div>
     </div>

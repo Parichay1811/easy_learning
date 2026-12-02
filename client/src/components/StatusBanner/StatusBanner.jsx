@@ -1,5 +1,5 @@
 // Site-wide maintenance / incident banner (SUP-043). Reads the public
-// GET /api/status every 5 minutes; a person can hide one banner (remembered
+// GET /api/status every 5 minutes (not during the "Play now" demo); a person can hide one banner (remembered
 // per incident in this browser). Links to the public status page.
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
@@ -16,7 +16,11 @@ export default function StatusBanner() {
   const [banner, setBanner] = useState(null);
   const [hidden, setHidden] = useState(() => { try { return localStorage.getItem(HIDDEN) || ""; } catch { return ""; } });
 
+  // The "Play now" demo (/play, LOOP-006) sends nothing at all: not even this read.
+  // It is read when the visitor leaves the demo.
+  const inDemo = location.pathname === "/play" || location.pathname.startsWith("/play/");
   useEffect(() => {
+    if (inDemo) return undefined;
     let alive = true;
     const load = async () => {
       try {
@@ -28,7 +32,7 @@ export default function StatusBanner() {
     load();
     const id = setInterval(() => { if (!document.hidden) load(); }, 5 * 60_000);
     return () => { alive = false; clearInterval(id); };
-  }, []);
+  }, [inDemo]);
   // Fixed at the top (under a "view as" bar, if any): the navbar and page move down by its height.
   const slotRef = useBannerSlot("status");
 

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { signInWithGoogle } from "../firebase/auth";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useAdminAuth } from "../context/AdminAuthContext";
 import EntryShell, { GoogleButton, EntryError } from "../components/Entry/EntryShell";
 import { sfx, haptic } from "../utils/sounds";
@@ -15,6 +15,8 @@ const ParentLogin = () => {
   const navigate = useNavigate();
   const { t } = useTranslation();
   const { parentGoogleSignIn } = useAdminAuth();
+  // From the end of "Play now" (/play): a child just played and asked to keep their stars.
+  const fromPlay = new URLSearchParams(useLocation().search).get("from") === "play";
   // A co-guardian invite link (/parent-login?invite=…) is kept until sign-in; the dashboard accepts it.
   useEffect(() => {
     try {
@@ -54,7 +56,9 @@ const ParentLogin = () => {
       welcome={t("entry.parent.welcome", "Welcome, parents and carers")}
       title={t("entry.parent.title", "Parent sign in")}
       subtitle={t("entry.parent.subtitle", "Follow your child's learning, all in one place.")}
-      tip={t("entry.parent.tip", "After signing in, add your child: make them a picture sign-in, or link the account they already use.")}
+      tip={fromPlay
+        ? t("entry.parent.fromPlay", "Your child just played a quick game. Sign in, then add your child: make them a picture sign-in, so the stars they earn are kept.")
+        : t("entry.parent.tip", "After signing in, add your child: make them a picture sign-in, or link the account they already use.")}
       error={error}
       footer={(
         <p className={e.note}>

@@ -210,8 +210,16 @@ function fetchClip(text, lang, speed, signal, waitMs, priority = "live") {
   });
 }
 
+// The "Play now" demo (client/src/play) sends nothing to the server, not even the
+// words to be read: while it runs, only this device's own voice speaks.
+let deviceVoiceOnly = false;
+/** true: never ask the server for the voice (the browser's voice, or captions only). */
+export function setDeviceVoiceOnly(on) {
+  deviceVoiceOnly = Boolean(on);
+}
+
 function serverUsable(lang) {
-  return Date.now() >= serverDownUntil && SERVER_LANGS.has(lang) && !noServerLang.has(lang) && Boolean(player());
+  return !deviceVoiceOnly && Date.now() >= serverDownUntil && SERVER_LANGS.has(lang) && !noServerLang.has(lang) && Boolean(player());
 }
 
 // A failure the next try will not fix: the language has no server voice (422),
