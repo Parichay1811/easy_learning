@@ -8,7 +8,6 @@ export const NOT_HEARD = "Sorry, I didn't catch that. Could you say it again?";
 export const STOPPED = "Okay, I'll wait. Ask me anything.";
 export const GO_AHEAD = 'Go ahead, ask me anything.';
 export const MISS = "I don't have a lesson on that yet, so I've added it to my list for the team. Try asking me about another topic.";
-export const ANOTHER = 'Ask me anything else, or say test me.';
 export const OFFER = 'Say test me if you want some practice questions.';
 export const FRAGMENT = 'Mm-hm?';
 

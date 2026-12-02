@@ -1,7 +1,7 @@
 // The teacher's feedback lines: variety, names, tiers, and every language file.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync, existsSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 import { makePickers, setFeedbackForTest, tierOf, nextKind, firstNameOf, baseLang } from "./feedbackLines.js";
 
 const LOCALES = new URL("../../public/locales/", import.meta.url).pathname;
@@ -73,7 +73,6 @@ test("small helpers", () => {
   assert.equal(baseLang("xx"), "en");
 });
 
-const COUNTS = { correct: 50, wrong: 50 };
 const BANNED = /\b(wrong|stupid|dumb|failed|genius|you always|as usual|on a roll)\b/i; // English file only: the translators' brief covers the rest
 
 for (const lang of LANGS) {

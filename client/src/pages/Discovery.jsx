@@ -10,7 +10,7 @@ import ProgressBar from "../components/ProgressBar/ProgressBar";
 import Mascot from "../components/Mascot/Mascot";
 import { ComfortSettingsButton } from "../components/settings/ComfortSettings";
 import GrowthToast from "../components/journey/GrowthToast";
-import { journeyFetch, signedIn, markDiscoveryDone } from "../components/journey/journeyApi";
+import { journeyFetch, signedIn } from "../components/journey/journeyApi";
 import { SUBJECTS, MODULES, SOURCES, subjectLabel } from "../components/journey/words";
 import { adventureTag, reportStop } from "../components/adventure/adventureApi";
 import { useVoiceBarHost } from "../components/VoiceBar/useNarration";
@@ -159,7 +159,6 @@ export default function Discovery() {
       const got = Array.isArray(learn?.achievements) ? learn.achievements.filter((a) => a && a.id) : [];
       if (got.length) setBadges((list) => [...list, ...got.filter((b) => !list.some((x) => x.id === b.id))]);
     });
-    if (!challenge) markDiscoveryDone(q.id, round.date || undefined);
   };
 
   const next = () => {

@@ -13,14 +13,12 @@
 //   pending()          -> how many are waiting for the signed-in learner
 //   onChange(fn)       -> fn(pending) whenever that changes; returns an unsubscribe
 //   flush()            -> try to send everything now
+import { studentToken as token } from "./authHeaders.js";
+
 const BASE = import.meta.env?.VITE_API_BASE_URL || "/api";
 const PREFIX = "learnigo_outbox_";
 const MAX = 2000; // beyond this the oldest wait is dropped (weeks of answers, offline)
 const RETRY_MS = 30_000;
-
-function token() {
-  try { return localStorage.getItem("jwt_token") || localStorage.getItem("firebase_jwt") || ""; } catch { return ""; }
-}
 
 // A short tag for the signed-in learner (from the token's id or email), never the email itself.
 function learner() {

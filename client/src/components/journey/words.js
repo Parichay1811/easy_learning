@@ -3,16 +3,12 @@
 // language with t(key, { defaultValue: text, ...params }), naming skills,
 // subjects and modules in that language too.
 import i18next from "i18next";
-import {
-  FaPlay, FaRedo, FaHandsHelping, FaSeedling, FaMountain, FaLightbulb, FaCompass,
-} from "react-icons/fa";
 
 export const SUBJECTS = ["english", "maths", "science"];
 export const MODULES = ["listen", "read", "write", "speak"];
 
 const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : "");
 export const subjectLabel = (t, key) => (key ? t(`subjectPage.${key}.label`, { defaultValue: cap(key) }) : "");
-export const moduleLabel = (t, key) => (key ? t(`subjectPage.modules.${key}.label`, { defaultValue: cap(key) }) : "");
 export const skillLabel = (t, id, name) => (id ? t(`skills.${id}`, { defaultValue: name || id }) : name || "");
 
 // How the engine names a module and a teaching approach in its sentences.
@@ -103,18 +99,6 @@ function baseHref(action, kind) {
   const q = qs.toString();
   return module ? `/module/${module}/${subject}${q ? `?${q}` : ""}` : `/subject/${subject}`;
 }
-
-// What each kind of "next" looks like (icon, colours from the dashboard tokens).
-export const KIND_META = {
-  continue: { Icon: FaPlay, bg: "var(--d-coral-soft)", fg: "var(--d-coral-ink)" },
-  review: { Icon: FaRedo, bg: "var(--d-sky-soft)", fg: "var(--d-sky-ink)" },
-  support: { Icon: FaHandsHelping, bg: "var(--d-teal-soft)", fg: "var(--d-teal-ink)" },
-  next: { Icon: FaSeedling, bg: "var(--d-grass-soft)", fg: "var(--d-grass-ink)" },
-  challenge: { Icon: FaMountain, bg: "var(--d-grape-soft)", fg: "var(--d-grape-ink)" },
-  discovery: { Icon: FaLightbulb, bg: "var(--d-sun-soft)", fg: "var(--d-sun-ink)" },
-  explore: { Icon: FaCompass, bg: "var(--d-berry-soft)", fg: "var(--d-berry-ink)" },
-};
-export const kindMeta = (kind) => KIND_META[kind] || KIND_META.next;
 
 // The default title of each kind (the server's own title wins).
 export function kindTitle(t, kind) {

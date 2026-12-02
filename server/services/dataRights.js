@@ -5,7 +5,7 @@
 //   exportLearner(email)                 -> a JSON-able object (no secrets, no hashes)
 //   requestDeletion({ email, name, by, subjectType, subjectId }) -> DataRequest (kind 'delete', pending, dueAt +30 d)
 //   cancelDeletion(id, by)               -> while still pending
-//   approveRequest(id, by) / rejectRequest(id, by, note)  (super admin queue, SUP-060)
+//   (the super admin queue, SUP-060, approves and rejects: controllers/superadmin/supportController.js)
 //   runDueDeletions(now)                 -> erases everyone whose approved request is due
 //   eraseSubject(request)                -> the right cascade for the request's subjectType
 //   eraseLearner(email)                  -> the learner cascade itself; returns counts
@@ -260,23 +260,6 @@ async function cancelDeletion(id, byId) {
   return r
 }
 
-async function approveRequest(id, by) {
-  const r = await DataRequest.findOne({ _id: id, status: 'pending' })
-  if (!r) return null
-  if (r.kind === 'export') { r.status = 'done'; r.resolvedAt = new Date() } else r.status = 'processing'
-  r.resolvedBy = String(by || '')
-  await r.save()
-  return r
-}
-
-async function rejectRequest(id, by, note = '') {
-  const r = await DataRequest.findOne({ _id: id, status: { $in: ['pending', 'processing'] } })
-  if (!r) return null
-  r.status = 'rejected'; r.resolvedAt = new Date(); r.resolvedBy = String(by || ''); if (note) r.note = String(note).slice(0, 500)
-  await r.save()
-  return r
-}
-
 // The cascade a delete request asks for (requests made before subjectType existed are learners).
 function eraseSubject(r) {
   const accounts = require('./erasure/accounts')
@@ -309,4 +292,4 @@ async function runDueDeletions(now = new Date()) {
   return done
 }
 
-module.exports = { GRACE_DAYS, exportLearner, countLearner, eraseLearner, eraseSubject, requestDeletion, cancelDeletion, approveRequest, rejectRequest, runDueDeletions }
+module.exports = { GRACE_DAYS, exportLearner, countLearner, eraseLearner, eraseSubject, requestDeletion, cancelDeletion, runDueDeletions }

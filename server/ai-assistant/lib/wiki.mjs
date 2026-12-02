@@ -6,7 +6,6 @@
 // here, and a file not on Commons (a non-free image) is never shown.
 // Results are cached on disk for a month: one lookup per question, not per
 // student.
-import fs from 'node:fs';
 import path from 'node:path';
 import { readJson, writeWhole, prune } from './files.mjs';
 

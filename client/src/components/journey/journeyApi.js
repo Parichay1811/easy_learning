@@ -68,14 +68,11 @@ function loadAll(key, lang, calm) {
     journeyFetch(`/learn/welcome${q}${calm ? "&calm=1" : ""}`),
     journeyFetch(`/learn/next${q}`),
     journeyFetch("/learn/journey"),
-    journeyFetch(`/learn/discovery${q}`),
-  ]).then(([w, n, j, d]) => {
+  ]).then(([w, n, j]) => {
     const data = {
       welcome: w.ok && w.message ? w : null,
       next: n.ok && Array.isArray(n.items) ? n : null,
       journey: j.ok ? j : null,
-      // { item, date, answered }: `answered` = today's one is done (a calm "see you tomorrow").
-      discovery: d.ok && d.item ? d : null,
     };
     cache.set(key, data);
     return data;
@@ -86,8 +83,8 @@ function loadAll(key, lang, calm) {
 
 /**
  * The Today hub's data:
- *   { welcome, next, journey, discovery, loading, available, reload }
- * welcome / next / journey / discovery are the endpoint's JSON or null.
+ *   { welcome, next, journey, loading, available, reload }
+ * welcome / next / journey are the endpoint's JSON or null.
  * `available` is false while loading and when the server has neither a
  * welcome nor a "What next?" (an older server): the page shows its old view.
  */
@@ -112,30 +109,8 @@ export function useJourney({ enabled = true, lang = "en", calm = false } = {}) {
     welcome: data?.welcome || null,
     next: data?.next || null,
     journey: data?.journey || null,
-    discovery: data?.discovery || null,
     loading,
     available: Boolean(data && (data.welcome || data.next)),
     reload,
   };
-}
-
-/** Today's date as the server counts it for the discovery (local YYYY-MM-DD). */
-export function todayKey(now = new Date()) {
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-}
-
-// "Done today" for the discovery, remembered on this device (the server also
-// stops offering an item answered in the last 7 days).
-const DONE_KEY = "journey_discovery_done";
-export function discoveryDone(date = todayKey()) {
-  try { return JSON.parse(localStorage.getItem(DONE_KEY) || "{}")[`${who()}|${date}`] || null; } catch { return null; }
-}
-export function markDiscoveryDone(id, date = todayKey()) {
-  try {
-    const all = JSON.parse(localStorage.getItem(DONE_KEY) || "{}");
-    all[`${who()}|${date}`] = id || true;
-    // Keep only the last few days.
-    const keys = Object.keys(all).sort().slice(-14);
-    localStorage.setItem(DONE_KEY, JSON.stringify(Object.fromEntries(keys.map((k) => [k, all[k]]))));
-  } catch { /* storage off: the card just offers it again */ }
 }

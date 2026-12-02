@@ -115,7 +115,6 @@ export default function OverviewTab(props) {
       journey={journey}
       classic={classic}
       achievements={props.achievements}
-      displayName={props.displayName}
       now={props.now}
       onGoTab={props.onGoTab}
     />

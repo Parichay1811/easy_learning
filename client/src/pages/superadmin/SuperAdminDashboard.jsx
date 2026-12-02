@@ -4,13 +4,12 @@ import {
   FaCrown, FaBuilding, FaUsers, FaCheckCircle, FaTimesCircle,
   FaClock, FaChartBar, FaCog, FaSignOutAlt, FaTachometerAlt,
   FaGlobe, FaThumbsUp, FaThumbsDown, FaSearch, FaChalkboardTeacher,
-  FaUserGraduate, FaChartLine, FaEnvelopeOpenText, FaComments,
+  FaChartLine, FaEnvelopeOpenText, FaComments,
 } from "react-icons/fa";
 import { MdClose, MdInsights, MdMenu } from "react-icons/md";
 import { useAdminAuth } from "../../context/AdminAuthContext";
 import { designationLabel } from "../../utils/designations";
 import StudentDashboardViewer from "../../components/StudentDashboardViewer/StudentDashboardViewer";
-import DataTable from "../../components/Admin/DataTable";
 import styles from "./SuperAdminDashboard.module.css";
 
 const API = (import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api").replace(/\/api\/?$/, "");

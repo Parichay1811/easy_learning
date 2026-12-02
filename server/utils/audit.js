@@ -49,7 +49,4 @@ async function write(req, action, { targetType = '', targetId = '', orgId = '', 
 // taken at its stored hash: its links to its neighbours are still checked.
 const contentOk = (e) => Boolean(e.redactedAt) || e.hash === digest(e, e.prevHash)
 
-// True when the chain from `events` (oldest first) is intact.
-const verifyChain = (events) => events.every((e, i) => contentOk(e) && (i === 0 || e.prevHash === events[i - 1].hash))
-
-module.exports = { audit, verifyChain, digest, contentOk }
+module.exports = { audit, digest, contentOk }
