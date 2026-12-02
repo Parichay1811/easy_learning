@@ -440,7 +440,7 @@ function ModuleRound({ module, warriorSeconds = 30, icon, accent = "#6c63ff", lo
         )}
       </AnimatePresence>
       {!roundDone && <Momentum streak={streak} />}
-      {breakKind && !roundDone && <BreakCard kind={breakKind} onDone={() => setBreakKind(null)} />}
+      {breakKind && !roundDone && <BreakCard kind={breakKind} last={answered && idx >= data.length - 1} onDone={() => setBreakKind(null)} />}
     </>
   );
 }
