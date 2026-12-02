@@ -10,6 +10,7 @@ const QUB = require('../models/superadmin/QuestionUploadBatch')
 const { getOrgPolicy, DEFAULTS } = require('../utils/orgPolicy')
 const { entitlementsFor } = require('../utils/entitlements')
 const { seatInfo } = require('../utils/seats')
+const { startsWith } = require('../utils/regex')
 const { audit, digest } = require('../utils/audit')
 const { validId } = require('../utils/orgUnits')
 const { getQuestionModel } = require('../utils/questionModels')
@@ -192,7 +193,7 @@ const recordConsent = h(async (req) => {
 
 function auditFilter(req) {
   const f = { orgId: String(req.org._id) }
-  if (req.query.action) f.action = { $regex: `^${String(req.query.action).replace(/[^a-z_.]/gi, '')}` }
+  if (req.query.action) f.action = startsWith(String(req.query.action).replace(/[^a-z_.]/gi, ''))
   if (req.query.actor) f.actorEmail = String(req.query.actor).toLowerCase().slice(0, 120)
   const at = {}
   if (/^\d{4}-\d{2}-\d{2}$/.test(req.query.from || '')) at.$gte = new Date(`${req.query.from}T00:00:00Z`)

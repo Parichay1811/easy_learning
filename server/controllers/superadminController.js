@@ -8,6 +8,7 @@ const ContactMessage = require('../models/ContactMessage')
 const { getPerformanceForEmail } = require('../utils/performance')
 const { audit } = require('../utils/audit')
 const { clear } = require('../utils/ttlCache')
+const { containsText } = require('../utils/regex')
 
 // ── Organizations ─────────────────────────────────────────────────────────────
 
@@ -111,7 +112,8 @@ const getOrgStudents = async (req, res) => {
     if (!saOrg || !saOrg.adminOrgId) return res.json({ success: true, students: [] })
 
     const filter = { orgId: saOrg.adminOrgId }
-    if (req.query.search) filter.name = { $regex: req.query.search.trim(), $options: 'i' }
+    const search = containsText(req.query.search)
+    if (search) filter.name = search
     const students = await Student.find(filter).sort({ createdAt: -1 })
     res.json({ success: true, students })
   } catch (err) {
@@ -125,7 +127,8 @@ const getOrgTutors = async (req, res) => {
     if (!saOrg || !saOrg.adminOrgId) return res.json({ success: true, tutors: [] })
 
     const filter = { orgId: saOrg.adminOrgId }
-    if (req.query.search) filter.name = { $regex: req.query.search.trim(), $options: 'i' }
+    const search = containsText(req.query.search)
+    if (search) filter.name = search
     const tutors = await Tutor.find(filter).sort({ createdAt: -1 })
     res.json({ success: true, tutors })
   } catch (err) {

@@ -125,7 +125,7 @@ export default function Discovery() {
     const xp = correct ? (q.points || 10) : 0;
     const at = idx;
     const tally = tallyRef.current;
-    dispatch(logDashboardSession({ kind: "answer", module, subject, durationMinutes: minutesSince(tally.questionStart, 3), xpEarned: xp, score: correct ? 100 : 0, startTime: new Date(tally.questionStart || nowMs()).toISOString() }));
+    dispatch(logDashboardSession({ kind: "answer", questionId: q.id, module, subject, durationMinutes: minutesSince(tally.questionStart, 3), xpEarned: xp, score: correct ? 100 : 0, startTime: new Date(tally.questionStart || nowMs()).toISOString() }));
     tally.xp += xp;
     if (correct) tally.stars += 1;
     dispatch(logDashboardAnswer({

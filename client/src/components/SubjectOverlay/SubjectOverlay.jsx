@@ -12,6 +12,7 @@ import { SUBJECT_ICON_IMAGES } from "../../data/subjectIcons";
 import { needsPlacement } from "../Placement/placementApi";
 import { useGuide } from "../guide/useGuide";
 import { nudgeGuide } from "../guide/nudge";
+import { studentToken } from "../../utils/authHeaders";
 import {
   FaHeadphones, FaBookOpen, FaPencilAlt, FaMicrophone,
   FaStar, FaRegStar, FaTimes, FaPlay,
@@ -121,7 +122,7 @@ const SubjectOverlay = ({ subject, onClose }) => {
   const reduce = useCalmMotion();
 
   useEffect(() => {
-    if (localStorage.getItem("jwt_token")) dispatch(fetchModuleStars());
+    if (studentToken()) dispatch(fetchModuleStars());
   }, [dispatch]);
 
   // Lock background scroll and allow Escape to close while the overlay is open

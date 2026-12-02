@@ -66,6 +66,9 @@ jobs:
         working-directory: client
       - run: npm run lint
         working-directory: client
+      # The client's unit tests (every src/**/*.test.mjs, plain node --test: no browser needed).
+      - run: npm test
+        working-directory: client
       - run: npm run build
         working-directory: client
         env:

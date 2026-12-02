@@ -302,8 +302,9 @@ export function useQuestionRound({ module, subject, warriorSeconds: baseSeconds 
     const correct = Boolean(o.correct);
     const xp = correct ? (q?.points || 10) : 0;
     // The answer's XP and its real minutes (not a session: the round is one).
+    // The server works the XP out itself from the question (questionId) and the score.
     dispatch(logDashboardSession({
-      kind: "answer",
+      kind: "answer", questionId: q?.id,
       module, subject: subject || "general",
       durationMinutes: minutesSince(Date.parse(questionStartRef.current), ANSWER_MAX_MINUTES),
       xpEarned: xp, score: correct ? 100 : 0, startTime: questionStartRef.current,

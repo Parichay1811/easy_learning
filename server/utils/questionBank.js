@@ -9,7 +9,7 @@ const { questionModels, getQuestionModel, MODULES, SUBJECTS } = require('./quest
 const { pickContent } = require('./questionShape')
 
 const isId = (v) => mongoose.isValidObjectId(v) && String(new mongoose.Types.ObjectId(String(v))) === String(v)
-const escapeRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const { escapeRegex: escapeRe } = require('./regex')
 
 const ALL = MODULES.flatMap((m) => SUBJECTS.map((s) => ({ module: m, subject: s, Model: questionModels[m][s] })))
 const collectionsFor = (module, subject) => ALL.filter((c) => (!module || c.module === module) && (!subject || c.subject === subject))

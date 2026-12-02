@@ -1,13 +1,17 @@
 // A running demo: the real server on a fixed port, an in-memory MongoDB filled with
 // demo data, and tokens for every role. For developing and screenshotting dashboards.
 //
-//   cd server && DEV_PORT=5061 DEV_CLIENT_PORT=5241 node test/integration/dev-server.js   (leave it running)
-//   cd client && VITE_API_BASE_URL=http://127.0.0.1:5061/api npx vite --port 5241 --strictPort
+//   cd server && DEV_PORT=5120 DEV_CLIENT_PORT=5320 DEMO_FILE=tmp/demo-5120.json node test/integration/dev-server.js   (leave it running)
+//   cd client && VITE_API_BASE_URL=http://127.0.0.1:5120/api npx vite --port 5320 --strictPort
 // (defaults: API 5055, client 5231; pick your own ports if several people run it)
+// Never use port 5061 (or the other "unsafe" ports such as 5060, 6000, 6665-6669): Chrome and
+// Node's fetch refuse to connect to them, so the site and the tests cannot reach the API.
 //
 // Sign a browser in by putting a token in localStorage (keys: parent_jwt, teacher_jwt,
 // admin_jwt, superadmin_jwt, jwt_token for a student). Tokens are written to
-// server/tmp/demo.json together with the ids.
+// server/tmp/demo.json together with the ids, or to DEMO_FILE when it is set: give each demo
+// server its own DEMO_FILE, or two running at once overwrite each other's server/tmp/demo.json
+// (and the tokens in it stop matching the server you are looking at).
 const fs = require('fs')
 const path = require('path')
 const { start } = require('./harness')
