@@ -62,6 +62,14 @@ jobs.register('orgHealth.snapshot', {
   },
 })
 
+// Daily: return and learning by week (OPS-008), stored in PlatformWeek for the console's
+// "Return and learning" page. Recomputes the last 13 weeks (52 on the first run).
+jobs.register('platform.weeks', {
+  description: 'Stores return and learning by week: new learners, back on day 1/7/30, learning days, learning weeks, rounds, reviews, minutes per visit, quiet hours.',
+  everyMs: 24 * 3600_000,
+  run: ({ progress }) => require('./platformWeeks').run({ progress }),
+})
+
 // Daily: data-rights requests close to or past their due date.
 jobs.register('dataRights.due', {
   description: 'Reminds support of data-rights requests due within 5 days or overdue.',

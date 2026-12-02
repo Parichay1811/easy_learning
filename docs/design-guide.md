@@ -314,6 +314,20 @@ the numbers agree across roles. Metric definitions are in `utils/metrics.js`. Pl
 feature modules (`config/plans.js`, `utils/entitlements.js`, `requireModule`); the super admin can
 override modules per organisation. See `docs/todo/FOUNDATION_API.md`.
 
+**Return and learning by week (OPS-008).** The daily `platform.weeks` job (`services/consoleJobs.js`
+→ `services/platformWeeks.js`) works out the platform's weekly figures from its own records (no
+third-party tool) and stores one `PlatformWeek` per Monday (superAdminDb, counts only); the console's
+Insights → "Return and learning" page reads them (`GET /api/superadmin/platform/weeks`, owner, engineer,
+support). Figures: new learners, back on day 1/7/30, learning days per learner, the north star
+"learning weeks" (3+ learning days and a skill moved forward), rounds started/finished, reviews right
+first time, median minutes per visit by age band, visits in quiet hours. The exact definitions are
+`PLATFORM_WEEK_METRICS` in `utils/metrics.js` (the page shows them behind each card's (i)); change
+code and words together. Rounds and reviews come from `LearnerDay` counters the engine writes
+(`analytics/record.js recordSteps`). Demo/test accounts (reserved domains: `.test`, `.example`,
+`.localhost`, `example.com/net/org`) and `Staff` emails are left out; managed learners
+(`@managed.learnigo.invalid`) are real children and count. Note `METRICS.mastery` is an accuracy
+band (label "Accuracy"), not the engine's skill mastery (`services/learning/mastery.js`).
+
 ### 5.4 Admin / Super-Admin / Organization lifecycle
 
 - Org registration (`POST /api/admin/org`) is **reversible**: `approveOrg`/`rejectOrg` in
