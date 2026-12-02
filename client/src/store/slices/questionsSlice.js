@@ -59,14 +59,15 @@ function resumeOf(json, items) {
 //     ignores the parameter and simply sends a new round.
 //   mode: "challenge"                 a mini challenge (3 items one stage up)
 //   source: "welcome" | "next" | …    where the learner chose this round (first fetch only)
+//   size: 3..20                       a shorter round (the adventure's warm-up), else ROUND_SIZE
 //   scored: true                      a Warrior round: questions that can be marked (graded),
 //     where there are enough of them (no open "just practice" questions filling it)
 export const fetchQuestions = createAsyncThunk(
   'questions/fetchAll',
-  async ({ module, subject, lang, skill, resume, mode, source, scored }, { rejectWithValue }) => {
+  async ({ module, subject, lang, skill, resume, mode, source, scored, size }, { rejectWithValue }) => {
     if (signedIn()) {
       try {
-        const qs = new URLSearchParams({ subject, module, size: String(ROUND_SIZE) })
+        const qs = new URLSearchParams({ subject, module, size: String(Number.isInteger(size) ? size : ROUND_SIZE) })
         if (lang) qs.set('lang', lang)
         // "Practise now" on a skill (dashboard links add ?skill=): a round focused on it.
         if (skill) qs.set('skill', skill)

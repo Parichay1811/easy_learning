@@ -60,6 +60,9 @@ export function useQuestionRound({ module, subject, warriorSeconds: baseSeconds 
   const resumeAsked = searchParams.get("resume") === "1";
   // Chosen on the Today hub (?source=welcome|next|…): told to the engine with the first round only.
   const source = SOURCES.includes(searchParams.get("source")) ? searchParams.get("source") : undefined;
+  // A shorter round when the link asks for one (?size=5: the warm-up of today's adventure).
+  const askedSize = Number(searchParams.get("size"));
+  const size = Number.isInteger(askedSize) && askedSize >= 3 && askedSize <= 20 ? askedSize : undefined;
   const wantKind = challenge ? "challenge" : null;
   // What to ask for. An unfinished round is looked for only on a plain round
   // (a chosen skill or a challenge is a new start the learner asked for).
@@ -71,6 +74,7 @@ export function useQuestionRound({ module, subject, warriorSeconds: baseSeconds 
     resume: !focusSkill && !challenge ? resumeHow : false,
     ...(first && source ? { source } : {}),
     ...(scoredRef.current ? { scored: true } : {}),
+    ...(size ? { size } : {}),
   });
 
   useEffect(() => {

@@ -94,6 +94,8 @@ async function resetProfile(email, { settings = false } = {}) {
       keep.goals = old.goals.filter((g) => g.by !== 'learner'); kept = true
     }
     if (kept) await saveProfile(e, keep)
+    // Today's adventure is not personalisation: an unfinished one keeps waiting.
+    if (old.adventure) await saveAdventure(e, old.adventure)
   }
   return { skills: removedSkills, profile: old ? 1 : 0 }
 }
@@ -318,8 +320,32 @@ async function saveRounds(email, rounds) {
   await LearnerProfile.updateOne({ email: lower(email) }, { $set: { rounds } }, { upsert: true, runValidators: true })
 }
 
+// The learner's own days (YYYY-MM-DD, from..to) with any learning in them: from the daily
+// rollups (LearnerDay) and the older activity records (StudentActivity, kept as UTC midnight
+// of the learner's date). For "Days you learned this week": only days learned, never others.
+async function learnedDays(email, from, to) {
+  const LearnerDay = require('../../models/analytics/LearnerDay')
+  const StudentActivity = require('../../models/StudentActivity')
+  const e = lower(email)
+  const [days, acts] = await Promise.all([
+    LearnerDay.find({ email: e, date: { $gte: from, $lte: to } }).select('date answered sessions minutes').lean(),
+    StudentActivity.find({ email: e, date: { $gte: new Date(`${from}T00:00:00Z`), $lte: new Date(`${to}T00:00:00Z`) } })
+      .select('date totalSessions totalMinutes totalXP').lean(),
+  ])
+  const out = new Set()
+  for (const d of days) if ((d.answered || 0) > 0 || (d.sessions || 0) > 0 || (d.minutes || 0) > 0) out.add(d.date)
+  for (const a of acts) if ((a.totalSessions || 0) > 0 || (a.totalMinutes || 0) > 0 || (a.totalXP || 0) > 0) out.add(new Date(a.date).toISOString().slice(0, 10))
+  return out
+}
+
+// Writes only today's adventure (LOOP-003). It is not in STORED, so the engine's profile
+// saves after each answer can never write back an older copy of it.
+async function saveAdventure(email, adventure) {
+  await LearnerProfile.updateOne({ email: lower(email) }, { $set: { adventure } }, { upsert: true, runValidators: true })
+}
+
 module.exports = {
   serial, defaultProfile, getProfile, saveProfile, getSkills, getSkill, saveSkill, resetProfile,
   visibilityFor, loadPool, ceilings, findQuestion, levelsOf, fullQuestions, questionNotes, LearnerProfile, SkillMastery, LearningDecision,
-  skillIndex, historyBaseline, explainFor, addDecisions, getDecisions, awardAchievement, saveRounds, answeredSince, activityCounts,
+  skillIndex, historyBaseline, explainFor, addDecisions, getDecisions, awardAchievement, saveRounds, saveAdventure, learnedDays, answeredSince, activityCounts,
 }

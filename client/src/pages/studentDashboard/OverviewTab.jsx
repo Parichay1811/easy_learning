@@ -100,7 +100,7 @@ export default function OverviewTab(props) {
   const readOnly = useContext(ReadOnlyContext)
   const prefs = usePrefs()
   const journey = useJourney({ enabled: !readOnly, lang: langOf(i18n.language), calm: reducedMotion(prefs) || Boolean(prefs.focusMode) })
-  const classic = <ClassicOverview {...props} />
+  const classic = <ClassicOverview {...props} adventureOn={journey.available} />
   if (readOnly || (!journey.loading && !journey.available)) return classic
   if (journey.loading) {
     return (
@@ -124,7 +124,7 @@ export default function OverviewTab(props) {
 
 function ClassicOverview({
   stats, achievements, rounds, performance, moduleStars, family,
-  displayName, avatarUrl, isNew, newBadge, now, onGoTab, player: playerView = null,
+  displayName, avatarUrl, isNew, newBadge, now, onGoTab, player: playerView = null, adventureOn = false,
 }) {
   const { t, i18n } = useTranslation()
   const lang = i18n.language
@@ -174,6 +174,8 @@ function ClassicOverview({
   // The learning engine's suggestion, when this server has one: the big button starts it.
   const learn = useLearnProfile({ enabled: !readOnly })
   const next = learn.data?.next
+  // A signed-in learner on a server with the adventure (it has the journey endpoints).
+  const adventureHome = !readOnly && Boolean(adventureOn)
 
   const target = playTarget(rounds)
   const targetLabel = target ? [moduleName(t, target.module), target.subject && subjectName(t, target.subject)].filter(Boolean).join(' · ') : null
@@ -320,7 +322,13 @@ function ClassicOverview({
       {/* ── The one big button ── */}
       {!readOnly && (
       <div className={s.play}>
-        {!isNew && next?.subject ? (
+        {/* Today's plan lives on Home (LOOP-003): the big button goes there. */}
+        {adventureHome ? (
+          <Link to="/home" className={`${c.cta} ${s.playBtn}`} data-adventure-link="">
+            <span className={s.playIcon} aria-hidden="true"><FaPlay /></span>
+            <span className={s.playText}><span>{t('adventure.play', "Play today's adventure")}</span></span>
+          </Link>
+        ) : !isNew && next?.subject ? (
           <NextUpCard next={next} skills={learn.data?.skills} variant="button" className={`${c.cta} ${s.playBtn}`} classes={{ icon: s.playIcon, text: s.playText }} />
         ) : (
         <Link to={target ? target.to : '/home'} className={`${c.cta} ${s.playBtn}`}>

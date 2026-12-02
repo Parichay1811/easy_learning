@@ -16,6 +16,7 @@ import styles from "./RoundComplete.module.css";
 import { useGuide } from "../guide/useGuide";
 import { journeyFetch, signedIn } from "../journey/journeyApi";
 import { actionHref, msgText, kindTitle, badgeName, badgeIcon } from "../journey/words";
+import { adventureTag, reportStop } from "../adventure/adventureApi";
 
 const CONFETTI = Array.from({ length: 14 }, (_, i) => i);
 
@@ -83,9 +84,13 @@ export default function RoundComplete({ module: mod, subject, mode, stars, total
   // The one next step: the engine's first recommendation.
   const navigate = useNavigate();
   const location = useLocation();
-  const [next, setNext] = useState(null);
+  // A stop of today's adventure (?adventure=<id>.<stop>, LOOP-003): the round is told to the
+  // server, and the one next step is back to the adventure on Home.
+  const [advTag] = useState(() => adventureTag(location.search));
+  const [next, setNext] = useState(() => (advTag ? { href: "/home", title: t("adventure.backTo", "Back to my adventure"), adventure: true } : null));
+  useEffect(() => { if (advTag) reportStop(advTag, "round"); }, [advTag]);
   useEffect(() => {
-    if (!signedIn() || challenge) return undefined;
+    if (!signedIn() || challenge || advTag) return undefined;
     let on = true;
     journeyFetch(`/learn/next?lang=${encodeURIComponent(i18n.language || "en")}`).then((r) => {
       if (!on || !r.ok) return;
@@ -272,9 +277,11 @@ export default function RoundComplete({ module: mod, subject, mode, stars, total
             </button>
             {next && (
               <button type="button" className={styles.againBtn} onClick={goNext} data-companion-look data-sound="none" autoFocus
-                {...guide("round.next", "Well done! Tap the orange button for your next quest.", { order: 3 })}>
+                {...(next.adventure
+                  ? guide("round.adventure", "Well done! Tap the orange button for your adventure.", { order: 3 })
+                  : guide("round.next", "Well done! Tap the orange button for your next quest.", { order: 3 }))}>
                 <FaPlay aria-hidden="true" />
-                <span className={styles.nextLabel}><small>{t("roundComplete.nextQuest", "Next quest")}</small>{next.title}</span>
+                <span className={styles.nextLabel}>{next.adventure ? null : <small>{t("roundComplete.nextQuest", "Next quest")}</small>}{next.title}</span>
               </button>
             )}
           </div>

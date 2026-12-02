@@ -76,7 +76,7 @@ export function safeHref(href) {
 }
 
 // Where a round was chosen from (the engine counts the learner's own choices: ?source= on the round).
-export const SOURCES = ["next", "welcome", "journey", "explore", "challenge", "discovery"];
+export const SOURCES = ["next", "welcome", "journey", "explore", "challenge", "discovery", "adventure"];
 function withSource(href, source) {
   if (!href || !SOURCES.includes(source) || /[?&]source=/.test(href)) return href;
   return `${href}${href.includes("?") ? "&" : "?"}source=${source}`;
