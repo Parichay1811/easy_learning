@@ -613,7 +613,7 @@ node factory/build-packs.mjs --enrich           # pictures, plus an everyday exa
   pack keeps at least two). In the first runs this caught every wrong answer
   that got past generation.
 - Generated packs are `"status": "draft"`; a person sets `"reviewed"`.
-  `LT_DRAFTS=off` serves reviewed packs only. Sensitive topics (brief §16)
+  Only reviewed packs are served unless `LT_DRAFTS=on` (AIX-001). Sensitive topics (brief §16)
   and exam-format topics (facts that change yearly) are never generated.
 - Progress shows in the admin panel; `factory/report.jsonl` has every result.
 - Every lesson step gets a picture as well as its words: a flow for a
@@ -770,8 +770,30 @@ inside the server; `ollama` to use an Ollama server; `off` for packs only),
 line), `LT_TTS` (supertonic or kokoro), `LT_TTS_STEPS` (5; 3 is faster),
 `LT_VOICE` (F1, F2, M1, M2), `LT_ASR` (moonshine, moonshine-tiny, whisper (base.en, reads the lesson
 as a prompt) or whisper-small),
-`LT_EMBED=off` (word search only), `LT_DRAFTS=off` (reviewed packs only),
+`LT_EMBED=off` (word search only), `LT_DRAFTS=on` (serve generated drafts too; off by default),
+`LT_CHILD_MODE=off` (a developer's machine only: Wikipedia, open data and the models again),
 `LT_CACHE` (model cache), `LT_DATA`.
+
+## Children's safety (AIX-001)
+
+- **Who may ask.** The API forwards `/ask` and `/asr` only for a learner whose grown-up
+  switched the AI Teacher on (`Child.together.aiTeacher`; off by default under 13, and
+  for a learner whose age we do not know), for a learner of 13 or over unless a grown-up
+  switched it off, or for a grown-up (`server/services/aiTeacherAccess.js`).
+  `GET /api/ai-assistant/access` tells the page; the "Ask AI" button is hidden when it is off.
+- **What they can reach.** Reviewed packs only, in the subject areas of `child-safety.json`
+  (faith, philosophy and law are left out). Every session is a child's session: the router
+  answers from the rules and the packs, or with a fixed line (`lib/child.mjs`).
+- **Every message in and every answer out** goes through `lib/safety.mjs`: rules for
+  self-harm, someone hurting the child, personal details, unkind words, grown-up topics,
+  violence, drugs, dating, and faith, philosophy and law. A caught message gets a fixed,
+  kind reply (a child who says they are hurt is pointed to a grown-up they trust), is not
+  put on the TODO list, and its words are not logged. `createSafety({ classifier })` is
+  where a model classifier can be added; there is none.
+- **Videos** only from `videoChannels` in `child-safety.json`; none while it is empty.
+- **The question log** (`data/asks.jsonl`, the recent list, the TODO list) keeps 30 days.
+- Tests: `test/safety.test.mjs` (the 244 messages in `test/safety-set.json`),
+  `test/question-log.test.mjs`, and `server/test/integration/ai-teacher-switch.test.js`.
 
 ## Not done yet
 

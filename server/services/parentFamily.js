@@ -133,7 +133,7 @@ async function giveExtraTime(email, minutes, tz = 'UTC') {
 
 // Validation of the settings a parent may send.
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/
-const TOGETHER_KEYS = ['friends', 'friendApproval', 'matches', 'mystery', 'shorts']
+const TOGETHER_KEYS = ['friends', 'friendApproval', 'matches', 'mystery', 'shorts', 'aiTeacher']
 function cleanSettings(body = {}) {
   const out = {}
   const errors = []

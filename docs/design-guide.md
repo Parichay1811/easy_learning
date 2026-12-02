@@ -150,6 +150,10 @@ Rules that must hold (each has a test in `server/test/integration/together.test.
 - **Switches**: `Child.together` (every verified guardian; the strictest wins), the
   learner's own on `PlayerCard`, and the school's `OrgPolicy.competitions`. Check with
   `standing()` (or `ctx.policy`) on the server, never only in the UI.
+- **The AI Teacher switch** (AIX-001) is `Child.together.aiTeacher`: off under 13 (or with
+  no known age) until a grown-up switches it on, on from 13 unless switched off. The API
+  checks it before `/api/ai-assistant/ask` and `/asr` (`services/aiTeacherAccess.js`,
+  `aiTeacherStanding()` in guard.js). See `server/ai-assistant/README.md` "Children's safety".
 - A learner under 13 with a grown-up linked needs that grown-up's yes for each new friend
   (`Friendship.status = 'awaiting_adult'`) unless the grown-up turned that off.
 

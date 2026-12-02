@@ -13,7 +13,51 @@
   height: calc(100dvh - var(--nav-h, 64px));
   padding: clamp(6px, 1.4vh, 14px) clamp(8px, 2vw, 24px) clamp(10px, 2vh, 20px);
   display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
+
+/* What the teacher is, said plainly above it (AIX-001). */
+.notPerson {
+  position: relative;
+  z-index: 1;
+  align-self: center;
+  margin: 0;
+  padding: 4px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  color: #1d2b5c;
+  font-size: 15px;
+  font-weight: 700;
+  text-align: center;
+}
+
+/* The switch is off, or nobody is signed in: a kind card in the teacher's place. */
+.off {
+  position: relative;
+  z-index: 1;
+  margin: auto;
+  max-width: 34rem;
+  padding: 28px 24px;
+  border-radius: 24px;
+  background: #fff;
+  box-shadow: 0 16px 40px rgba(10, 30, 15, 0.25);
+  text-align: center;
+  color: #1d2b5c;
+}
+.off h2 { margin: 0 0 10px; font-size: 24px; }
+.off p { margin: 0 0 18px; font-size: 18px; line-height: 1.5; }
+.offLink {
+  display: inline-block;
+  min-height: 44px;
+  padding: 11px 24px;
+  border-radius: 999px;
+  background: #43c0a0;
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
+}
+.offLink:focus-visible { outline: 3px solid #1971c2; outline-offset: 3px; }
 
 .frameWrap {
   position: relative;
@@ -40,8 +84,10 @@
 /* Phones (upright, or on their side where height is short): edge to edge,
    every pixel for the lesson. */
 @media (max-width: 640px), (orientation: landscape) and (max-height: 520px) {
-  .page { padding: 0; }
+  .page { padding: 0; gap: 0; }
   .frameWrap { border: 0; border-radius: 0; }
+  .notPerson { align-self: stretch; border-radius: 0; font-size: 14px; }
+  .off { margin: auto 16px; }
 }
 
 /* The page's heading, for screen readers: the teacher shows its own title. */

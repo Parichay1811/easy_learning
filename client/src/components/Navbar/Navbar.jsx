@@ -13,6 +13,7 @@ import { useAuth } from "../../context/AuthContext";
 import LanguageSwitcher from "../LanguageSwitcher/LanguageSwitcher";
 import PageLink from "../SEO/PageLink";
 import AIAssistantWidget from "../AIAssistantWidget/AIAssistantWidget";
+import { useAITeacherAccess } from "../AIAssistantWidget/useAITeacherAccess";
 
 // How much room the bar needs, from roomiest to tightest. The bar measures
 // itself and takes the first level whose content fits on one line, so the
@@ -64,6 +65,10 @@ const Navbar = () => {
   const burgerRef = useRef(null);
 
   const firstName = user?.name?.split(" ")[0] || user?.email?.split("@")[0];
+  // A signed-in learner whose grown-up has not switched the AI Teacher on does not
+  // get a link to it (AIX-001). Visitors keep it: the page says how it works.
+  const aiAccess = useAITeacherAccess(user?.email || "");
+  const aiOff = Boolean(user) && aiAccess?.allowed === false;
 
   // A new page closes the menu (adjusting state during render, not in an effect).
   const [lastPath, setLastPath] = useState(pathname);
@@ -101,7 +106,7 @@ const Navbar = () => {
     let alive = true;
     document.fonts?.ready?.then(() => { if (alive) measure(); });
     return () => { alive = false; ro?.disconnect(); };
-  }, [user, firstName, i18n.language]);
+  }, [user, firstName, i18n.language, aiOff]);
 
   const collapsed = level === LEVELS - 1;
 
@@ -160,7 +165,7 @@ const Navbar = () => {
           className={`${styles.menu} ${menuOpen ? styles.menuOpen : ""}`}
         >
           <div className={styles.navLinks} ref={linksRef}>
-            {LINKS.map(({ to, key, def, color, ...link }) => {
+            {LINKS.filter((l) => !(aiOff && l.to === "/ai-teacher")).map(({ to, key, def, color, ...link }) => {
               const Icon = link.Icon;
               const label = t(key, { defaultValue: def });
               return (

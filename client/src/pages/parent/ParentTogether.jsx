@@ -14,6 +14,8 @@ const SWITCHES = [
   { key: "matches", emoji: "🎯", def: "Rounds together and team matches", hint: "The same questions as a friend, each in their own time, and their class's team matches." },
   { key: "mystery", emoji: "🕵️", def: "A round with someone new", hint: "Paired with a learner at the same level. Only nicknames and pictures are shown, and they cannot contact each other.", needs: "matches" },
   { key: "shorts", emoji: "🎬", def: "Shorts", hint: "A feed of small lessons to swipe. It pauses for a break after a few and follows your healthy-use limits." },
+  // AIX-001: off until a grown-up switches it on, for a child under 13.
+  { key: "aiTeacher", emoji: "🤖", def: "AI Teacher", hint: "A computer program that explains topics with pictures and practice questions. It answers only from lessons we have checked, and never starts by itself. Off for children under 13 until you switch it on." },
 ];
 
 function Face({ who, size = 40 }) {
