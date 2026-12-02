@@ -12,6 +12,7 @@ schools and institutes can buy**, with one codebase serving all three.
 | [TEACHER.md](TEACHER.md) | Private tutors and school teachers: questions, groups, tests and test rules, and performance at every level. |
 | [ADMIN.md](ADMIN.md) | The school principal / institute owner: builds the tree of staff and students and sees performance at every level. |
 | [SUPER_ADMIN.md](SUPER_ADMIN.md) | Us: monitor and control everything on the platform. |
+| [../strategy/](../strategy/README.md) | The December 2026 review of the whole product: security, speed, the return loop, content, AI, operations and trust, with one prioritised backlog that says which items in this folder it closes. |
 
 ---
 
