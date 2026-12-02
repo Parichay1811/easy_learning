@@ -82,6 +82,9 @@ app.use('/api/ar', express.json({ limit: '2mb' }))
 // Stripe signs the exact bytes, so its webhook gets the raw body (FND-032).
 app.post('/api/billing/webhook', express.raw({ type: 'application/json', limit: '1mb' }), require('./routes/billing').webhook)
 app.use(express.json())
+// Field names starting with "$" (MongoDB operators) are refused in any body or query string
+// (SEC-006, middleware/noOperators.js). Upload forms are checked after multer (middleware/upload.js).
+app.use('/api', require('./middleware/noOperators').noOperators)
 // Signed cookies need a secret; the student session cookie is signed so it can't be forged.
 app.use(cookieParser(process.env.COOKIE_SECRET || process.env.JWT_SECRET))
 // Request metrics for the health page, then platform-wide rules: read-only "view as",

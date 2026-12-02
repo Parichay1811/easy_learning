@@ -155,7 +155,7 @@ test('round respects school visibility exactly like the question endpoint', asyn
 
 test('log-answer: the old body still works and feeds the engine; the new body adds status, hints, support', async () => {
   const before = await app.db.main.collection('studentanswers').countDocuments({ email: 'ana@kids.test' })
-  const old = await answer(S.ana, { correct: true, questionId: 'T-RM-1-B-1', topic: 'number sense', userAnswer: 'PRIVATE-ANSWER-123' })
+  const old = await answer(S.ana, { correct: true, questionId: 'T-RM-1-B-1', topic: 'number sense', userAnswer: '3' })
   assert.equal(old.status, 200)
   assert.equal(old.body.success, true)
   assert.equal(old.body.learn.counted, true)
@@ -168,7 +168,7 @@ test('log-answer: the old body still works and feeds the engine; the new body ad
   // Three misses on one skill: pictures, then step by step, then an easier item first.
   const steps = []
   for (let i = 0; i < 3; i++) {
-    const r = await answer(S.ana, { status: 'incorrect', correct: false, firstTry: true, hintsUsed: 0, supportStep: steps.length, questionId: `T-RM-1-A-${i + 1}`, misconception: i === 0 ? 'counted one apple twice' : 'my own words here' })
+    const r = await answer(S.ana, { status: 'incorrect', correct: false, firstTry: true, hintsUsed: 0, supportStep: steps.length, questionId: `T-RM-1-A-${i + 1}`, userAnswer: 'PRIVATE-ANSWER-123', misconception: i === 0 ? 'counted one apple twice' : 'my own words here' })
     steps.push([r.body.learn.supportStep, r.body.learn.strategy, r.body.learn.message.key])
   }
   assert.deepEqual(steps, [[1, 'visual', 'tryPictures'], [2, 'guided', 'tryTogether'], [3, 'simpler', 'easierFirst']])

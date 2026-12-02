@@ -581,7 +581,15 @@ checks in the controller. If it needs a cross-DB join, extend or reuse
 - **`QuestionUploadBatch` (superAdminDb) vs `Batch` (adminDb)** are unrelated models that
   happen to share a name fragment — the former is a question-upload/review event, the
   latter is a class/roster grouping. Don't conflate them.
-- No automated test suite currently exists in this repo; verification for past features was
-  done via throwaway Node scripts hitting the real dev databases directly (see git history)
-  or by manually driving the UI. Confirm with the user before assuming Jest/Vitest/etc. are
-  set up.
+- Tests use the built-in `node --test` (no Jest/Vitest): `cd server && npm test` (unit tests,
+  and integration tests that boot the real server on an in-memory MongoDB via
+  `test/integration/harness.js`), `cd server/ai-assistant && npm test`, and `cd client && npm test`
+  (every `src/**/*.test.mjs`). CI runs all three.
+- **Trust nothing the browser sends (SEC-006).** Field names starting with `$` are refused in
+  any body, query string or upload form (`middleware/noOperators.js`); mongoose's global
+  `sanitizeFilter` is NOT on, because it would also rewrite the operators the server builds
+  itself. Search text goes into `$regex` only through `utils/regex.js` (`containsText`,
+  `sameText`, `startsWith`). A logged answer is re-marked on the server when its question is in
+  the bank (`services/learning/serverCheck.js`), and XP is worked out on the server (10 per right
+  answer, the question's `points`; 10 per round star), never read from the body. A 500 reply
+  says "Internal server error"; the details go to the server log.

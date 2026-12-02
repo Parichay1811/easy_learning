@@ -146,16 +146,18 @@ const ENGINE_FIELDS = `${META_FIELDS} distractor_insight`
 // One question the learner could see, for logging an answer. Older school uploads stored numeric
 // ids (e.g. 9001) although the schema says String: the query is cast to a string and would miss
 // them, so a numeric id is matched as a number too.
-async function findQuestion(email, module, subject, questionId) {
+// `fields`: what to load (the engine's fields; `null` for the whole question, to check an answer).
+async function findQuestion(email, module, subject, questionId, { fields = ENGINE_FIELDS } = {}) {
   const Model = getQuestionModel(module, subject)
   const qid = typeof questionId === 'number' && Number.isInteger(questionId) ? String(questionId) : questionId
   if (!Model || typeof qid !== 'string' || !qid) return null
   const vis = await visibilityFor(email)(module, subject)
   const base = { status: 'approved', ...vis }
-  const doc = await Model.findOne({ id: qid.slice(0, 80), ...base }).select(ENGINE_FIELDS).lean()
+  const one = (filter) => (fields ? Model.findOne(filter).select(fields) : Model.findOne(filter)).lean()
+  const doc = await one({ id: qid.slice(0, 80), ...base })
   if (doc || !/^\d{1,15}$/.test(qid)) return doc
   // (Mongoose casts a plain number here too, so compare the stored id as text.)
-  return Model.findOne({ $expr: { $eq: [{ $toString: '$id' }, qid] }, ...base }).select(ENGINE_FIELDS).lean()
+  return one({ $expr: { $eq: [{ $toString: '$id' }, qid] }, ...base })
 }
 
 // Levels of question ids within a subject (any module), for baseline results.

@@ -3,6 +3,7 @@ const Student = require('../models/admin/Student')
 const { getPerformanceForEmail } = require('../utils/performance')
 const batchService = require('../services/batchService')
 const { checkTeacherConflict } = require('../services/scheduleConflictService')
+const { containsText } = require('../utils/regex')
 
 const handleServiceError = (res, err) => {
   if (err instanceof batchService.ServiceError) {
@@ -29,7 +30,8 @@ const findAssignedBatch = (req) => Batch.findOne({
 const getStudents = async (req, res) => {
   try {
     const filter = { orgId: req.teacher.orgId }
-    if (req.query.search) filter.name = { $regex: req.query.search.trim(), $options: 'i' }
+    const search = containsText(req.query.search)
+    if (search) filter.name = search
     const students = await Student.find(filter).sort({ name: 1 })
     res.json({ success: true, students })
   } catch (err) {

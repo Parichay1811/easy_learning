@@ -47,7 +47,7 @@ test('an idle tab does not keep counting minutes; nonsense values are clamped', 
   await session(t, { kind: 'answer', durationMinutes: -5, xpEarned: 1e9 })
   const s = await stats(t)
   assert.equal(s.totalMinutes, 3, 'one answer adds at most 3 minutes')
-  assert.equal(s.totalXP, 110, 'one answer adds at most 100 XP')
+  assert.equal(s.totalXP, 20, 'XP is the server\'s (10 per right answer), whatever the body says (SEC-006)')
   assert.equal(s.totalSessions, 0)
 })
 
@@ -135,7 +135,7 @@ test('answers and rounds land on the learner\'s own day (X-Timezone), read back 
   const want = {}
   for (const tz of zones) {
     const before = localDate(tz)
-    const r = await app.call('POST', '/api/dashboard/log-session', { token: t, headers: { 'x-timezone': tz }, body: { module: 'read', subject: 'maths', kind: 'answer', durationMinutes: 1, xpEarned: 10 } })
+    const r = await app.call('POST', '/api/dashboard/log-session', { token: t, headers: { 'x-timezone': tz }, body: { module: 'read', subject: 'maths', kind: 'answer', durationMinutes: 1, xpEarned: 10, score: 100 } })
     assert.equal(r.status, 200)
     const after = localDate(tz)
     const keys = (await dayRows(email)).map((d) => iso(d.date))
@@ -182,7 +182,7 @@ test('a missing or unknown timezone counts as UTC (older clients); rows from bef
   const yesterday = new Date(utcToday.getTime() - 86400000)
   await app.db.main.collection('studentactivities').insertOne({ email, date: yesterday, sessions: [], totalMinutes: 4, totalXP: 20, totalSessions: 1 })
   for (const headers of [{}, { 'x-timezone': 'Not/AZone' }]) {
-    const r = await app.call('POST', '/api/dashboard/log-session', { token: t, headers, body: { module: 'read', subject: 'maths', kind: 'answer', durationMinutes: 1, xpEarned: 10 } })
+    const r = await app.call('POST', '/api/dashboard/log-session', { token: t, headers, body: { module: 'read', subject: 'maths', kind: 'answer', durationMinutes: 1, xpEarned: 10, score: 100 } })
     assert.equal(r.status, 200)
   }
   const rows = await dayRows(email)

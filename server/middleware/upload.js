@@ -3,6 +3,7 @@ const path = require('path')
 const multer = require('multer')
 const { CloudinaryStorage } = require('multer-storage-cloudinary')
 const cloudinary = require('../config/cloudinary')
+const { hasOperatorKey, refuse } = require('./noOperators')
 
 const UPLOAD_ROOT = path.join(__dirname, '..', 'uploads')
 const SUBFOLDERS = ['avatars', 'contact-attachments', 'question-uploads']
@@ -105,6 +106,8 @@ function handleUpload(uploader) {
       if (err) {
         return res.status(400).json({ success: false, message: err.message || 'File upload failed' })
       }
+      // A form's text fields are only parsed here (field names like email[$ne] become objects).
+      if (hasOperatorKey(req.body)) return refuse(res)
       next()
     })
   }

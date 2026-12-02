@@ -86,7 +86,7 @@ export default function MatchRound() {
     results.current.push({ id: q.id, correct, firstTry: Boolean(o.firstTry) });
     if (correct) setStars((n) => n + 1);
     const minutes = Math.round(Math.min(3, Math.max(0, (Date.now() - questionAt.current) / 60000)) * 100) / 100;
-    dispatch(logDashboardSession({ kind: "answer", module, subject, durationMinutes: minutes, xpEarned: pts, score: correct ? 100 : 0, startTime: new Date(questionAt.current).toISOString() }));
+    dispatch(logDashboardSession({ kind: "answer", questionId: q?.id, module, subject, durationMinutes: minutes, xpEarned: pts, score: correct ? 100 : 0, startTime: new Date(questionAt.current).toISOString() }));
     dispatch(logDashboardAnswer({
       module, subject, question: q?.instruction || q?.prompt || "", userAnswer: describe(o.userAnswer), correctAnswer: describe(q?.correct_answer),
       correct, xpEarned: pts, timeTaken: o.timeTaken, mode: "practice", questionId: q?.id, topic: q?.academic?.curriculum_strand,
