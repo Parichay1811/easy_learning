@@ -75,7 +75,7 @@ function Bank({ bank, languages, onBack }) {
         {L && (
           <>
             <DataTable caption={t("sa.ct.questions", "Questions")} rows={L.rows} getRowKey={(r) => r.id} onRowClick={(r) => setEditing(r.id)} columns={[
-              { key: "id", label: "Id", render: (r) => <span className={s.mono}>{r.id}</span> },
+              { key: "id", label: t("sa.ct.id", "Id"), render: (r) => <span className={s.mono}>{r.id}</span> },
               { key: "prompt", label: t("sa.ct.f.prompt", "Prompt"), render: (r) => String(r.prompt || r.question || r.sentence || r.text || r.instruction || "—").slice(0, 120) },
               { key: "level", label: t("sa.ct.lvl", "Level"), align: "end" },
               { key: "translations", label: t("sa.ct.translations", "Translations"), render: (r) => r.translations.join(" ") || "—" },
@@ -140,10 +140,10 @@ function AiTeacher() {
             <Facts items={[
               [t("sa.ct.ready", "Ready"), A.health?.ready ? t("sa.yes", "Yes") : t("sa.no", "No")],
               [t("sa.ct.voice", "Voice"), A.health?.voice || "—"], [t("sa.ct.hearing", "Hearing"), String(A.health?.hearing ?? "—")],
-              [t("sa.ct.model", "Model"), A.health?.model || (A.health?.llm ? "on" : "off")],
-              [t("sa.ct.packs", "Lesson packs"), A.packs ? `${A.packs.total} (${A.packs.reviewed} reviewed, ${A.packs.draft} draft)` : "—"],
+              [t("sa.ct.model", "Model"), A.health?.model || (A.health?.llm ? t("sa.ct.llmOn", "on") : t("sa.ct.llmOff", "off"))],
+              [t("sa.ct.packs", "Lesson packs"), A.packs ? t("sa.ct.packsN", "{{total}} ({{reviewed}} reviewed, {{draft}} draft)", { total: A.packs.total, reviewed: A.packs.reviewed, draft: A.packs.draft }) : "—"],
               [t("sa.ct.kb", "Knowledge cards"), A.health?.kb?.cards ?? "—"],
-              [t("sa.ct.tts", "Voice cache"), A.tts ? `${A.tts.cached} cached · ${A.tts.made} made` : "—"],
+              [t("sa.ct.tts", "Voice cache"), A.tts ? t("sa.ct.ttsN", "{{cached}} cached · {{made}} made", { cached: A.tts.cached, made: A.tts.made }) : "—"],
             ]} />
           </Panel>
           <div className={s.grid2}>

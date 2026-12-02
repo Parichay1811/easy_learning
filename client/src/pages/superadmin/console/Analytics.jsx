@@ -44,10 +44,10 @@ function Growth({ days, go, part }) {
           </div>
           <div className={s.grid2}>
             <ChartCard title={t("sa.an.dailyQ", "How many learners learn each day?")} info={t("sa.an.dailyInfo", "Learners with at least one answer or 3 minutes of learning that day.")} table={toTable.trend(G.series.map((p) => ({ x: p.key, value: p.learners })), t, { unit: "" })}>
-              <TrendLine data={G.series.map((p) => ({ x: p.key, value: p.learners }))} unit={t("sa.learners", "learners")} />
+              <TrendLine data={G.series.map((p) => ({ x: p.key, value: p.learners }))} unit={t("sa.unit.learners", "learners")} />
             </ChartCard>
             <ChartCard title={t("sa.an.minutesQ", "How many minutes are learned each day?")} table={toTable.trend(G.series.map((p) => ({ x: p.key, value: p.minutes })), t)}>
-              <TrendLine data={G.series.map((p) => ({ x: p.key, value: p.minutes }))} unit="min" />
+              <TrendLine data={G.series.map((p) => ({ x: p.key, value: p.minutes }))} unit={t("sa.min", "min")} />
             </ChartCard>
           </div>
         </>
@@ -62,7 +62,7 @@ function Growth({ days, go, part }) {
           <div className={s.grid2}>
             <Panel title={t("sa.an.byRole", "Active people by role")} sub={G.notes.roles}>
               <DataTable caption={t("sa.an.byRole", "Active people by role")} rows={roles} getRowKey={(r) => r.key} columns={[
-                { key: "label", label: t("sa.col.role", "Role") }, { key: "dau", label: "DAU", align: "end" }, { key: "wau", label: "WAU", align: "end" }, { key: "mau", label: "MAU", align: "end" },
+                { key: "label", label: t("sa.col.role", "Role") }, { key: "dau", label: t("sa.an.dau", "DAU"), align: "end" }, { key: "wau", label: t("sa.an.wau", "WAU"), align: "end" }, { key: "mau", label: t("sa.an.mau", "MAU"), align: "end" },
               ]} />
             </Panel>
             <ChartCard title={t("sa.an.funnelQ", "Where do new learners drop off?")} answer={t("sa.an.funnelA", "Learner accounts created in the last {{d}} days.", { d: G.funnel.cohortDays })} table={toTable.funnel(steps, t)}>
@@ -234,8 +234,8 @@ function Revenue({ part }) {
       {R && part === "summary" && (
         <>
           <div className={s.kpis}>
-            <KpiTile label="MRR" value={m(R.mrrCents)} helpText={t("sa.rev.mrrHelp", "Monthly value of active and past-due subscriptions (yearly plans divided by 12).")} />
-            <KpiTile label="ARR" value={m(R.arrCents)} />
+            <KpiTile label={t("sa.mrr", "MRR")} value={m(R.mrrCents)} helpText={t("sa.rev.mrrHelp", "Monthly value of active and past-due subscriptions (yearly plans divided by 12).")} />
+            <KpiTile label={t("sa.arr", "ARR")} value={m(R.arrCents)} />
             <KpiTile label={t("sa.rev.subs", "Paying customers")} value={R.subscribers} helpText={t("sa.rev.family", "+ {{n}} Family Plus parents", { n: R.familyPlus })} />
             <KpiTile label={t("sa.rev.trials", "Trials")} value={R.trials.active} helpText={t("sa.rev.trialsHelp", "{{n}} end within 7 days. Conversion: {{c}}", { n: R.trials.endingIn7d, c: R.trials.conversion == null ? "—" : `${R.trials.conversion} %` })} />
             <KpiTile label={t("sa.rev.churn", "Cancelled (30 d)")} value={R.churn.last30d} tone={R.churn.last30d ? "attention" : "neutral"} />
@@ -251,7 +251,7 @@ function Revenue({ part }) {
             <Panel title={t("sa.rev.mix", "Plan mix")}>
               <DataTable caption={t("sa.rev.mix", "Plan mix")} rows={R.planMix} getRowKey={(x) => x.plan} columns={[
                 { key: "plan", label: t("sa.col.plan", "Plan") }, { key: "active", label: t("sa.status.active", "Active"), align: "end" }, { key: "trialing", label: t("sa.status.trialing", "Trial"), align: "end" },
-                { key: "past_due", label: t("sa.status.past_due", "Past due"), align: "end" }, { key: "cancelled", label: t("sa.status.cancelled", "Cancelled"), align: "end" }, { key: "mrrCents", label: "MRR", align: "end", render: (x) => m(x.mrrCents) },
+                { key: "past_due", label: t("sa.status.past_due", "Past due"), align: "end" }, { key: "cancelled", label: t("sa.status.cancelled", "Cancelled"), align: "end" }, { key: "mrrCents", label: t("sa.mrr", "MRR"), align: "end", render: (x) => m(x.mrrCents) },
               ]} />
             </Panel>
             <Panel title={t("sa.rev.reasons", "Why customers leave (30 d)")}>

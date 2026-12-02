@@ -128,7 +128,7 @@ export default function SuperAdminConsole() {
         <>
           <button type="button" className={s.liveItem} onClick={() => canSee(role, "analytics") && go("analytics")}><strong>{L.learnersNow.toLocaleString()}</strong> {t("sa.live.now", "learners now")}</button>
           <button type="button" className={`${s.liveItem} ${s.liveLong}`} onClick={() => canSee(role, "analytics") && go("analytics")}><strong>{L.dau.toLocaleString()}</strong> {t("sa.live.dau", "learners today")}</button>
-          {L.mrrCents != null && <button type="button" className={`${s.liveItem} ${s.liveLong}`} onClick={() => canSee(role, "billing") && go("analytics", { tab: "revenue" })}><strong>{money(L.mrrCents, L.currency)}</strong> MRR</button>}
+          {L.mrrCents != null && <button type="button" className={`${s.liveItem} ${s.liveLong}`} onClick={() => canSee(role, "billing") && go("analytics", { tab: "revenue" })}><strong>{money(L.mrrCents, L.currency)}</strong> {t("sa.mrr", "MRR")}</button>}
           <button type="button" className={`${s.liveItem} ${L.pendingOrgs ? s.liveWarn : ""}`} onClick={() => canSee(role, "approvals") && go("approvals")}><strong>{L.pendingOrgs}</strong> {t("sa.live.pending", "awaiting approval")}</button>
           <button type="button" className={`${s.liveItem} ${L.openSupport ? s.liveWarn : ""}`} onClick={() => canSee(role, "support") && go("support")}><strong>{L.openSupport}</strong> {t("sa.live.support", "open support")}</button>
           <button type="button" className={`${s.liveItem} ${L.dataOverdue ? s.liveWarn : ""}`} onClick={() => canSee(role, "privacy") && go("privacy")}><strong>{L.dataPending}</strong> {t("sa.live.gdpr", "data requests")}{L.dataOverdue ? ` (${L.dataOverdue} ${t("sa.live.overdue", "overdue")})` : ""}</button>
@@ -139,7 +139,7 @@ export default function SuperAdminConsole() {
 
   return (
     <DashboardShell
-      brand={{ label: "LEARNIGO · Console", to: "/superadmin-dashboard" }}
+      brand={{ label: `LEARNIGO · ${t("sa.brand", "Console")}`, to: "/superadmin-dashboard" }}
       sideNote={false}
       nav={nav}
       active={group.key}

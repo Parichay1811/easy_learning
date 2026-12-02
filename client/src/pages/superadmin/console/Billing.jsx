@@ -112,7 +112,7 @@ function SubscriptionModal({ id, plans, onClose, onChanged, canAct }) {
             [t("sa.col.status", "Status"), <StatusPill key="s" status={S.status} />], [t("sa.col.seats", "Seats"), `${S.seats}${full.data ? ` (${full.data.seatsUsed} ${t("sa.bill.used", "used")})` : ""}`],
             [t("sa.price", "Price"), `${money(S.priceCents, S.currency)} / ${S.interval}`], [t("sa.bill.credit", "Credit"), money(S.creditCents || 0, S.currency)],
             [t("sa.periodEnd", "Renews"), dateOnly(S.periodEnd)], S.trialEndsAt && [t("sa.bill.trialEnds", "Trial ends"), dateOnly(S.trialEndsAt)],
-            S.pendingChange && [t("sa.bill.pending", "At renewal"), `${S.pendingChange.plan} · ${S.pendingChange.seats} ${t("sa.bill.seats", "seats")}`],
+            S.pendingChange && [t("sa.bill.pending", "At renewal"), `${S.pendingChange.plan} · ${S.pendingChange.seats} ${t("sa.bill.seatsUnit", "seats")}`],
             S.cancelAtPeriodEnd && [t("sa.bill.ending", "Ends"), t("sa.bill.atEnd", "at the end of this period")],
           ]} />
           {canAct && <div className={s.chipsRow}>{ACTIONS.map((a) => <button key={a[0]} type="button" className={s.chipBtn} onClick={() => { setVals({}); setAct([a[0], t(`sa.bill.a.${a[0]}`, a[1]), a[2]]); }}>{t(`sa.bill.a.${a[0]}`, a[1])}</button>)}</div>}
@@ -137,7 +137,7 @@ function SubscriptionModal({ id, plans, onClose, onChanged, canAct }) {
             <Field key={k} label={t(`sa.bill.f.${k}`, label)}>
               {kind === "plan" ? <select className={s.select} value={vals[k] || ""} onChange={(e) => setVals({ ...vals, [k]: e.target.value })}><option value="">—</option>{plans.filter((p) => p.for !== "family").map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</select>
                 : kind === "when" ? <select className={s.select} value={vals[k] || "now"} onChange={(e) => setVals({ ...vals, [k]: e.target.value })}><option value="now">{t("sa.bill.now", "Now")}</option><option value="renewal">{t("sa.bill.atRenewal", "At renewal")}</option></select>
-                  : kind === "method" ? <select className={s.select} value={vals[k] || "invoice"} onChange={(e) => setVals({ ...vals, [k]: e.target.value })}>{["invoice", "po", "bank", "card"].map((m) => <option key={m}>{m}</option>)}</select>
+                  : kind === "method" ? <select className={s.select} value={vals[k] || "invoice"} onChange={(e) => setVals({ ...vals, [k]: e.target.value })}>{["invoice", "po", "bank", "card"].map((m) => <option key={m} value={m}>{t(`sa.bill.methods.${m}`, m)}</option>)}</select>
                     : kind === "check" ? <input type="checkbox" checked={!!vals[k]} onChange={(e) => setVals({ ...vals, [k]: e.target.checked })} />
                       : <input className={s.input} inputMode={kind === "text" ? undefined : "decimal"} value={vals[k] || ""} onChange={(e) => setVals({ ...vals, [k]: e.target.value })} />}
             </Field>

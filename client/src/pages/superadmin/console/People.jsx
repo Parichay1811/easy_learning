@@ -30,7 +30,7 @@ function Person({ role, id, onClose, go }) {
               [t("sa.f.status", "Status"), P.person.status || P.security.authStatus || "active"],
               [t("sa.f.lastLearning", "Last learning"), P.activity.lastLearning || "—"],
               [t("sa.f.lastSignIn", "Last signed in"), P.activity.lastSignIn || "—"],
-              [t("sa.f.created", "Created"), dateTime(P.person.createdAt)],
+              [t("sa.p.created", "Created"), dateTime(P.person.createdAt)],
               P.person.plan && [t("sa.col.plan", "Plan"), P.person.plan],
               P.security.signedOutBefore && [t("sa.f.signedOut", "Signed out everywhere"), dateTime(P.security.signedOutBefore)],
             ]} />
@@ -43,7 +43,7 @@ function Person({ role, id, onClose, go }) {
               </div>
             )}
             <div className={s.row}>
-              {P.security.canViewAs && <Button size="sm" variant="soft" onClick={() => setDialog({ kind: "viewas" })}>{t("sa.viewAs", "View as")}</Button>}
+              {P.security.canViewAs && <Button size="sm" variant="soft" onClick={() => setDialog({ kind: "viewas" })}>{t("sa.p.viewAs", "View as")}</Button>}
               {["admin", "teacher", "parent", "student", "learner"].includes(role) && <Button size="sm" variant="ghost" onClick={() => act("revoke-sessions", t("sa.p.revoke", "Sign out everywhere"))}>{t("sa.p.revoke", "Sign out everywhere")}</Button>}
               {role === "teacher" && <Button size="sm" variant="ghost" onClick={() => act("reset-login", t("sa.p.reset", "Reset Google sign-in"))}>{t("sa.p.reset", "Reset Google sign-in")}</Button>}
               {["teacher", "org_parent"].includes(role) && <Button size="sm" variant="ghost" onClick={() => act("resend-invite", t("sa.p.invite", "Resend invite"))}>{t("sa.p.invite", "Resend invite")}</Button>}

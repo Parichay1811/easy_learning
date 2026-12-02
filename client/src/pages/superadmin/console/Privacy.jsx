@@ -32,7 +32,7 @@ function Request({ id, onClose, onChanged }) {
               [t("sa.dr.subjectType", "Account type"), t(`sa.dr.type.${R.request.subjectType || "learner"}`, R.request.subjectType || "learner")],
               [t("sa.dr.by", "Asked by"), `${R.request.requestedByRole} ${R.request.requestedById}`],
               [t("sa.col.status", "Status"), <StatusPill key="s" status={R.request.overdue ? "overdue" : R.request.status} label={R.request.overdue ? t("sa.dr.overdueN", "overdue by {{n}} d", { n: -R.request.daysLeft }) : undefined} />],
-              [t("sa.due", "Due"), `${dateOnly(R.request.dueAt)} (${R.request.daysLeft} d)`],
+              [t("sa.due", "Due"), `${dateOnly(R.request.dueAt)} (${t("sa.dr.days", "{{n}} d", { n: R.request.daysLeft })})`],
               R.request.resolvedAt && [t("sa.dr.resolved", "Resolved"), `${dateOnly(R.request.resolvedAt)} · ${R.request.resolvedBy}`],
             ]} />
             <h3 className={s.label}>{t("sa.dr.where", "Where this learner's data is ({{n}} records)", { n: R.remaining })}</h3>
@@ -81,7 +81,7 @@ export default function Privacy({ params, setParams }) {
               { key: "kind", label: t("sa.dr.kind", "Request"), render: (r) => <Pill tone={r.kind === "delete" ? "alert" : "accent"}>{r.kind === "delete" ? t("sa.dr.delete", "Delete") : t("sa.dr.export", "Export")}</Pill> },
               { key: "requestedByRole", label: t("sa.dr.by", "Asked by") },
               { key: "status", label: t("sa.col.status", "Status"), render: (r) => <StatusPill status={r.overdue ? "overdue" : r.status} /> },
-              { key: "dueAt", label: t("sa.due", "Due"), render: (r) => `${dateOnly(r.dueAt)}${["pending", "processing"].includes(r.status) ? ` (${r.daysLeft} d)` : ""}` },
+              { key: "dueAt", label: t("sa.due", "Due"), render: (r) => `${dateOnly(r.dueAt)}${["pending", "processing"].includes(r.status) ? ` (${t("sa.dr.days", "{{n}} d", { n: r.daysLeft })})` : ""}` },
             ]} />
             <Pager page={Q.page} limit={25} total={Q.total} onPage={setPage} />
           </>
