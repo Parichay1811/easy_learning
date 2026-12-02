@@ -4,16 +4,21 @@
 // stage picks the best spot, moves the dog's element INTO that spot (so it scrolls
 // with the page natively and sits under dialogs and cards like any element), and when
 // the best spot changes it lifts the dog into a fixed layer and WALKS it to the new
-// spot: it stands up, trots over (the filmed walk cycle, facing the way it goes) and
-// turns to sit (filmed). Until the walk clips are downloaded it hops along an arc
-// instead. It never teleports, and never takes clicks (pointer-events: none).
+// spot: it stands up, trots over (its own stage's walk cycle, facing the way it goes)
+// and sits. Every clip comes from the stage's own folder (base): a grown dog never
+// borrows the puppy's walk. The puppy (s1) has a filmed stand-up and sit-down; the
+// grown stages have only the walk, and cross-fade between it and the seated pose under
+// a little hop. On a narrow screen, before the walk clips are downloaded, or while the
+// voice speaks, it hops along an arc instead; a leap across most of the screen is a
+// blink (out here, in there). Wherever it was going, it lands in its place as it is
+// when it gets there. It never takes clicks (pointer-events: none).
 //
 // The performance is chosen by brain.js; clips play through AlphaVideo.js; body
 // motion (hops, lean, entrances) comes from motion.js.
 import { AlphaVideo } from "./AlphaVideo";
 import { createBrain } from "./brain";
 import { companion, getSpots, getSpot, onSpots, setLive } from "./bus";
-import { fitFrame, pickSpot, gazeTowards, visibleShare } from "./geometry";
+import { fitFrame, pickSpot, gazeTowards, visibleShare, planMove, rectDrift, mirrorFor } from "./geometry";
 import * as motion from "./motion";
 import { onNarration } from "../utils/narrator";
 import { dogSfx } from "../utils/sounds";
@@ -24,7 +29,7 @@ const LOOK_SELECTOR = "[data-companion-look]";
 const GUIDE_SELECTOR = "[data-companion-guide]";
 const GUIDE_AFTER_MS = 10_000;
 const FLOAT_WAIT_MS = 900; // between pages: wait this long for the next page's spot
-const WALK = ["standUp", "walk", "sitDown"];
+const MOVES = ["standUp", "walk", "sitDown"]; // the walk is needed; the other two only where filmed
 const WALK_PACE = 1.5; // body widths a second at which the filmed walk cycle's paws do not slide
 // Quiet sounds that go with what the dog does (utils/sounds.js dogSfx): each at the moment it
 // belongs to, so the sound and the picture feel like one thing.
@@ -72,7 +77,9 @@ const PHONE_MAX_VIDEOS = 6;
 // that happens (a tap, an answer, the voice, a new page) ends the rest at once.
 const PHONE_REST_MS = 10_000;
 
-export function startCompanion({ base = "/companion/", onState } = {}) {
+// `arrive: "fade"`: the first arrival fades in where it is (a new growth stage taking
+// over from the one before) instead of bounding in.
+export function startCompanion({ base = "/companion/", onState, arrive } = {}) {
   let stopped = false;
   let manifest = null;
   let player = null;
@@ -80,6 +87,7 @@ export function startCompanion({ base = "/companion/", onState } = {}) {
   let floating = null; // viewport rect while between spots
   let moving = false;
   let everHosted = false; // has the dog been in a place yet this visit? (the first arrival bounds in; later ones may trot in)
+  let arrivedOnce = false; // the first arrival of this stage's dog has happened (see `arrive`)
   let walking = false; // a filmed move (stand, walk, sit) owns the clips until it ends
   let again = false;
   let dance = null; // { id } while a butterfly is coming over to play
@@ -87,6 +95,8 @@ export function startCompanion({ base = "/companion/", onState } = {}) {
   let guideTimer = 0;
   let doorTimer = 0;
   let io = null;
+  let ro = null;
+  let roRaf = 0;
   let visible = true;
   const brain = createBrain();
   const offs = [];
@@ -147,10 +157,31 @@ export function startCompanion({ base = "/companion/", onState } = {}) {
     // Fallback places (the answer sheet on a phone) fold away while the dog is in a main place.
     document.documentElement.dataset.companionMain = spot.fallback ? "false" : "true";
     observe(spot.el);
+    follow(spot.el);
     state({ host: spot.id });
   }
 
+  // The place can change size without the window changing (a size in vh when a phone's
+  // address bar slides, a container query, fonts arriving, a card growing): the dog is
+  // fitted again whenever its place's box changes, and when the place folds away
+  // (display: none at this width) the stage looks for another.
+  function follow(el) {
+    ro?.disconnect();
+    if (typeof ResizeObserver !== "function") return;
+    ro = new ResizeObserver(() => {
+      if (roRaf) return;
+      roRaf = requestAnimationFrame(() => {
+        roRaf = 0;
+        if (stopped || moving || dog.parentElement !== el) return;
+        if (shownRect(el)) fitInto(el);
+        else schedule();
+      });
+    });
+    ro.observe(el);
+  }
+
   function unhostMarker() {
+    ro?.disconnect();
     const s = hostId && getSpot(hostId);
     if (s?.el) delete s.el.dataset.companionHost;
     delete document.documentElement.dataset.companionMain;
@@ -199,9 +230,14 @@ export function startCompanion({ base = "/companion/", onState } = {}) {
   // Walking needs room: on a phone-sized screen the dog hops between places (and pops out
   // when a page has none), so it never trots across a narrow screen's header or content.
   const roomy = () => innerWidth >= 700;
-  const canWalk = () => Boolean(roomy() && player && manifest?.clips?.walk && player.canPlay(WALK));
-  // The film faces right; going left, the whole picture is mirrored.
-  const face = (dir) => { canvas.style.transform = dir < 0 ? "scaleX(-1)" : ""; };
+  // This stage's own move clips (s2-s5 have a walk but no filmed stand-up or sit-down).
+  const film = (id) => Boolean(manifest?.clips?.[id]);
+  const canWalk = () => Boolean(roomy() && player && film("walk") && player.canPlay(MOVES.filter(film)));
+  // The walk is filmed facing one way (manifest "facing", right by default); going the
+  // other way, the whole picture is mirrored. Seated, it is never mirrored.
+  const face = (dir) => { canvas.style.transform = mirrorFor(dir, manifest?.clips?.walk?.facing) ? "scaleX(-1)" : ""; };
+  const unface = () => { canvas.style.transform = ""; };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // Play one clip through, resolving when it ends (a stalled video never strands the dog).
   function perform(id, { rate = 1, fade = 120 } = {}) {
@@ -223,8 +259,16 @@ export function startCompanion({ base = "/companion/", onState } = {}) {
   async function walkBetween(a, b, { stand = true } = {}) {
     walking = true;
     const dx = b.left + b.width / 2 - (a.left + a.width / 2);
+    const filmed = film("standUp");
+    if (stand && filmed) {
+      face(dx < 0 ? -1 : 1);
+      await perform("standUp", { rate: 1.3 });
+    } else if (stand) {
+      // No filmed stand-up (a grown stage): a crouch, and the walk fades in as it springs up.
+      hop("small");
+      await wait(110);
+    }
     face(dx < 0 ? -1 : 1);
-    if (stand) await perform("standUp", { rate: 1.3 });
     if (stopped) return;
     const w = (a.width + b.width) / 2;
     const dist = Math.hypot(dx, b.top + b.height - (a.top + a.height));
@@ -233,7 +277,7 @@ export function startCompanion({ base = "/companion/", onState } = {}) {
     clearTimeout(clipTimer);
     state({ clip: "walk", kind: "move" });
     const rate = Math.max(0.8, Math.min(1.7, pace / WALK_PACE));
-    player.play("walk", { loop: true, fade: 110, rate }).catch(() => {});
+    player.play("walk", { loop: true, fade: filmed || !stand ? 110 : 160, rate }).catch(() => {});
     const stopSteps = dogSfx.stepper(rate); // a soft footfall with each step of the filmed trot
     await motion.walk(dog, a, b, ms, { bounds: pace > WALK_PACE * 1.8 ? Math.max(1, Math.round(ms / 420)) : 0 });
     stopSteps();
@@ -241,10 +285,20 @@ export function startCompanion({ base = "/companion/", onState } = {}) {
 
   // Arrived: turn to face the learner and sit (the film ends on the resting pose).
   async function sitHere() {
-    // Quicker when the voice started speaking during the walk: the talk is waiting.
-    await perform("sitDown", { rate: brain.state.speaking ? 1.7 : 1.15 });
-    face(1);
-    hop("small"); // settles in
+    if (film("sitDown")) {
+      // Quicker when the voice started speaking during the walk: the talk is waiting.
+      await perform("sitDown", { rate: brain.state.speaking ? 1.7 : 1.15 });
+      unface();
+      hop("small"); // settles in
+    } else {
+      // No filmed sit-down (a grown stage): its own seated pose fades in over the walk
+      // as it hops into place; the picture turns back to the learner on the landing.
+      state({ clip: "idle", kind: "move" });
+      hop("small");
+      player.play("idle", { fade: 180 }).catch(() => {});
+      await wait(300);
+      unface();
+    }
     walking = false;
   }
 
@@ -280,49 +334,80 @@ export function startCompanion({ base = "/companion/", onState } = {}) {
     if (!r) { moving = false; return reconcile(); }
     const to = frameRectIn(r);
     const vw = innerWidth;
-    const vh = innerHeight;
-    const seenFrom = from && visibleShare(from, vw, vh) > 0.15;
-    const seenTo = visibleShare(to, vw, vh) > 0.15;
-    let walked = false;
-    if (seenFrom && seenTo) {
-      if (!dog.isConnected) layer.appendChild(dog);
-      sizeCanvas(Math.max(from.width, to.width));
-      player?.resume();
-      const far = Math.hypot(to.left - from.left, to.top - from.top) > Math.max(from.width, to.width) * 0.55;
+    const plan = planMove({
+      from, to, vw, vh: innerHeight, newPage, everHosted,
+      canWalk: canWalk(),
       // While the voice speaks the dog hurries (a hop) so it is there to talk with it.
-      if (newPage && far && canWalk() && !walking && !brain.state.speaking) {
-        await walkBetween(from, to);
-        walked = true;
-      } else {
+      busy: walking || brain.state.speaking,
+    });
+    log("travel", plan);
+    let walked = false;
+    let landed = true;
+    if (plan === "walk" || plan === "hop" || plan === "walkIn") {
+      let start = from;
+      if (plan === "walkIn") {
+        // Coming back from off screen (its page was away): it trots in from the nearer side of the window.
+        // A first arrival, such as a page opened straight into a lesson, bounds in instead ("appear").
+        const side = to.left + to.width / 2 < vw / 2 ? -1 : 1;
+        start = { ...to, left: side < 0 ? -to.width * 1.05 : vw + to.width * 0.05 };
+        placeFixed(start);
+      } else if (!dog.isConnected) layer.appendChild(dog);
+      sizeCanvas(Math.max(start.width, to.width));
+      player?.resume();
+      if (plan === "hop") {
         later(150, () => dogSfx.hop("small")); // after the crouch
         await motion.travel(dog, from, to);
         dogSfx.land("small");
+      } else {
+        await walkBetween(start, to, { stand: plan === "walk" });
+        walked = true;
       }
       if (stopped) return;
-      host(spot);
-    } else if (seenTo && everHosted && canWalk() && !walking && !brain.state.speaking) {
-      // Coming back from off screen (its page was away): it trots in from the nearer side of the window.
-      // A first arrival, such as a page opened straight into a lesson, bounds in instead: no trotting across the card.
-      const side = to.left + to.width / 2 < vw / 2 ? -1 : 1;
-      const start = { ...to, left: side < 0 ? -to.width * 1.05 : vw + to.width * 0.05 };
-      placeFixed(start);
-      sizeCanvas(to.width);
-      player?.resume();
-      await walkBetween(start, to, { stand: false });
+      landed = await land(spot, to);
+    } else if (plan === "blink") {
+      await motion.vanish(dog);
       if (stopped) return;
-      host(spot);
-      walked = true;
+      landed = hostable(spot);
+      if (landed) { host(spot); motion.enter(body, shadow); dogSfx.pop(); } else park();
     } else {
-      host(spot);
-      motion.enter(body, shadow);
-      dogSfx.pop();
+      landed = hostable(spot);
+      if (landed) {
+        host(spot);
+        if (arrive === "fade" && !arrivedOnce) motion.appear(body);
+        else { motion.enter(body, shadow); dogSfx.pop(); }
+      }
     }
+    if (stopped) return;
+    arrivedOnce = true;
     player?.resume();
     if (walked) await sitHere();
     if (stopped) return;
     moving = false;
-    arrived(spot, walked);
-    if (again) { again = false; reconcile(); }
+    if (landed) arrived(spot, walked);
+    else if (walked) beat(false); // the walk held the clips: the performance goes on where it stands
+    if (again || !landed) { again = false; reconcile(); }
+  }
+
+  // Its place is still on the page (it can go while the dog travels: a new page, a closed sheet).
+  const hostable = (spot) => Boolean(spot?.el?.isConnected && getSpot(spot.id)?.el === spot.el && shownRect(spot.el));
+  // The dog's box on screen right now (mid-move transforms included).
+  const rectNow = () => { const r = dog.getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; };
+
+  // Arriving from a walk or a hop at `to`, where its place was when it set off: into
+  // the place as it is NOW. The page may have scrolled or the card grown on the way;
+  // a short glide covers the difference, so it never jumps when it sits. When the
+  // place has gone, it stays where it stands (fixed) and looks for the next one.
+  async function land(spot, to) {
+    if (!hostable(spot)) { placeFixed(rectNow()); return false; }
+    const now = frameRectIn(spot.el.getBoundingClientRect());
+    if (rectDrift(to, now) > 1.5 && visibleShare(now, innerWidth, innerHeight) > 0) {
+      placeFixed(to);
+      await motion.glide(dog, to, now);
+      if (stopped) return false;
+      if (!hostable(spot)) { placeFixed(rectNow()); return false; }
+    }
+    host(spot);
+    return true;
   }
 
   // `restart`: a filmed move held the clips, so the performance loop starts again here.
@@ -332,7 +417,10 @@ export function startCompanion({ base = "/companion/", onState } = {}) {
     if (mood === "cheer") interrupt = brain.dispatch({ type: "success", size: "big" });
     else if (mood === "think") interrupt = brain.dispatch({ type: "curious" });
     else interrupt = brain.dispatch({ type: "arrive" });
-    if (interrupt || restart) beat(Boolean(interrupt));
+    // A walk clip still on (it walked off the last page and bounded in here) never plays
+    // on in its seat: the seated performance starts again.
+    const inMove = MOVES.includes(player?.cur);
+    if (interrupt || restart || inMove) beat(Boolean(interrupt || inMove));
     armGuide();
   }
 
@@ -349,7 +437,7 @@ export function startCompanion({ base = "/companion/", onState } = {}) {
       moving = true;
       walkBetween({ left: r.left, top: r.top, width: r.width, height: r.height }, end).then(() => {
         walking = false;
-        face(1);
+        unface();
         moving = false;
         if (!stopped && !hostId) park();
         if (again) { again = false; reconcile(); }
@@ -602,12 +690,12 @@ export function startCompanion({ base = "/companion/", onState } = {}) {
   offs.push(() => { removeEventListener("resize", onResize); removeEventListener("scroll", onScroll, { capture: true }); cancelAnimationFrame(reconcileRaf); });
 
   // --- start ---
-  fetch(`${base}manifest.json`)
+  fetch(`${base}manifest.json`, { cache: "no-cache" }) // revalidated: it names the clips and their sizes
     .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`manifest ${r.status}`))))
     .then((m) => {
       if (stopped) return;
       manifest = m;
-      poster.src = base + m.poster;
+      poster.src = `${base}${m.poster}?v=${m.width}x${m.height}`; // a re-cropped set never meets an old poster
       try {
         player = new AlphaVideo(canvas, {
           base,
@@ -642,7 +730,9 @@ export function startCompanion({ base = "/companion/", onState } = {}) {
     })
     .catch(() => stop());
 
-  function stop() {
+  // `handoff`: another stage's dog starts at once (the puppy grew), so the places stay
+  // empty for it instead of the still pictures flashing in between the two.
+  function stop({ handoff = false } = {}) {
     if (stopped) return;
     stopped = true;
     clearTimeout(parkedTimer);
@@ -652,12 +742,13 @@ export function startCompanion({ base = "/companion/", onState } = {}) {
     clearSounds();
     clearTimeout(scrollT);
     io?.disconnect();
+    cancelAnimationFrame(roRaf);
     offs.forEach((f) => f());
     unhostMarker();
     player?.dispose();
     dog.remove();
     layer.remove();
-    setLive(false);
+    if (!handoff) setLive(false);
     state({ live: false, stopped: true });
   }
 

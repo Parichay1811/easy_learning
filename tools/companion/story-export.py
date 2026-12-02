@@ -19,7 +19,11 @@ import cv2
 HERE = os.path.dirname(os.path.abspath(__file__))
 WORK = os.path.join(HERE, ".work")
 STORY = os.path.join(WORK, "story")
-OUT = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.join(STORY, "export")
+ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
+OUT = os.path.abspath(ARGS[0]) if ARGS else os.path.join(STORY, "export")
+# --companion-only: build just the grown stages' companion sets into OUT/companion/<stage>/
+# (e.g. client/public, to ship new moves) and stop.
+COMPANION_ONLY = "--companion-only" in sys.argv
 S = json.load(open(os.path.join(HERE, "story.json")))
 SEL = json.load(open(os.path.join(HERE, "story-selection.json")))
 CLIPS = os.path.join(STORY, "clips", "final")
@@ -38,15 +42,47 @@ def mp4(src, dst, w=640):
     return os.path.getsize(dst)
 
 
-def build(name, clips, out):
+def build(name, clips, out, meta=None):
     """Key a green-screen set with build.py into out/ (clips: id -> path under .work/)."""
-    sel = {"version": 1, "width": 480, "pad": 16, "crf": 24, "clips": clips}
+    sel = {"version": 1, "width": 480, "pad": 16, "crf": 24, "clips": clips, **({"meta": meta} if meta else {})}
     path = os.path.join(STORY, f"build-{name}.json")
     json.dump(sel, open(path, "w"), indent=1)
     env = {**os.environ, "COMPANION_SELECTION": path, "COMPANION_OUT": out}
     py = os.path.join(WORK, "venv", "bin", "python")
     subprocess.run([py if os.path.exists(py) else "python3", os.path.join(HERE, "build.py")], check=True, env=env)
     return json.load(open(os.path.join(out, "manifest.json")))
+
+
+# The clip notes of today's set (loop, mood, gaze, facing), for the grown stages too.
+BASE_META = json.load(open(os.path.join(HERE, "selection.json"))).get("meta", {})
+
+
+def companion_set(st):
+    """A grown stage's companion set: the seated clips, and its walk when one is picked
+    (story-selection.json "walkLoop": the frames that loop, found as for s1). No filmed
+    stand-up or sit-down: the video model spun the dog round in all eight takes (two
+    seeds), so the page cross-fades between the walk and the seated pose under a hop."""
+    d = os.path.join(CLIPS, "companion", st["id"])
+    if not os.path.isdir(d):
+        return None
+    clips = {f[:-4]: f"story/clips/final/companion/{st['id']}/{f}" for f in sorted(os.listdir(d)) if f.endswith(".mp4")}
+    # A pick is [first, last] frame of the "final" take, or {"take": "walk-b", "range": [...]}.
+    loop = SEL.get("walkLoop", {}).get(st["id"])
+    take = loop.get("take", "final") if isinstance(loop, dict) else "final"
+    loop = loop.get("range") if isinstance(loop, dict) else loop
+    walk = f"story/clips/{take}/moves/{st['id']}/walk.mp4"
+    if loop and os.path.exists(os.path.join(WORK, walk)):
+        clips["walk"] = {"src": walk, "seg": True, "hold": True, "range": loop, "unmix": True}
+    if not clips:
+        return None
+    return build(st["id"], clips, os.path.join(OUT, "companion", st["id"]), {k: v for k, v in BASE_META.items() if k in clips})
+
+
+if COMPANION_ONLY:
+    for st in S["stages"]:
+        if not st.get("keep") and companion_set(st):
+            print(f"companion set {st['id']} -> {os.path.join(OUT, 'companion', st['id'])}")
+    sys.exit(0)
 
 
 os.makedirs(OUT, exist_ok=True)
@@ -98,12 +134,8 @@ for st in S["stages"]:
     if st.get("keep"):
         manifest["companion"][st["id"]] = "companion/ (today's set)"
         continue
-    d = os.path.join(CLIPS, "companion", st["id"])
-    if not os.path.isdir(d):
-        continue
-    clips = {f[:-4]: f"story/clips/final/companion/{st['id']}/{f}" for f in sorted(os.listdir(d)) if f.endswith(".mp4")}
-    if clips:
-        m = build(st["id"], clips, os.path.join(OUT, "companion", st["id"]))
+    m = companion_set(st)
+    if m:
         manifest["companion"][st["id"]] = f"companion/{st['id']}/manifest.json"
         total += sum(v["bytes"] for v in m["clips"].values())
 
