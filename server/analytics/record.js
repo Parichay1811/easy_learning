@@ -76,8 +76,10 @@ function recordSession(e) {
     if (!email) return
     const { module: m, subject: s, minutes = 0, xp = 0, mode, source, ts = new Date(), orgId } = e
     const key = `${safeKey(m)}_${safeKey(s)}`
+    // unheardMinutes: the part of `minutes` spent on a question the microphone could not hear.
+    const unheardMinutes = Math.min(minutes, Number(e.unheardMinutes) || 0)
     await Promise.all([
-      bump({ email, ts, tz: e.tz, device: e.device, source: source || mode || 'practice', inc: { minutes, sessions: e.countSession === false ? 0 : 1, xp }, ms: { key, minutes } }),
+      bump({ email, ts, tz: e.tz, device: e.device, source: source || mode || 'practice', inc: { minutes, unheardMinutes, sessions: e.countSession === false ? 0 : 1, xp }, ms: { key, minutes } }),
       LearningEvent.create({ email, ts, kind: 'session', module: m, subject: s, minutes, xp, mode, source: source || mode || 'practice', device: e.device, os: e.os, browser: e.browser, orgId }),
     ])
   })

@@ -3,8 +3,6 @@
 // canned replies and internal notes; and the data-rights queue (export and
 // delete requests) with due dates, a footprint across all three databases and
 // a proof of completion.
-const crypto = require('crypto')
-const mongoose = require('mongoose')
 const ContactMessage = require('../../models/ContactMessage')
 const ChatMessage = require('../../models/superadmin/ChatMessage')
 const ParentChatMessage = require('../../models/ParentChatMessage')
@@ -156,24 +154,20 @@ const reply = h(async (req) => {
 })
 
 // ── SUP-061 data-rights queue ────────────────────────────────────────────────
-// Where a learner's data lives, by email, in all three databases.
-const FOOTPRINT = {
-  main: ['learnerdays', 'learningevents', 'studentactivities', 'studentrounds', 'studentanswers', 'studentachievements', 'arsessions', 'linkcodes', 'children', 'users', 'learnerprofiles', 'skillmasteries', 'learningdecisions'],
-  admin: ['students', 'parents'],
-  superadmin: ['contactmessages'],
+// Where the subject's data is, in all three databases: a learner, a parent, a teacher, a
+// school admin, a staff member or a whole organisation (services/erasure/remains.js, which
+// follows docs/DATA-MAP.md). The audit events name the subject by its account or
+// organisation id, never by email (remains.auditTarget).
+const remains = require('../../services/erasure/remains')
+
+// -> { subject, list }. Once the erasure has pseudonymised the request, the list is the check made
+// straight after it (an erasure from before that check existed has none: nothing to show).
+async function footprint(r) {
+  if (remains.isPseudonymised(r)) return { subject: null, list: r.proof?.footprint || [] }
+  const subject = await remains.resolveSubject(r)
+  return { subject, list: await remains.whatRemains(subject, { excludeRequestId: r._id }) }
 }
-async function footprint(email) {
-  const conns = { main: mongoose.connection, admin: require('../../db/adminDb'), superadmin: require('../../db/superAdminDb') }
-  const out = []
-  for (const [db, cols] of Object.entries(FOOTPRINT)) {
-    for (const col of cols) {
-      let n = 0
-      try { n = await conns[db].db.collection(col).countDocuments({ email }) } catch { n = 0 }
-      out.push({ db, collection: col, count: n })
-    }
-  }
-  return out
-}
+const pseudonymised = remains.isPseudonymised
 
 const view = (r) => {
   const daysLeft = r.dueAt ? Math.ceil((new Date(r.dueAt) - Date.now()) / 86400_000) : null
@@ -203,9 +197,14 @@ const getRequest = h(async (req) => {
   needId(req.params.id, 'Request')
   const r = await DataRequest.findById(req.params.id).lean()
   if (!r) throw fail(404, 'Request not found')
-  const fp = await footprint(r.subjectEmail)
-  await audit(req, 'data_rights.view', { targetType: 'learner', targetId: r.subjectEmail, orgId: r.orgId || '', meta: { requestId: String(r._id) } })
-  return { request: view(r), footprint: fp, remaining: fp.reduce((s, x) => s + x.count, 0), service: hasService() }
+  const { subject, list } = await footprint(r)
+  await audit(req, 'data_rights.view', { ...remains.auditTarget(r, subject), orgId: r.orgId || '', meta: { requestId: String(r._id) } })
+  return {
+    request: view(r), footprint: list, remaining: list.reduce((s, x) => s + x.count, 0), service: hasService(),
+    // After an erasure the request no longer names its subject, so the live counts above are
+    // looked up by a pseudonym; `proof` is the check made straight after the erasure.
+    erased: pseudonymised(r), proof: r.proof || null,
+  }
 })
 
 const updateRequest = h(async (req) => {
@@ -217,48 +216,44 @@ const updateRequest = h(async (req) => {
   if (!['processing', 'done', 'rejected', 'pending'].includes(status)) throw fail(400, 'Unknown status.')
   if (status === 'rejected' && note.length < 5) throw fail(400, 'Say why the request is rejected.')
   let proof = null
+  const needCheck = status === 'done' && r.kind === 'delete'
+  const { subject, list } = needCheck ? await footprint(r) : { subject: pseudonymised(r) ? null : await remains.resolveSubject(r), list: [] }
   if (status === 'done') {
     if (r.kind === 'delete') {
-      const fp = await footprint(r.subjectEmail)
-      const remaining = fp.filter((x) => x.count > 0)
-      if (remaining.length) throw fail(409, `Data still exists in ${remaining.map((x) => `${x.db}.${x.collection} (${x.count})`).join(', ')}. Run the deletion first.`, 'DATA_REMAINS')
-      proof = { checkedAt: new Date().toISOString(), collections: fp.length, sha256: crypto.createHash('sha256').update(JSON.stringify(fp)).digest('hex') }
+      // Nothing may be left for the subject, whatever kind it is (an organisation request may
+      // have no email at all: it is checked by the organisation's ids). There is no legal hold
+      // in Learnigo: records the law makes us keep (invoices) are kept under a pseudonym instead.
+      const check = remains.summarise(list)
+      if (!check.clean) throw fail(409, `Data still exists in ${check.remaining.map((x) => `${x.db}.${x.collection} (${x.count})`).join(', ')}. Run the deletion first.`, 'DATA_REMAINS')
+      proof = pseudonymised(r) && r.proof
+        ? { checkedAt: r.proof.checkedAt, collections: r.proof.collections, sha256: r.proof.sha256 }
+        : { checkedAt: check.checkedAt, collections: check.collections, sha256: check.sha256 }
     }
     r.resolvedAt = new Date()
     r.resolvedBy = by(req)
   }
   if (status === 'rejected') { r.resolvedAt = new Date(); r.resolvedBy = by(req) }
   r.status = status
-  r.note = [r.note, note && `${new Date().toISOString().slice(0, 10)} ${staffName(req)}: ${note}`, proof && `Proof of deletion: 0 records in ${proof.collections} collections, checked ${proof.checkedAt}, sha256 ${proof.sha256.slice(0, 16)}`].filter(Boolean).join('\n')
+  r.note = [r.note, note && `${new Date().toISOString().slice(0, 10)} ${staffName(req)}: ${note}`, proof && `Proof of deletion: 0 records in ${proof.collections} collections, checked ${proof.checkedAt}, sha256 ${proof.sha256.slice(0, 16)}`].filter(Boolean).join('\n').slice(-500)
   await r.save()
   clear('platform:live')
-  await audit(req, `data_rights.${status}`, { targetType: 'learner', targetId: r.subjectEmail, orgId: r.orgId || '', reason: note, meta: { requestId: String(r._id), kind: r.kind, proof } })
+  await audit(req, `data_rights.${status}`, { ...remains.auditTarget(r, subject), orgId: r.orgId || '', reason: note, meta: { requestId: String(r._id), kind: r.kind, proof } })
   if (['done', 'rejected'].includes(status) && r.requestedByRole && r.requestedById) {
-    await notify({ role: r.requestedByRole, id: r.requestedById }, { kind: 'privacy', title: status === 'done' ? `Your ${r.kind} request is complete` : `Your ${r.kind} request was not completed`, body: status === 'done' ? `We finished the ${r.kind} request for ${r.subjectName || r.subjectEmail}.` : note })
+    const who = r.subjectName || (pseudonymised(r) ? (r.subjectType === 'org' ? 'the organisation' : 'the account') : r.subjectEmail)
+    await notify({ role: r.requestedByRole, id: r.requestedById }, { kind: 'privacy', title: status === 'done' ? `Your ${r.kind} request is complete` : `Your ${r.kind} request was not completed`, body: status === 'done' ? `We finished the ${r.kind} request for ${who}.` : note })
   }
   return { request: view(r.toObject()), proof }
 })
 
-// The full export bundle (JSON), from every database, for an export request.
+// The full export bundle (JSON) of a learner, from every database, for an export request.
 const exportBundle = async (req, res) => {
   try {
     needId(req.params.id, 'Request')
     const r = await DataRequest.findById(req.params.id).lean()
     if (!r) return res.status(404).json({ success: false, message: 'Request not found' })
-    let bundle
-    const svc = (() => { try { return require('../../services/dataRights') } catch { return null } })()
-    if (svc && typeof svc.exportLearner === 'function') bundle = await svc.exportLearner(r.subjectEmail)
-    else {
-      const conns = { main: mongoose.connection, admin: require('../../db/adminDb'), superadmin: require('../../db/superAdminDb') }
-      bundle = { subject: r.subjectEmail, generatedAt: new Date().toISOString(), data: {} }
-      for (const [db, cols] of Object.entries(FOOTPRINT)) {
-        for (const col of cols) {
-          const docs = await conns[db].db.collection(col).find({ email: r.subjectEmail }, { projection: { passwordHash: 0, codeHash: 0 } }).limit(20000).toArray()
-          if (docs.length) bundle.data[`${db}.${col}`] = docs
-        }
-      }
-    }
-    await audit(req, 'data_rights.export_download', { targetType: 'learner', targetId: r.subjectEmail, orgId: r.orgId || '', meta: { requestId: String(r._id) } })
+    const bundle = await require('../../services/dataRights').exportLearner(r.subjectEmail)
+    const subject = await remains.resolveSubject({ ...r, subjectType: 'learner' })
+    await audit(req, 'data_rights.export_download', { ...remains.auditTarget({ ...r, subjectType: 'learner' }, subject), orgId: r.orgId || '', meta: { requestId: String(r._id) } })
     res.setHeader('Content-Type', 'application/json')
     res.setHeader('Content-Disposition', `attachment; filename="learnigo-export-${r.subjectEmail.replace(/[^a-z0-9]/gi, '_')}.json"`)
     res.send(JSON.stringify(bundle, null, 2))
@@ -269,10 +264,10 @@ const exportBundle = async (req, res) => {
   }
 }
 
-// Erases a learner through services/dataRights.js (the real cascade across all three
-// databases). Families get a 30-day grace period to change their mind, so a deletion
-// can only run once `dueAt` has passed; approved requests also run on their own
-// (daily job `dataRights.erase`).
+// Erases the subject through services/dataRights.js (the real cascade across all three
+// databases), then checks what remains. Families get a 30-day grace period to change their
+// mind, so a deletion can only run once `dueAt` has passed; approved requests also run on
+// their own (daily job `dataRights.erase`).
 const runDeletion = h(async (req) => {
   needId(req.params.id, 'Request')
   const r = await DataRequest.findById(req.params.id)
@@ -285,22 +280,23 @@ const runDeletion = h(async (req) => {
   const svc = require('../../services/dataRights')
   r.status = 'processing'
   await r.save()
-  const email = r.subjectEmail
-  let result
-  try { result = await svc.eraseSubject(r) } catch (e) { if (e.code === 'ORG_OWNER') throw fail(409, e.message, e.code); throw e }
-  r.result = result
+  let out
+  try { out = await svc.eraseAndVerify(r) } catch (e) { if (e.code === 'ORG_OWNER') throw fail(409, e.message, e.code); throw e }
+  r.result = out.counts
+  r.proof = out.proof
+  if (!out.proof.clean) r.note = `${r.note ? `${r.note} · ` : ''}Erasure incomplete, data remains in ${svc.remainingText(out.proof)}`.slice(0, 500)
   await r.save()
   // The erasure replaced the person's email in this request and in the audit log by a
   // pseudonym: the event about it names the request, never the person again.
   const fresh = await DataRequest.findById(r._id).select('subjectEmail orgId').lean()
-  await audit(req, `${r.subjectType || 'learner'}.erase`, { targetType: 'data_request', targetId: String(r._id), orgId: fresh?.orgId || '', meta: { result: result ?? null } })
-  return { result: result ?? null, footprint: await footprint(email) }
+  await audit(req, `${r.subjectType || 'learner'}.erase`, { targetType: 'data_request', targetId: String(r._id), orgId: fresh?.orgId || '', meta: { result: out.counts ?? null, clean: out.proof.clean, remaining: out.proof.remaining } })
+  return { result: out.counts ?? null, footprint: out.footprint, proof: out.proof }
 })
 
 // Erase every approved deletion whose grace period is over (also run daily by the job registry).
 const runDue = h(async (req) => {
   const done = await require('../../services/dataRights').runDueDeletions()
-  for (const d of done) await audit(req, 'learner.erase', { targetType: 'data_request', targetId: String(d.id), meta: d.counts })
+  for (const d of done) await audit(req, `${d.type}.erase`, { targetType: 'data_request', targetId: String(d.id), meta: d.counts })
   return { erased: done.length, done }
 })
 

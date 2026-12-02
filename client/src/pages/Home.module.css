@@ -1,4 +1,6 @@
-/* Signed in: Home owns exactly the viewport below the navbar: no page scroll. */
+/* Signed in: Home owns the viewport below the navbar. It scrolls only when the
+   screen is too short for the hero (components/Hero keeps the worlds a sensible
+   size: a phone with the adventure card and a site banner). */
 .stage {
   position: fixed;
   top: var(--nav-h, 64px);
@@ -6,7 +8,9 @@
   right: 0;
   bottom: 0;
   z-index: 1;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .heroFrame { height: 100%; }
 
@@ -24,7 +28,9 @@
   margin-top: calc(var(--nav-h, 64px) - var(--banner-h, 0px) - 80px);
 }
 .page .heroFrame {
-  height: calc(100vh - var(--nav-h, 64px) - var(--peek));
-  height: calc(100svh - var(--nav-h, 64px) - var(--peek));
-  min-height: 300px;
+  /* The hero fills this height and grows past it when it needs to (then the landing
+     sections simply start lower). */
+  --hero-min: max(300px, calc(100vh - var(--nav-h, 64px) - var(--peek)));
+  --hero-min: max(300px, calc(100svh - var(--nav-h, 64px) - var(--peek)));
+  height: auto;
 }

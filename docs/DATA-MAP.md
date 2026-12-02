@@ -33,13 +33,42 @@ erased. Written for CMP-001 (December 2026) by walking `server/models/**`.
 2. During the 30 days the person can cancel. The super admin queue approves it.
 3. The daily job `dataRights.erase` (or `scripts/process-data-requests.js --apply`, or the
    console's "Run deletion" once the date has passed) runs the cascade for that subject.
-4. The `DataRequest` stays as the proof of what was done, under a pseudonym.
+4. Straight after the cascade, the **"what remains" check** (`server/services/erasure/remains.js`)
+   looks in every collection of the three databases that can hold that kind of subject, with
+   the emails, account ids, role keys, organisation ids and support-chat ids read **before**
+   the cascade. The result (collection names and counts only) is stored on the request as
+   `proof`. The request is marked done only when every count is 0. When something is left it
+   stays `processing` with a note naming the collections, and it gets its subject's email and
+   id back so the next run (daily job or "Run deletion") can erase and check again.
+5. The super admin queue shows the same check for every subject type, learners, parents,
+   teachers, school admins, staff and organisations (an organisation's request may have no
+   email: it is checked by the organisation's ids), and refuses "Mark done" (`409 DATA_REMAINS`)
+   while anything remains. Once a request is pseudonymised it is judged by its stored `proof`:
+   looking up the pseudonym would only find the records kept on purpose under it.
+6. The `DataRequest` stays as the proof of what was done, under a pseudonym. The queue's audit
+   events (`data_rights.view`, `.processing`, `.done`, `.rejected`, `.export_download`) record
+   `targetType` = the subject type and `targetId` = the account or organisation id (a learner's
+   account id, the first teacher or staff row; the request id when there is none), never an email.
+
+There is **no legal hold** in Learnigo. What the law makes us keep (invoices) is kept under a
+pseudonym, so it no longer holds the subject and does not block a request. If a legal hold is
+ever needed, it has to be added to the check in `remains.js` explicitly.
+
+The check's list of fields per collection follows this map. Fields are typed so a person's other
+accounts are not mistaken for the one being erased (a teacher's email is looked for in teacher
+rows, not in a school's admin or parent rows, which may be the same person's other account).
+Not checked, because they never hold a customer: `counters`, `sitevisitdays`, `staffs`,
+`staffsessions`, superadmin `jobruns`, `platformweeks`, `incidents`, `planoverrides`.
 
 `server/test/integration/erasure.test.js` builds a world where every model mentions a learner,
-a parent, a teacher and an organisation, erases each, then reads every document of every
-collection in all three databases looking for their email, ids and sign-in ids. It also fails
-when a new model is added that the test does not seed or explicitly declare as unable to hold
-that kind of person, so a new collection cannot be forgotten.
+a parent, a teacher and an organisation (and a school admin and staff member), erases each, then
+reads every document of every collection in all three databases looking for their email, ids
+and sign-in ids. Before each erasure it also checks that the queue's "what remains" check flags
+exactly the collections that scan finds, and after it that the stored proof is clean; a request
+cannot be closed early, and a cascade that leaves data behind keeps the request open. It also
+fails when a new model is added that the test does not seed or explicitly declare as unable to
+hold that kind of person, so a new collection cannot be forgotten. A new collection that can
+hold a person also needs a line in `remains.js` (the before-erasure comparison fails otherwise).
 
 ## Learner data (main database)
 
@@ -95,7 +124,7 @@ that kind of person, so a new collection cannot be forgotten.
 | `outboxes` (Outbox) | Every email sent or queued | recipient email | TTL 90 days (already) | Recipient: delete |
 | `jobruns` (comms JobRun) | Scheduler locks, "digest sent" marks, run log | recipient role key | TTL 400 days for sends and runs (already) | Recipient: their send marks deleted |
 | `consentrecords` (comms ConsentRecord) | Who consented to what for which learner | learner email | Until erased (proof of consent) | Learner: delete. Adult who gave it: `byId`/`byName` pseudonymised. Parent: `childId` cleared. Organisation: `orgId`, `studentId` cleared |
-| `datarequests` (DataRequest) | Export and delete requests; the proof afterwards | subject email / type / id | Kept as proof (see open questions) | Subject and requester pseudonymised; never deleted |
+| `datarequests` (DataRequest) | Export and delete requests; the proof afterwards (`proof`: the "what remains" check, counts only) | subject email / type / id (email optional for grown-ups and organisations) | Kept as proof (see open questions) | Subject and requester pseudonymised; never deleted |
 | `auditevents` (AuditEvent) | Hash-chained log of sensitive actions | actor, target, org | Kept (see open questions) | Events mentioning the person keep their action and time; the email, ids and uid in them become a pseudonym and `redactedAt` is set. The chain check accepts redacted events at their stored hash and still checks every link |
 | `apikeys` (ApiKey) | Organisation API keys (hash only) | org | Until revoked or the organisation is erased | Organisation: delete. Admin: `createdBy` pseudonymised |
 
