@@ -17,7 +17,7 @@ import sys
 import cv2
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-WORK = os.path.join(HERE, ".work")
+WORK = os.environ.get("COMPANION_WORK") or os.path.join(HERE, ".work")  # COMPANION_WORK: use the main checkout's .work from a worktree
 STORY = os.path.join(WORK, "story")
 ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
 OUT = os.path.abspath(ARGS[0]) if ARGS else os.path.join(STORY, "export")
@@ -71,6 +71,12 @@ def companion_set(st):
     take = loop.get("take", "final") if isinstance(loop, dict) else "final"
     loop = loop.get("range") if isinstance(loop, dict) else loop
     walk = f"story/clips/{take}/moves/{st['id']}/walk.mp4"
+    # The talk is cut to its frames near the home pose ("talkCut"): in s2 to s4 the model
+    # ducked or tilted the head deeply mid-clip, which played as a jumpy dog while the
+    # voice spoke. {"take": "talk-b", "range": [[69, 96], [0, 2]]}
+    cut = SEL.get("talkCut", {}).get(st["id"])
+    if cut:
+        clips["talk"] = {"src": f"story/clips/{cut.get('take', 'final')}/companion/{st['id']}/talk.mp4", "range": cut["range"]}
     if loop and os.path.exists(os.path.join(WORK, walk)):
         clips["walk"] = {"src": walk, "seg": True, "hold": True, "range": loop, "unmix": True}
     if not clips:

@@ -62,14 +62,15 @@ const shownRect = (el) => {
 };
 const shown = (el) => shownRect(el) !== null;
 
-// On a phone-sized screen the dog never walks (it hops), and memory and data are
-// scarcer: fewer clips are kept ready, and only the reactions that must not wait
-// are fetched ahead. Everything else loads the first time it is needed.
-const PRELOAD = {
-  // The walk first: the next page change should already be a walk, not a hop.
-  roomy: [["hello", "standUp", "walk", "sitDown", "talk", "cheer", "comfort"], ["lookRight", "lookLeft", "tilt", "point", "play"]],
-  phone: [["talk", "cheer", "comfort"], ["play"]],
-};
+// Data: a page loads only the clips it plays (idle, and hello on arrival: about 0.5 MB;
+// fetching every likely reaction ahead made each first page 1.6 to 2.7 MB). Every other
+// performance loads the first time it is wanted: the clip on screen holds until the new
+// one can draw, so a reaction is a moment late, never a blank. On a roomy screen this
+// stage's walk (about 0.5 MB) follows once the page has been quiet a while, so the next
+// page change can be a walk; a phone never walks and fetches nothing ahead, nor does a
+// slow connection. (Save-Data turns the whole companion off: CompanionStage.)
+const WALK_AHEAD_MS = 8000;
+const slowLink = () => { try { return /(^|-)2g|3g/.test(navigator.connection?.effectiveType || ""); } catch { return false; } };
 const PHONE_MAX_VIDEOS = 6;
 // On a phone the dog breathes (one idle or ambient clip, about 4 s), then holds that last
 // picture still for a while: a clip decodes and draws 24 frames a second, and with
@@ -94,6 +95,7 @@ export function startCompanion({ base = "/companion/", onState, arrive } = {}) {
   let parkedTimer = 0;
   let guideTimer = 0;
   let doorTimer = 0;
+  let walkAheadTimer = 0;
   let io = null;
   let ro = null;
   let roRaf = 0;
@@ -205,6 +207,7 @@ export function startCompanion({ base = "/companion/", onState, arrive } = {}) {
     floating = null;
     dog.getAnimations().forEach((a) => a.cancel());
     dog.remove();
+    io?.disconnect(); // its last place coming back into view must not wake a dog that is away
     player?.pause();
     state({ host: null });
   }
@@ -476,6 +479,9 @@ export function startCompanion({ base = "/companion/", onState, arrive } = {}) {
       return;
     }
     if (id) return moveTo(getSpot(id));
+    // No place on this page and the dog is not on screen (a page opened straight onto one
+    // without a place): its video stays paused until it has somewhere to be.
+    if (!hostId && !floating && !dog.isConnected) player?.pause();
     if (hostId || floating) {
       clearTimeout(parkedTimer);
       parkedTimer = setTimeout(() => { if (!stopped && !moving) { const again2 = getSpots().some((s) => shown(s.el)); if (!again2) leave(); else reconcile(); } }, hostId ? 250 : FLOAT_WAIT_MS);
@@ -545,6 +551,8 @@ export function startCompanion({ base = "/companion/", onState, arrive } = {}) {
       // A butterfly wants to come over. If the dog is free to play, it gets a path:
       // to where the filmed butterfly enters the picture, then along its flight.
       const track = manifest?.clips?.play?.track;
+      // The play clip is not fetched ahead: the first visit asks for it, a later one plays.
+      if (track?.length && player && !player.canPlay(["play"])) player.preload(["play"]);
       log("butterflyVisit", JSON.stringify({ dance: !!dance, track: !!track?.length, hostId: !!hostId, moving, walking, connected: dog.isConnected, brain: brain.canPlay(), clip: !!player?.canPlay(["play"]) }));
       if (!dance && track?.length && hostId && !moving && !walking && dog.isConnected && brain.canPlay() && player?.canPlay(["play"])) {
         dance = { id: evt.id };
@@ -706,17 +714,14 @@ export function startCompanion({ base = "/companion/", onState, arrive } = {}) {
             dog.dataset.live = "true";
             setLive(true);
             state({ live: true });
-            // Likely next performances, fetched quietly once the first one shows. On a
-            // roomy screen the rest follow, so a reaction never waits for a download
-            // (3.6 MB in all); a phone fetches 0.7 MB and the rest on first use.
-            const later = () => {
-              if (debug && localStorage.getItem("learnigo_companion_nopreload") === "1") return; // tests: cold switches
-              const [first, second] = phone ? PRELOAD.phone : PRELOAD.roomy;
-              player?.preload(first);
-              if (second.length) setTimeout(() => player?.preload(second), 6000);
-            };
-            if ("requestIdleCallback" in window) requestIdleCallback(later, { timeout: 4000 });
-            else setTimeout(later, 1500);
+            // The walk ahead, on a roomy screen only (see WALK_AHEAD_MS above).
+            if (phone || slowLink() || !film("walk")) return;
+            if (debug && localStorage.getItem("learnigo_companion_nopreload") === "1") return; // tests: cold switches
+            walkAheadTimer = setTimeout(() => {
+              const go = () => { if (!stopped && roomy()) player?.preload(MOVES.filter(film)); };
+              if ("requestIdleCallback" in window) requestIdleCallback(go, { timeout: 4000 });
+              else go();
+            }, WALK_AHEAD_MS);
           },
           onFail: () => stop(),
         });
@@ -738,6 +743,7 @@ export function startCompanion({ base = "/companion/", onState, arrive } = {}) {
     clearTimeout(parkedTimer);
     clearTimeout(guideTimer);
     clearTimeout(doorTimer);
+    clearTimeout(walkAheadTimer);
     clearTimeout(clipTimer);
     clearSounds();
     clearTimeout(scrollT);

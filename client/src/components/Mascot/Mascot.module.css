@@ -8,19 +8,17 @@
   user-select: none;
 }
 
-/* The still picture only breathes (one `transform` animation: the browser runs it off
-   the main thread). It never wiggles, tilts, shakes or bounces: those old mood loops
-   are gone; the live dog acts out the moods with its own clips. A grown stage's poster
-   gets left/top/width/height inline (useStageStill), where its live clip will sit. */
+/* The still picture stands still. It never wiggles, tilts, shakes, bounces or breathes:
+   at 56 to 110 px even the old 1.5% breathing read as a 1 to 2 px jitter (QA, Dec 2026).
+   The live dog acts out the moods with its own clips. A grown stage's poster gets
+   left/top/width/height inline (useStageStill), where its live clip will sit. */
 .dog {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: contain;
-  transform-origin: 50% 92%;
   filter: drop-shadow(0 10px 18px rgba(40, 24, 8, 0.28));
-  animation: breathe 3.2s ease-in-out infinite;
 }
 
 .shadow {
@@ -31,25 +29,14 @@
   height: 8%;
   border-radius: 50%;
   background: radial-gradient(closest-side, rgba(0, 0, 0, 0.28), transparent);
-  animation: shadow 3.2s ease-in-out infinite;
 }
 
 /* The live companion is on: this place keeps its size; the dog itself (or nothing) is
-   drawn by the companion. The hidden picture's loops stop too (hidden, they would still
-   cost a style pass on every frame). */
+   drawn by the companion. */
 .liveSpot > .dog,
-.liveSpot > .shadow { visibility: hidden; animation: none; }
+.liveSpot > .shadow { visibility: hidden; }
 /* A fallback place folds away while the dog sits in a main place elsewhere on screen. */
 :global(html[data-companion-main="true"]) .fallbackSpot { display: none; }
-
-@keyframes breathe {
-  0%, 100% { transform: translateY(0) scale(1, 1); }
-  50% { transform: translateY(1.5%) scale(1.015, 0.985); }
-}
-@keyframes shadow {
-  0%, 100% { transform: scale(1); opacity: 1; }
-  50% { transform: scale(1.06); opacity: 0.85; }
-}
 
 /* The butterfly: wings flap; it can follow a path. Each wing is an HTML box with its
    own little picture, so the flap is a transform the browser animates off the main
@@ -148,6 +135,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dog, .shadow, .wingL, .wingR, .orbit { animation: none !important; }
+  .wingL, .wingR, .orbit { animation: none !important; }
   .flock { display: none; }
 }

@@ -302,6 +302,9 @@ export class AlphaVideo {
     try { e.v.currentTime = 0; } catch { /* not seekable yet: starts at 0 anyway */ }
     e.t = -1;
     this.pump();
+    // Paused (off screen, tab hidden, the dog away): the clip is chosen and starts on
+    // resume(). Playing it now would decode video nobody sees.
+    if (this.paused) return;
     await e.v.play();
   }
 
