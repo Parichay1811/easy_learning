@@ -251,6 +251,13 @@ test('school analytics: overview tiles, heatmap, teachers, compare, lists, usage
   const five = teachers.body.teachers.find((x) => x.name === 'Mr Five')
   assert.equal(five.students, 2)
   assert.equal(five.tests, 0)
+  assert.equal(five.testsPublished, 0)
+  // Teacher tests are counted for real: archived ones left out, published ones said.
+  await app.db.admin.collection('tests').insertMany(['draft', 'published', 'archived'].map((status) => ({ orgId: ids.orgA, ownerTutorId: ids.tutor4, title: `T ${status}`, status })))
+  const four = (await app.call('GET', '/api/admin/school/teachers', { token: A })).body.teachers.find((x) => x.name === 'Ms Four')
+  assert.equal(four.tests, 2)
+  assert.equal(four.testsPublished, 1)
+  await app.db.admin.collection('tests').deleteMany({ ownerTutorId: ids.tutor4 })
   const cmp = await app.call('GET', `/api/admin/school/compare?items=unit:${ids.g4},unit:${ids.g5},batch:${ids.batch5}`, { token: A })
   assert.equal(cmp.status, 200)
   assert.equal(cmp.body.items.length, 3)

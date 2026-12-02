@@ -9,6 +9,7 @@ const { audit } = require('../utils/audit')
 const { sendMail } = require('../utils/mailer')
 const { HttpError, isId, idStr, context, myGroup, canManage, assertManage, usage, assertWithinLimit, handle, appUrl } = require('../services/teacherContext')
 const { parentStatusFor, brandingFor, emailShell, escapeHtml } = require('../services/teacherParents')
+const { isManagedEmail } = require('../services/managedLearners')
 
 const COLOR = /^#[0-9a-fA-F]{6}$/
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -91,7 +92,8 @@ const getGroup = handle(async (req, res) => {
   res.json({
     success: true,
     group: groupView(batch, ctx),
-    students: students.map((x) => ({ id: String(x._id), name: x.name, email: x.email || '', grade: x.grade || '', age: x.age, status: x.status })),
+    // `card`: signs in with a login card (the email is then an internal address, not shown).
+    students: students.map((x) => ({ id: String(x._id), name: x.name, email: x.email || '', card: isManagedEmail(x.email), grade: x.grade || '', age: x.age, status: x.status })),
     otherGroups: others.map((o) => ({ id: String(o._id), name: o.name, emoji: o.emoji || '', color: o.color || '' })),
     subjects,
     permissions: { canManage: canManage(ctx, batch), canAddNewStudents: ctx.canAddNewStudents, isSolo: ctx.solo },
@@ -215,7 +217,7 @@ async function planImport(ctx, batch, rows) {
       const s = byEmail.get(row.email)
       if (s) return { ...row, studentId: String(s._id), status: inGroup.has(String(s._id)) ? 'in_group' : 'existing', message: inGroup.has(String(s._id)) ? 'Already in this group' : 'Already in your workspace: will be added to the group' }
     }
-    return { ...row, status: 'new', message: row.email ? 'New student' : 'New student without email: they can sign in once login cards are available' }
+    return { ...row, status: 'new', message: row.email ? 'New student' : 'New student without email: make them a login card after adding' }
   })
   const summary = { new: 0, existing: 0, in_group: 0, error: 0 }
   out.forEach((r) => { summary[r.status]++ })
