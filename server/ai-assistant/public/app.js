@@ -1288,6 +1288,7 @@ async function loadLesson(id) {
 function showSubject(area, group, words) {
   els.subjectArea.textContent = area || "AI Teacher";
   els.subjectGroup.textContent = group || "Pick a topic";
+  els.subjectGroup.title = group || ""; // the whole name, when a long one wraps or is cut
   els.subjectIcon.textContent = (SUBJECT_ICONS.find(([re]) => re.test(words || "")) || [null, "✨"])[1];
 }
 
