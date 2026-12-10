@@ -427,3 +427,27 @@ I recomputed the figures from the CSVs. The headline numbers match the earlier a
 5. **New in this plan:** the `robots.txt` rules are not language-prefixed (1.2); `/play` exists but is not indexable (3.3); `help-at-home` is English only (WS4); the site runs from one small VPS with no CDN noted (1.4); the jump in impressions matches the 23 Nov deploy.
 
 Source of the page-type, language and position tables: `Pages.csv` grouped by the first path folder. Query themes: keyword rules over `Queries.csv`. Countries and devices: as exported. All Search Console figures are rounded or anonymised by Google.
+
+---
+
+## 12. Change log
+
+### 10 December 2026: first build batch (branch `seo/global-reach-pages`)
+
+Done, from the parts of the plan that are copy and config only:
+
+- **WS4, wave 1 live in code:** `/help-at-home` and its ten answers in German, Italian, Spanish and Portuguese (44 new static pages, with sitemap and hreflang through `QUESTION_LANGS` in `registry.js`). Written by intent, with local terms: LRS and Dyskalkulie (de), DSA and discalculia (it), TDAH and tablas de multiplicar (es), tabuada and Brazilian wording (pt). The Spanish copy avoids Spain-only forms ("vosotros", "coche", "deberes"). Pages that mention the English module say its questions are in English.
+- **WS2, snippet batch 1 (items 1 to 8) and items 9 to 15:** new titles and descriptions for the pages in the table in WS2 (Italian, Portuguese, German, Dutch, Russian, Spanish, Vietnamese, Indonesian, Chinese, English), plus the camera-games pages in English and Japanese.
+- **WS3, items 3.1 and 3.2:** the pattern is written down in `QUERY_FIRST_TITLE_PATTERN.md`; query-matched subject, games and AR titles went live for German, Italian, Dutch, Spanish, Portuguese, French, Vietnamese and Turkish (a Portuguese English-games page as the test for decision 4).
+- **1.3 brand spelling:** Organization JSON-LD has `alternateName` for "Learningo", "Learneigo" and "Learnigo.eu". "Lernigo" is left out because another business seems to use it.
+- **WS4, English tools pages:** dyslexia and dysgraphia titles now lead with "tools".
+
+Not done, and why:
+
+- **Native review.** None of the new copy has been read by a native speaker (decision 7). Treat it as a draft that is live. Priority for review: German, Italian, Spanish, Portuguese.
+- **WS4 wave 2** (French, Dutch, Japanese, Russian, Turkish) and the later four: scheduled for weeks 7 to 10, needs local question sets for Japanese and Russian.
+- **3.3 `/play` as an indexable landing page** and **3.4 a fourth subject:** both are product decisions (§9, decisions 2 and 4).
+- **WS7 new languages:** gated at week 8.
+- **WS0, 1.1, 1.2, 1.4, 1.5, WS5, 6.1 to 6.3:** accounts, exports, outreach and measurements that are not code. 6.3's "What is Learnigo" paragraph is still to write.
+
+Measure: three weeks after the deploy, compare clicks, impressions and CTR for the pages listed in `QUERY_FIRST_TITLE_PATTERN.md` and for the batch 1 pages in WS2.

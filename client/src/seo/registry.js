@@ -96,7 +96,10 @@ export const PARENT_QUESTIONS = [
 ]
 // English first. Add a language here once its seo.json translates every
 // question (the build checks), and the pages, sitemap and hreflang follow.
-const QUESTION_LANGS = [DEFAULT_LANG]
+// Wave 1 of docs/strategy/GLOBAL_REACH_PLAN.md (WS4): German, Italian, Spanish
+// and Portuguese. Wave 2 (French, Dutch, Japanese, Russian, Turkish) needs local
+// question sets and a native reader first.
+const QUESTION_LANGS = [DEFAULT_LANG, 'de', 'it', 'es', 'pt']
 
 // langs: the languages (besides English) a country guide is written in, the
 // country's own. Every other language would only repeat the English page.
@@ -360,6 +363,9 @@ export function siteGraph(seo, lang = DEFAULT_LANG) {
       '@type': 'EducationalOrganization',
       '@id': ORG_ID,
       name: SITE_NAME,
+      // Spellings people type for the name (Search Console, Dec 2026). "Lernigo"
+      // is left out on purpose: another business uses it.
+      alternateName: ['Learningo', 'Learneigo', 'Learnigo.eu'],
       url: `${SITE_URL}/`,
       logo: { '@type': 'ImageObject', url: `${SITE_URL}/logo.png`, width: 1200, height: 676 },
       description: s.orgDescription,
