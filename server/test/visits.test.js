@@ -38,7 +38,7 @@ test('a sign-in screen counts as a start, in any language', async () => {
 test('pages that are not public in that language, bots and opted-out browsers are not counted', async () => {
   assert.equal(await toUpdate({ p: '/dashboard', l: 'en', t: 'view' }, UA), null)
   assert.equal(await toUpdate({ p: '/made-up-page', l: 'en', t: 'view' }, UA), null)
-  assert.equal(await toUpdate({ p: '/help-at-home', l: 'es', t: 'view' }, UA), null) // English only for now
+  assert.equal(await toUpdate({ p: '/help-at-home', l: 'fr', t: 'view' }, UA), null) // de, it, es, pt and en only for now (wave 2 pending)
   assert.equal(await toUpdate({ p: '/faq', l: 'en', t: 'view' }, { 'user-agent': 'Mozilla/5.0 (compatible; Googlebot/2.1)' }), null)
   assert.equal(await toUpdate({ p: '/faq', l: 'en', t: 'view' }, { ...UA, 'sec-gpc': '1' }), null)
   assert.ok(await toUpdate({ p: '/faq', l: 'de', t: 'view' }, UA))
