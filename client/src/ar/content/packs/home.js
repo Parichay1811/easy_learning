@@ -634,8 +634,8 @@ export const BINS = {
     { id: 'bin-cupboard', label: 'Cupboard', emoji: '🗄️', value: 'cupboard', color: 'brown' },
   ],
   laundry: [
-    { id: 'bin-light', label: 'Lights', emoji: '⬜', value: 'light', color: 'white' },
-    { id: 'bin-dark', label: 'Darks', emoji: '⬛', value: 'dark', color: 'black' },
+    { id: 'bin-light', label: 'Light colours', emoji: '⬜', value: 'light', color: 'white' },
+    { id: 'bin-dark', label: 'Dark colours', emoji: '⬛', value: 'dark', color: 'black' },
   ],
   room: [
     { id: 'bin-kitchen', label: 'Kitchen', emoji: '🍽️', value: 'kitchen', color: 'orange' },

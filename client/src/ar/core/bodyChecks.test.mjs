@@ -8,7 +8,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   matchPosture, posture, postureHint, framing, actionDone, ActionMemory, bodyOf, bodyCentre,
-  sidesNeedSwap, swapSides, landmarksFor, MATCH, StillnessMeter,
+  sidesNeedSwap, swapSides, landmarksFor, MATCH, StillnessMeter, mirrorPosture,
 } from './bodyChecks.js'
 import { POSE } from './landmarks.js'
 import { SETS } from '../content/packs/index.js'
@@ -144,6 +144,23 @@ test('"one arm up" wants the arm on the side the figure raises, the child\'s rig
   const g = GESTURES.find((x) => x.id === 'one-arm-up')
   assert.ok(matchPosture(makeBody({ right: [172, 176] }), g.posture).matched, 'right arm up')
   assert.ok(!matchPosture(makeBody({ left: [172, 176] }), g.posture).matched, 'left arm up')
+})
+
+test('a child in a wheelchair, seen from the waist up, can make every gesture', () => {
+  const below = [POSE.LEFT_HIP, POSE.RIGHT_HIP, POSE.LEFT_KNEE, POSE.RIGHT_KNEE]
+  for (const g of GESTURES.filter((x) => MADE[x.id])) {
+    // The arm that is not used rests on the lap or an armrest, not hanging straight down.
+    const pose = makeBody({ left: [15, -70], ...MADE[g.id], seated: true, hide: below })
+    assert.ok(matchPosture(pose, g.posture).matched, g.id)
+    assert.ok(framing(pose, landmarksFor(g.posture)).ok, `${g.id}: nothing below the waist is asked for`)
+    // The same, made with the left arm by a child who only plays with the left.
+    if (!Object.keys(g.posture).some((k) => k.startsWith('left'))) {
+      const other = makeBody({ left: MADE[g.id].right, right: [15, -70], seated: true, hide: below })
+      assert.ok(matchPosture(other, mirrorPosture(g.posture)).matched, `${g.id}, left arm`)
+    }
+  }
+  const oneUp = GESTURES.find((g) => g.id === 'one-arm-up').posture
+  assert.ok(!matchPosture(makeBody(MADE['arms-up']), oneUp).matched, 'both arms up is not one arm up')
 })
 
 test('sides come from the body: a skeleton named the other way round is put right', () => {

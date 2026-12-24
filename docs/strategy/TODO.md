@@ -757,7 +757,8 @@ there, the "Also closes" column says so. Tick both.
   end shows what the child can do now (the engine's new `newlyMastered`), badges in
   place, and the first of `/api/learn/next` as the main button; focus stays inside and
   Escape goes back. "3 in a row!" (`components/Momentum`, `sfx.streak`). The Practice /
-  Warrior switch waits for three finished rounds (`utils/roundsPlayed.js`). Also built
+  Warrior switch waited for three finished rounds until 24 Dec 2026; a tester found "no
+  warrior mode", so it shows from the first round again. Also built
   from the delight list: keys 1–9 and A–D answer, Space reads aloud, H gives a hint.
   Browser-checked; no component or axe test yet.
 

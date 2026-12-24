@@ -195,6 +195,8 @@ function closeText(t, reason, own = () => true) {
       return own("questionCard.close.fullStop")
         ? t("questionCard.close.fullStop", "So close! The capital letters are right. Add the full stop at the end and try again.")
         : t("questionCard.close.punctuation", "So close! Check the punctuation and try again.");
+    // A spoken answer that sounded near the word, but was not it.
+    case "speech": return t("questionCard.close.speech", "So close! I heard a different word. Say it once more, nice and clear.");
     // Both at once ("i wash my hands" for "I wash my hands."): one hint that names both.
     case "capitals_punctuation":
       return own("questionCard.close.capitalsPunctuation")
@@ -818,6 +820,7 @@ export default function QuestionCard({ question, subject, module, onAnswered, on
       <ResultSheet key={`close-${closes}`} tone="soft" mood="think" action={tryAgainBtn()}>
         <p className={styles.sheetTitle}>{closeText(t, closeReason, ownWords)}</p>
         <p className={styles.note}>{t("questionCard.closeNote", "This doesn't count as a miss.")}</p>
+        {closeReason === "speech" && heard && <p className={styles.heard}>{t("questionCard.youSaid", { defaultValue: "You said: “{{text}}”", text: heard })}</p>}
       </ResultSheet>
     );
   } else if (phase === "incorrect") {

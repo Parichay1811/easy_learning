@@ -13,7 +13,6 @@ import ClockMenu from "./ClockMenu";
 import Momentum from "../Momentum/Momentum";
 import BreakCard from "../BreakCard/BreakCard";
 import { breakOffer, lastStretch, noteStretch } from "../../utils/breakTriggers";
-import { noteRoundDone, showModeSwitch } from "../../utils/roundsPlayed";
 import RoundComplete from "../RoundComplete/RoundComplete";
 import VideoBackground from "../VideoBackground/VideoBackground";
 import ProgressBar from "../ProgressBar/ProgressBar";
@@ -148,8 +147,6 @@ function ModuleRound({ module, warriorSeconds = 30, icon, accent = "#6c63ff", lo
     resumeOffer, acceptResume, startFresh, starting, explainNow, doneExplaining, newBadges, challenge, learned, streak, missRun,
   } = round;
   // Badges earned in the round appear in the round's end screen (LOOP-002), never mid-question.
-  // Each finished round is counted on this device: the Practice / Warrior switch waits for three.
-  useEffect(() => { if (roundDone) noteRoundDone(); }, [roundDone]);
 
   // A movement break or the calm corner (MOV-003): offered after an answer, never in a
   // Warrior round (it has its own clock), at most one of each a round.
@@ -303,8 +300,10 @@ function ModuleRound({ module, warriorSeconds = 30, icon, accent = "#6c63ff", lo
             <span className={styles.subjectName}>{subjectLabel}</span>
           </span>
         </div>
-        {/* A mini challenge is never a Warrior round: no switch there. */}
-        {!challenge && !wantsChallenge && showModeSwitch(mode) && (
+        {/* Practice / Warrior, from the first round on (it used to wait for three finished
+            rounds, and testers found "no warrior mode"). A mini challenge is never a
+            Warrior round: no switch there. */}
+        {!challenge && !wantsChallenge && (
           <div className={styles.modeSlot}>
             <ModeToggle mode={mode} onChange={setMode} compact={compactHud} />
           </div>

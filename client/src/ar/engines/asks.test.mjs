@@ -164,7 +164,7 @@ test('Vanishing Target: real choices, and only one of them was on screen before'
 })
 
 // ── What's Missing? ─────────────────────────────────────────────────────────
-test("What's Missing: the bag stays in view with a gap, and the row offers only things not in it", () => {
+test("What's Missing: the bag stays in view with a gap, and every wrong choice can be seen in it", () => {
   const rng = makeRng(6)
   const makeTrial = askWhatsMissing({ sets: ['school'] })
   for (let k = 0; k < 300; k++) {
@@ -174,7 +174,8 @@ test("What's Missing: the bag stays in view with a gap, and the row offers only 
     assert.equal(scene.kind, 'bag')
     assert.equal(scene.items[scene.hole].id, trial.targetId, 'the gap is where the missing thing was')
     const stillIn = new Set(scene.items.filter((_, i) => i !== scene.hole).map((i) => i.id))
-    for (const o of trial.options) assert.ok(!stillIn.has(o.id), `${o.label} is still in the bag`)
+    for (const o of trial.options) if (o.id !== trial.targetId) assert.ok(stillIn.has(o.id), `${o.label} was never in the bag, so it could be the answer too`)
+    assert.ok(!stillIn.has(trial.targetId))
     assert.ok(trial.options.length >= 3 && trial.options.length <= 4)
     assert.match(trial.promptText, /bag/i)
   }

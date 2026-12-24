@@ -191,6 +191,13 @@ button.chapter:active, button.contest:active { transform: translateY(2px); }
 .helperBadge {
   padding: 4px 12px; border-radius: 999px; background: #e6fcf5; color: #087f5b; font-weight: 700; font-size: 0.95rem;
 }
+/* "How it works": three numbered steps, side by side when there is room. */
+.how { list-style: none; counter-reset: how; margin: 0 0 4px; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
+.how li { counter-increment: how; display: flex; align-items: flex-start; gap: 10px; font-weight: 600; line-height: 1.35; }
+.how li::before {
+  content: counter(how); flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+  background: #e7f0ff; color: #1864ab; font-weight: 800;
+}
 .teachList { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
 .teachSkill {
   display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px;

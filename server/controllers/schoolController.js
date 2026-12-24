@@ -533,6 +533,25 @@ const sendInvites = h(async (req, res) => {
   res.json({ success: true, invited: rows.length, ...out })
 })
 
+// Add one parent by email, for a child the caller may see: { name, email, studentId }.
+// `connection` says what happened (services/schoolParents.js connectSchoolParent).
+const addParent = h(async (req, res) => {
+  const email = String(req.body?.email || '').trim().toLowerCase()
+  const name = String(req.body?.name || '').trim().slice(0, 100)
+  const studentId = String(req.body?.studentId || '')
+  if (!EMAIL.test(email)) throw bad('Enter a valid email address.')
+  if (!validId(studentId)) throw bad('Choose the child.')
+  const student = await Student.findOne({ _id: studentId, orgId: req.org._id }).select('name').lean()
+  const allowed = await allowedUnits(req)
+  const scoped = allowed ? new Set(tree.membersOf(await tree.loadStructure(req.org._id), allowed).students.map((x) => String(x._id))) : null
+  if (!student || (scoped && !scoped.has(studentId))) throw bad('Student not found.', 404)
+  const { linkParentRecord, connectSchoolParent } = require('../services/schoolParents')
+  const parent = await linkParentRecord(req.org, { name, email }, [student._id])
+  const connection = await connectSchoolParent(req.org, parent)
+  await audit(req, 'parents.add', { targetType: 'parent', targetId: parent._id, orgId: req.org._id, meta: { connection: connection.status } })
+  res.status(201).json({ success: true, parentId: String(parent._id), child: student.name, connection: connection.status })
+})
+
 // ── Staff roles (ADM-023) ────────────────────────────────────────────────────
 
 const listStaff = h(async (req, res) => {
@@ -598,6 +617,6 @@ module.exports = {
   listYears, createYear, updateYear, promotionSuggest, promotionPreview, promotionApply, suggestMapping,
   listStudents, moveStudent, studentHistory, markLeaver, rejoin, transferTeacher, seats,
   importUpload, importPreview, importCommit, importTemplate,
-  listInvites, sendInvites, listStaff, addStaff, updateStaff, removeStaff,
+  listInvites, sendInvites, addParent, listStaff, addStaff, updateStaff, removeStaff,
   _internals: { mongoose },
 }

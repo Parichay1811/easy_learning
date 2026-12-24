@@ -198,6 +198,21 @@ export function posture(pose) {
   return out
 }
 
+/** The same posture made with the other arm (a child who plays with the left hand only). */
+export function mirrorPosture(spec) {
+  const other = (side) => (side === 'left' ? 'right' : 'left')
+  const out = {}
+  for (const [k, v] of Object.entries(spec || {})) {
+    if (k === 'resting') out.resting = other(v)
+    else if (/^(left|right)/.test(k)) {
+      const key = k.replace(/^(left|right)/, other)
+      const flip = (n) => (k.endsWith('Spread') ? -n : n)
+      out[key] = typeof v === 'number' ? flip(v) : { ...v, value: flip(v.value) }
+    } else out[k] = v
+  }
+  return out
+}
+
 /**
  * How close the child is to a posture spec.
  *
@@ -223,13 +238,16 @@ export function matchPosture(pose, target, opts = {}) {
   // `wristsCrossed: true` is a condition, not a measure: the left wrist has to
   // be on the child's right of the right wrist. Seen from the front, crossed
   // arms and clapping hands are otherwise almost the same picture.
-  const { wristsCrossed, ...measures } = target || {}
+  // `resting: 'left'` is one too: that hand is not up. Where it rests (at the side, on a
+  // lap, on a wheelchair's armrest, out of the picture) is the child's business.
+  const { wristsCrossed, resting, ...measures } = target || {}
   let gateOk = true
   if (wristsCrossed != null) {
     const lw = b.pts[POSE.LEFT_WRIST]
     const rw = b.pts[POSE.RIGHT_WRIST]
     if (b.seen(POSE.LEFT_WRIST) && b.seen(POSE.RIGHT_WRIST)) gateOk = (lw.x > rw.x) === Boolean(wristsCrossed)
   }
+  if (resting && handUp(b, resting)) gateOk = false
   const joints = Object.entries(measures)
   for (const [joint, spec] of joints) {
     const needs = NEEDS[joint] || []
@@ -336,11 +354,11 @@ export function framing(pose, need = 'upper') {
 
 /** What to say for a framing tip. */
 export const FRAMING_TEXT = {
-  body: { main: 'Step into the picture', sub: 'Stand where the camera can see you' },
-  shoulders: { main: 'Step back so I can see you', sub: 'I need to see both your shoulders' },
-  arms: { main: 'Step back so I can see your arms', sub: 'Both hands need to be in the picture' },
-  hips: { main: 'Step back so I can see your body', sub: 'I need to see you down to your hips' },
-  legs: { main: 'Step back so I can see your legs', sub: 'I need to see you down to your knees' },
+  body: { main: 'Come into the picture', sub: 'Sit or stand where the camera can see you' },
+  shoulders: { main: 'Move back so I can see you', sub: 'I need to see both your shoulders' },
+  arms: { main: 'Move back so I can see your arms', sub: 'Both hands need to be in the picture' },
+  hips: { main: 'Move back so I can see your body', sub: 'I need to see you down to your hips' },
+  legs: { main: 'Move back so I can see your legs', sub: 'I need to see you down to your knees' },
   tooFar: { main: 'Come a little closer', sub: 'You are very small in the picture' },
 }
 

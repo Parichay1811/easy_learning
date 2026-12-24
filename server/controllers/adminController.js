@@ -739,24 +739,12 @@ const getParents = async (req, res) => {
 }
 
 // Only ids of this school's own students.
+const { linkParentRecord } = require('../services/schoolParents')
+
 async function ownStudentIds(orgId, ids) {
   const list = (Array.isArray(ids) ? ids : ids ? [ids] : []).map(String).filter((id) => /^[a-f0-9]{24}$/i.test(id))
   if (!list.length) return []
   return (await Student.find({ _id: { $in: list }, orgId }).select('_id').lean()).map((x) => x._id)
-}
-
-// A parent (by email) for some of this school's students, as the student import does it: the
-// school's record with that email gets the students added, or a new record is made.
-async function linkParentRecord(org, { name, email, phone }, studentIds) {
-  const em = String(email).trim().toLowerCase()
-  let parent = await Parent.findOne({ orgId: org._id, email: em })
-  if (!parent) {
-    parent = await Parent.create({ name: String(name || '').trim() || em.split('@')[0], email: em, phone: phone || '', orgId: org._id, studentIds })
-  } else if (studentIds.length) {
-    parent = await Parent.findOneAndUpdate({ _id: parent._id }, { $addToSet: { studentIds: { $each: studentIds } }, $set: { status: 'active' } }, { new: true })
-  }
-  if (studentIds.length) await Student.updateMany({ _id: { $in: studentIds }, orgId: org._id }, { $addToSet: { parentIds: parent._id } })
-  return parent
 }
 
 // Add a parent, or link a parent the school already has to more children ({ studentIds }).

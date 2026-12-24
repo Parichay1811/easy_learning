@@ -25,6 +25,8 @@ const LANGUAGES = [
 
 // variant "bar": a compact pill with a floating list (the navbar, a page header).
 // variant "menu": full width, and the list opens in place, inside a menu panel.
+// variant "big": a white pill with the language's own name, for the middle of a page
+// with no navbar (the start page, the first Play now screen).
 const LanguageSwitcher = ({ variant = "bar" }) => {
   const { i18n } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
@@ -54,7 +56,7 @@ const LanguageSwitcher = ({ variant = "bar" }) => {
   }, []);
 
   return (
-    <div className={`${styles.wrapper} ${variant === "menu" ? styles.inMenu : ""}`} ref={wrapperRef}>
+    <div className={`${styles.wrapper} ${variant === "menu" ? styles.inMenu : variant === "big" ? styles.big : ""}`} ref={wrapperRef}>
       <button
         type="button"
         className={styles.trigger}
@@ -66,7 +68,7 @@ const LanguageSwitcher = ({ variant = "bar" }) => {
         <MdLanguage className={styles.globe} data-ls="globe" />
         <span className={styles.flag}>{currentLang.flag}</span>
         <span className={styles.code}>{currentLang.code.toUpperCase()}</span>
-        {variant === "menu" && <span className={styles.native}>{currentLang.native}</span>}
+        {variant !== "bar" && <span className={styles.native}>{currentLang.native}</span>}
         <MdKeyboardArrowDown
           className={`${styles.arrow} ${isOpen ? styles.arrowOpen : ""}`}
           data-ls="arrow"

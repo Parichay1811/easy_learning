@@ -129,6 +129,25 @@ test('a school links a parent it already has to another child; the same email tw
   assert.ok(!(await childrenOf(P.mum)).some((c) => c.email === 'else@kids.test'))
 })
 
+test('the school app adds one parent by email: invited, linked on sign-in, and only for its own students', async () => {
+  const add = (token, body) => app.call('POST', '/api/admin/people/parents', { token, body })
+  const r = await add(A, { name: 'Ravi Shah', email: 'Ravi@Home.test', studentId: ids.zara })
+  assert.equal(r.status, 201)
+  assert.equal(r.body.connection, 'invited')
+  assert.equal(r.body.child, 'Zara Khan')
+  const row = (await app.call('GET', '/api/admin/invites', { token: A })).body.parents.find((p) => p.email === 'ravi@home.test')
+  assert.equal(row.status, 'invited')
+  assert.deepEqual(row.children, ['Zara Khan'])
+  const s = await app.call('POST', '/api/parent/auth/google', { body: { idToken: idToken('uid-ravi', 'ravi@home.test', 'Ravi') } })
+  const ravi = app.tokens.parent(String(s.body.parent.id), 'ravi@home.test')
+  assert.equal((await childrenOf(ravi)).find((c) => c.email === 'zara@kids.test')?.linkStatus, 'verified')
+
+  assert.equal((await add(A, { email: 'nope', studentId: ids.zara })).status, 400)
+  assert.equal((await add(A, { email: 'x@home.test' })).status, 400)
+  assert.equal((await add(B, { email: 'x@home.test', studentId: ids.zara })).status, 404, "another school's student")
+  assert.equal(await app.db.admin.collection('parents').countDocuments({ email: 'x@home.test' }), 0)
+})
+
 test('a parent who stays signed in gets the link when the school adds them later (the import, no invitation)', async () => {
   // Dad signed in weeks ago and has stayed signed in: no new sign-in will run the school links.
   const dad = oid()
