@@ -9,7 +9,7 @@
 // ("ungraded" has correct:true so a practice answer is never called wrong).
 
 // ---- BEGIN SHARED CORE ----
-const CHECKER_VERSION = 4
+const CHECKER_VERSION = 5
 
 // ── Text normalisation ──
 const VARIATION = /\uFE0E|\uFE0F|\u200D|\u200B|\u2060/g
@@ -778,7 +778,20 @@ function minFor(v, groups, q) {
   if (translated) return v.min !== undefined ? Math.max(1, Math.min(v.min, groups.length)) : Math.ceil(groups.length / 2)
   return Math.max(1, Math.min(groups.length, v.min !== undefined ? v.min : Math.ceil(groups.length / 2)))
 }
-// Word-level fuzzy match. `tokens` are numberTokens; returns index of the match end or -1.
+// English words that sound the same (or are spelt two ways): a recogniser may write either,
+// so saying one is saying the other.
+const SOUND_ALIKE = new Map([
+  ['deer', 'dear'], ['pair', 'pear'], ['meat', 'meet'], ['week', 'weak'], ['plane', 'plain'], ['hair', 'hare'], ['sail', 'sale'], ['tail', 'tale'],
+  ['bear', 'bare'], ['flower', 'flour'], ['sea', 'see'], ['sun', 'son'], ['bee', 'be'], ['ant', 'aunt'], ['knight', 'night'], ['knot', 'not'],
+  ['right', 'write'], ['road', 'rode'], ['rain', 'reign'], ['nose', 'knows'], ['blue', 'blew'], ['red', 'read'], ['hole', 'whole'], ['where', 'wear'],
+  ['their', 'there'], ['flea', 'flee'], ['steel', 'steal'], ['stair', 'stare'], ['wood', 'would'], ['peace', 'piece'], ['mail', 'male'], ['rose', 'rows'],
+  ['hear', 'here'], ['new', 'knew'], ['heel', 'heal'], ['cereal', 'serial'], ['root', 'route'], ['through', 'threw'], ['wait', 'weight'], ['wave', 'waive'],
+  ['gray', 'grey'], ['color', 'colour'], ['tire', 'tyre'], ['center', 'centre'], ['liter', 'litre'], ['meter', 'metre'], ['mom', 'mum'], ['favorite', 'favourite'],
+  ['neighbor', 'neighbour'], ['pajama', 'pyjama'],
+].flatMap(([a, b]) => [[a, a], [b, a]]))
+const soundOf = (w) => SOUND_ALIKE.get(w) || SOUND_ALIKE.get(stem(w)) || null
+// Word-level fuzzy match. `exact`: true = the word itself (rhymes); 'strict' = the word, or
+// one that sounds the same, or one slip in a long word (spoken English: "train" is not "rain"). `tokens` are numberTokens; returns index of the match end or -1.
 function tokenMatches(tok, kw, lang, short, exact = false) {
   if (kw.num !== undefined) {
     if (tok.num !== undefined) return Math.abs(tok.num - kw.num) < 1e-9
@@ -790,6 +803,7 @@ function tokenMatches(tok, kw, lang, short, exact = false) {
   if (a === b) return true
   if ((lang || 'en') === 'en' && stem(a) === stem(b)) return true
   if (FOLD_LANGS.has(lang) && stripMarks(a) === stripMarks(b)) return true
+  if (exact === 'strict') return a === `${b}s` || b === `${a}s` || a === `${b}es` || b === `${a}es` || Boolean(soundOf(a) && soundOf(a) === soundOf(b)) || ([...b].length >= 8 && editDistance(a, b, 1) <= 1)
   if (exact) return false
   if (lang === 'ko') {
     // Korean: particles and endings follow the stem ("물고기는", "심다" → "심고").
@@ -925,7 +939,7 @@ function speechCandidates(a) {
   if (a && Array.isArray(a.alternatives)) for (const x of a.alternatives) if (typeof x === 'string') out.push(x)
   return out.filter((s) => s.trim())
 }
-function evaluateSpeech(q, v, text) {
+function evaluateSpeech(q, v, text, strict = false) {
   const lang = q.lang || 'en'
   if (v.time && timeMatches(text, v.time, lang)) return true
   if (v.compare) return checkCompare(text, v.compare, lang)
@@ -950,7 +964,7 @@ function evaluateSpeech(q, v, text) {
   let said = text
   // Rhymes: saying the prompt word itself never counts.
   if (v.not_prompt && q.prompt) { const pw = new Set(words(q.prompt)); said = words(text).filter((w) => !pw.has(w)).join(' ') }
-  return matchGroups(said, groups, lang, { ordered: !!v.ordered, exact: !!(v.exact || v.not_prompt) }) >= minFor(v, groups, q)
+  return matchGroups(said, groups, lang, { ordered: !!v.ordered, exact: v.exact || v.not_prompt ? true : strict ? 'strict' : false }) >= minFor(v, groups, q)
 }
 function checkSpeech(q, v, a) {
   if (a && typeof a === 'object' && !Array.isArray(a)) {
@@ -965,14 +979,22 @@ function checkSpeech(q, v, a) {
   if (q.graded === false || v.method === 'speech_open') return result('ungraded')
   const lang = q.lang || 'en'
   if ((Array.isArray(v.graded_langs) && !v.graded_langs.includes(lang)) || (Array.isArray(v.ungraded_langs) && v.ungraded_langs.includes(lang))) return result('ungraded', { reason: 'no_check_in_language' })
-  let any = false
-  for (const c of cands) {
-    const r = evaluateSpeech(q, v, c)
-    if (r === null) return result('ungraded', { reason: 'no_check_in_language' })
-    if (r) any = true
-    if (any) break
+  // Spoken English is right only when the word itself was heard. A word that is merely near
+  // it ("train" for "rain") is "close": the learner says it once more, and it is not a miss.
+  // Other languages keep the looser match: their endings change with the sentence.
+  const strict = String(lang).startsWith('en')
+  const heard = (s) => {
+    for (const c of cands) {
+      const r = evaluateSpeech(q, v, c, s)
+      if (r === null) return null
+      if (r) return true
+    }
+    return false
   }
-  return any ? result('correct') : result('incorrect')
+  const right = heard(strict)
+  if (right === null) return result('ungraded', { reason: 'no_check_in_language' })
+  if (right) return result('correct')
+  return strict && heard(false) ? result('close', { reason: 'speech' }) : result('incorrect')
 }
 
 // ── Rubric (written explanations, captions) ──

@@ -16,6 +16,8 @@
  */
 import { OUTCOME } from '../core/telemetry'
 import { PathTracer } from '../core/interactions'
+import { PenGrip } from '../core/pen.js'
+import { tPlay } from '../core/arText'
 import { clamp } from '../core/geometry'
 import { getSettings, accommodate } from '../core/settings'
 import {
@@ -25,6 +27,12 @@ import { HAND_BONES } from '../core/vision'
 import { TrialMachine, pointersFor, handsFor, pulse, Trail } from './base'
 import { resolveDifficulty } from '../core/adaptive'
 import { glyphStrokes, resample, smooth } from '../content/strokes'
+
+/**
+ * Pinch & Write: a hand in the picture that has not made the pen work in this long
+ * (a pinch the camera cannot read, or a hand that cannot pinch) writes with one finger.
+ */
+const PEN_HELP_MS = 9000
 
 export function traceEngine(game) {
   const cfg = {
@@ -47,6 +55,10 @@ export function traceEngine(game) {
   let strokeIndex = 0
   let ink = [[]] // what the child has drawn
   let penIsDown = false
+  const pen = new PenGrip()
+  let penUsed = false // the pinch has worked at least once this round
+  let penWaitMs = 0 // time with a hand in the picture and no pinch yet
+  let fingerPen = false // the pinch did not work: one finger writes instead
   let glyphLabel = ''
   let tolerance = 0.08
   let startDot = null
@@ -101,7 +113,8 @@ export function traceEngine(game) {
     strokeIndex = 0
     ink = [[]]
     strokeReports = []
-    penIsDown = !cfg.penDown
+    penIsDown = !cfg.penDown || fingerPen
+    pen.reset()
     tracer = new PathTracer(strokes[0], { tolerance, requireOrder: true })
     setDots()
 
@@ -126,10 +139,17 @@ export function traceEngine(game) {
     if (phase !== 'prompt' || !trial) return
     api.setPrompt({
       main: trial.promptText,
-      sub: cfg.penDown ? 'Pinch your finger and thumb to draw' : 'Start at the green dot',
+      sub: penSub(),
     })
     void api.say(trial.promptText, { main: trial.promptText, speak: trial.speakText })
     machine.clock.after(1200, () => machine.setPhase('respond'))
+  }
+
+  function penSub() {
+    if (!cfg.penDown) return 'Start at the green dot'
+    return fingerPen
+      ? tPlay('pen.fingerSub', 'Start at the green dot')
+      : tPlay('pen.pinchSub', 'Go to the green dot, then press your finger and thumb together')
   }
 
   /** Finishes the current stroke and either advances or closes the trial. */
@@ -228,10 +248,21 @@ export function traceEngine(game) {
       if (machine.phase !== 'respond' || !tracer) return
 
       // Pen-down mode: a pinch is the pen. Otherwise the fingertip always draws.
-      if (cfg.penDown) {
-        const hand = hands[0]
-        const down = Boolean(hand?.pinching)
-        if (down !== penIsDown) {
+      if (cfg.penDown && !fingerPen) {
+        const down = pen.step(hands[0] || null, { stageW, stageH, now })
+        if (down) penUsed = true
+        else if (hands[0] && !penUsed) {
+          penWaitMs += dt * 1000
+          if (penWaitMs > PEN_HELP_MS) {
+            // Nobody stays stuck on a pinch the camera cannot see.
+            fingerPen = true
+            penIsDown = true
+            const main = tPlay('pen.finger', 'You can write with one finger')
+            api.setPrompt({ main, sub: penSub() })
+            void api.say(main, { main, sub: penSub() })
+          }
+        }
+        if (!fingerPen && down !== penIsDown) {
           penIsDown = down
           if (down) api.haptic('hover')
         }
@@ -333,7 +364,8 @@ export function traceEngine(game) {
         }
       }
       for (const h of frame.hands) {
-        drawHandCursor(view, h, { trail: h === frame.hands[0] ? trail.points : null, reducedMotion: s.reducedMotion })
+        // The cursor closes when the pen is down, as this game sees it.
+        drawHandCursor(view, cfg.penDown && h === frame.hands[0] ? { ...h, pinching: penIsDown } : h, { trail: h === frame.hands[0] ? trail.points : null, reducedMotion: s.reducedMotion })
       }
     },
 

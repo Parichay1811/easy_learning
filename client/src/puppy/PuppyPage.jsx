@@ -118,6 +118,11 @@ export default function PuppyPage() {
                 <section className={s.card} aria-labelledby="puppy-teach">
                   <h2 id="puppy-teach" className={s.h2}>{t("puppy.teach.title", "Teach your puppy")}</h2>
                   <p className={s.small}>{t("puppy.teach.text", { defaultValue: "{{name}} wants to learn what you know. Check its answers and help it when it gets one wrong.", name: name || t("puppy.yourPuppy", "Your puppy") })}</p>
+                  <ol className={s.how} aria-label={t("puppy.teach.howTitle", "How it works")}>
+                    <li>{t("puppy.teach.how1", "Master a skill in your lessons.")}</li>
+                    <li>{t("puppy.teach.how2", "Tap “Teach it”. Your puppy answers 3 questions about it.")}</li>
+                    <li>{t("puppy.teach.how3", "Tap “Right” or “Not quite” for each answer. If it is wrong, choose why.")}</li>
+                  </ol>
                   {teach && teach.skills.length > 0 && (
                     <ul className={s.teachList}>
                       {teach.skills.map((k) => (

@@ -742,10 +742,8 @@ export const SETS = {
         rightShoulder: 170,
         rightWristRise: 1.3,
         rightWristSpread: 0.5,
-        leftElbow: 170,
-        leftShoulder: 10,
-        leftWristRise: -1.2,
-        leftWristSpread: -0.5,
+        // The other arm only has to be down: hanging, on a lap or on an armrest.
+        resting: 'left',
       },
       speak: 'one arm up',
     },

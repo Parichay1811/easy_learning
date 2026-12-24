@@ -656,11 +656,12 @@ export function askWhichBin({ sets, attr = 'store' }) {
  * one thing gone and a "?" where it was, and the child touches, from a row
  * underneath, the thing that fell out — memory for belongings.
  *
- * It used to show the bag once, take it away, and then offer the missing thing
- * among things that were *still* in the bag, with no bag in sight: every option
- * had been in the bag, so there was no way to tell which one had gone ("Where
- * is the bag?"). Now the bag stays on screen and the row offers the missing
- * thing among things that were never in it.
+ * The other choices are things the child can still see in the bag. So there is
+ * exactly one right answer and it can be checked by looking: the bag has the
+ * pencil, it has no ruler, so it was the ruler. (They used to be school things
+ * that had never been in the bag, and a tester who had forgotten the bag could
+ * not tell: "the ruler and the pencil both could fall out".) The bag stays on
+ * screen with a "?" where the missing thing was.
  */
 export function askWhatsMissing({ sets = ['school'] } = {}) {
   return ({ rng, level, choices }) => {
@@ -669,9 +670,8 @@ export function askWhatsMissing({ sets = ['school'] } = {}) {
     const shown = sample(pool, span, rng)
     const holeIdx = Math.floor(rng() * shown.length)
     const missing = shown[holeIdx]
-    const count = clamp(Math.max(choices, 3), 3, 4)
-    const neverIn = pool.filter((i) => !shown.some((s) => s.id === i.id))
-    const extras = sample(neverIn, count - 1, rng)
+    const count = Math.min(clamp(Math.max(choices, 3), 3, 4), shown.length)
+    const extras = sample(shown.filter((i) => i.id !== missing.id), count - 1, rng)
     return {
       targetId: missing.id,
       options: shuffle([missing, ...extras], rng),
@@ -686,8 +686,8 @@ export function askWhatsMissing({ sets = ['school'] } = {}) {
       revealPrompt: 'Look in the school bag. Remember what is inside!',
       revealSpeak: 'Look in the school bag. Remember what is inside.',
       promptText: 'One thing fell out of the bag! Which one?',
-      promptSub: 'Touch the thing that is missing',
-      speakText: 'One thing fell out of the bag. Which one is missing?',
+      promptSub: 'Touch the one that is not in the bag now',
+      speakText: 'One thing fell out of the bag. Which one is not in the bag now?',
       answerLabel: missing.label,
     }
   }

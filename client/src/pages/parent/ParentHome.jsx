@@ -58,7 +58,7 @@ export default function ParentHome({ api, child, go }) {
     }
     if (!d || d.totals.answered === 0) out.push({ icon: "🌱", title: T("next.start", "A short session today"), text: T("next.startWhy", "Even five minutes keeps the habit going."), to: "/home" });
     out.push({ icon: "🧑‍🏫", title: T("next.ai", "Ask the AI Teacher a question together"), text: T("next.aiWhy", "Try “Why is the sky blue?” and watch the lesson."), to: "/ai-teacher" });
-    return out.slice(0, 3);
+    return out.slice(0, 2);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [d, goal.data, i18n.language]);
 

@@ -254,6 +254,17 @@ test('speech: contract "apple", fuzzy words, and failed recognition is uncertain
   assert.equal(scoreItem(q, { unsupported: true }).correct, false)
 })
 
+test('speech: a near word is "close", never correct; words that sound the same are correct', () => {
+  const kw = (w) => speech({ method: 'speech_keywords', keywords: [[w]], min: 1 })
+  for (const [want, said] of [['rain', 'train'], ['house', 'mouse'], ['light', 'night'], ['sleep', 'sheep'], ['water', 'waiter']]) {
+    const r = checkAnswer(kw(want), { transcript: said })
+    assert.deepEqual([r.status, r.correct, r.reason], ['close', false, 'speech'], `${said} for ${want}`)
+  }
+  for (const [want, said] of [['deer', 'dear'], ['flower', 'flour'], ['colour', 'color'], ['grey', 'gray'], ['pear', 'pairs'], ['rain', 'it is raining']]) assert.equal(status(kw(want), { transcript: said }), 'correct', `${said} for ${want}`)
+  assert.equal(status(kw('rain'), { transcript: 'train', alternatives: ['rain'] }), 'correct', 'the right word among the alternatives')
+  assert.equal(status(kw('rain'), { transcript: 'banana' }), 'incorrect')
+})
+
 test('speech: contract seven / 7, homophones, the last number said', () => {
   const q = speech({ method: 'speech_keywords', numbers: [7], number_final: true })
   for (const t of ['7', 'seven', 'Seven.', "it's seven", '3 plus 4 is 7', 'six, no, seven']) assert.equal(status(q, { transcript: t }), 'correct', t)

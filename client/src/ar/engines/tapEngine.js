@@ -19,10 +19,10 @@
  *   - correct after a wrong touch             → INCORRECT (note: self-corrected),
  *                                               but the child *feels* the gentle
  *                                               "almost" cue, never a failure
- *   - window expired while resting on the
- *     correct answer                          → NEAR (they knew it; too slow)
- *   - window expired elsewhere                → OMISSION
- * A slow but correct answer is never an error.
+ * A slow but correct answer is never an error, and there is no clock: when the
+ * level's response window passes, the question is asked once more ("Take your
+ * time") and the choices stay. The game never answers for the child. Only a turn
+ * nobody has touched for two minutes is closed (TrialMachine's guard, OMISSION).
  *
  * A touch has to be a reach. A target that appears under a hand that is
  * already resting there is held until the hand comes away (core/arrival.js) —
@@ -45,7 +45,11 @@ import {
 } from './base'
 import { resolveDifficulty } from '../core/adaptive'
 import { speakPhoneme } from '../core/tts'
+import { tPlay } from '../core/arText'
 import { atLeastAsHard } from '../content'
+
+/** The soonest a question is asked again while the child is thinking. */
+const REMIND_MIN_MS = 9000
 
 /**
  * @param {object} game catalogue entry; `game.config` holds:
@@ -82,7 +86,7 @@ export function tapEngine(game) {
   let flashUntil = 0
   let feedbackTarget = null
   let feedbackKind = null
-  let hoverProgressOnAnswer = 0
+  let askAgainAt = 0 // game time at which a child who has not answered is asked once more
   // Where the hands were on the last frame, so a new layout can keep clear of
   // them, and the gate that holds whatever still lands underneath one.
   const gate = new ArrivalGate()
@@ -168,7 +172,6 @@ export function tapEngine(game) {
     demoPhase = 0
     feedbackTarget = null
     feedbackKind = null
-    hoverProgressOnAnswer = 0
     // The options are not on screen until any memory reveal has finished, so
     // the gate is armed by the first frame that can actually see them.
     gate.reset()
@@ -181,7 +184,11 @@ export function tapEngine(game) {
       ...trial,
       targetId: trial.targetId,
       radius,
-      windowMs: spec.windowMs,
+      // No time limit: the game used to show the answer when the level's response window
+      // ran out, so a child who was still thinking was answered for. The window now only
+      // sets when the question is asked again (askAgain).
+      windowMs: 0,
+      remindMs: spec.windowMs > 0 ? Math.max(spec.windowMs, REMIND_MIN_MS) : 0,
       showMs: Math.round(spec.showMs * (trial.showScale || 1)),
       choiceCount: options.length,
       distractorCount: Math.max(0, options.length - 1),
@@ -189,8 +196,23 @@ export function tapEngine(game) {
     }
   }
 
+  /** Still thinking: the same question once more, and all the time they need. */
+  function askAgain(trial) {
+    const said = api.say(trial.promptText, {
+      main: trial.promptText,
+      sub: tPlay('tap.takeYourTime', 'Take your time'),
+      speak: trial.speakText,
+    })
+    if (trial.phoneme) {
+      Promise.resolve(said).then(() => {
+        if (machine && !machine.ended && machine.trial === trial && machine.phase === 'respond') void speakPhoneme(trial.phoneme)
+      })
+    }
+  }
+
   function onPhase(phase, trial) {
     if (!trial) return
+    if (phase === 'respond') askAgainAt = trial.remindMs ? machine.clock.now() + trial.remindMs : Infinity
     if (phase === 'prompt') {
       if (trial.hasReveal) {
         // Memory task: show the stimulus by itself first, then hide it.
@@ -306,30 +328,10 @@ export function tapEngine(game) {
         dt, now, stageW, stageH, isHeld: (id) => gate.isHeld(id),
       })
 
-      // Remember how close they came on the right answer — this is what turns a
-      // timeout into "knew it, too slow" instead of "no response".
-      const answerProgress = selector.progressOf(machine.trial.targetId)
-      hoverProgressOnAnswer = Math.max(hoverProgressOnAnswer, answerProgress)
-
-      if (machine.window?.expired()) {
-        // A child resting on the correct answer when the clock ran out DID know
-        // the answer. Recording that as "no response" would be a lie about the
-        // thing this platform exists to measure.
-        const knewIt = hoverProgressOnAnswer > 0.25
-        feedbackTarget = targets.find((t) => t.id === machine.trial.targetId)
-        feedbackKind = 'reveal'
-        machine.resolve({
-          accuracy: knewIt ? OUTCOME.NEAR : OUTCOME.OMISSION,
-          chosenId: null,
-          target: feedbackTarget,
-          timedOut: true,
-          note: knewIt ? 'correct-target-not-confirmed' : null,
-        })
-        api.setPrompt({
-          main: knewIt ? 'You had it — just a bit more time next go.' : 'Here it is.',
-          sub: machine.trial.answerLabel || '',
-        })
-        return
+      // Thinking takes as long as it takes: ask again now and then, never answer for them.
+      if (now >= askAgainAt && !res.selected) {
+        askAgainAt = now + machine.trial.remindMs * 1.5
+        if (!gate.any) askAgain(machine.trial)
       }
 
       if (res.selected) {
@@ -348,6 +350,7 @@ export function tapEngine(game) {
           const line = `Try your ${machine.trial.requireHand} hand.`
           api.setPrompt({ main: line, sub: machine.trial.promptText })
           void api.say(line, { main: line, sub: machine.trial.promptText })
+          askAgainAt = Math.max(askAgainAt, now + (machine.trial.remindMs || Infinity))
           machine.clock.after(500, () => selector?.unlock(chosen.id))
           return
         }
@@ -403,6 +406,7 @@ export function tapEngine(game) {
           api.setPrompt({ main: line, sub: machine.trial.promptText })
           void api.say(line, { main: line, sub: machine.trial.promptText })
           // Re-arm after a beat so the same accidental hover cannot fire twice.
+          askAgainAt = Math.max(askAgainAt, now + (machine.trial.remindMs || Infinity))
           machine.clock.after(500, () => selector?.unlock(chosen.id))
         }
       }

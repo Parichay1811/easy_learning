@@ -63,7 +63,16 @@
 .details { margin-top: 12px; font-size: 0.9375rem; color: var(--d-muted); line-height: 1.5; }
 .details summary { cursor: pointer; font-weight: 700; color: var(--d-ink); min-height: var(--d-touch); display: flex; align-items: center; gap: 6px; }
 .details summary:focus-visible { outline: 3px solid var(--d-focus); outline-offset: 2px; border-radius: 8px; }
+/* flex hides the browser's own triangle: this one says the line opens. */
+.details summary::after { content: "▾"; font-size: 0.9em; line-height: 1; color: var(--d-muted); }
+.details[open] > summary::after { transform: rotate(180deg); }
 .details p { margin: 6px 0 0; }
+
+.why { margin-top: 0; }
+.why .evidence { margin-top: 2px; }
+.moreCard { margin-top: 0; }
+.moreCard > summary { min-height: 44px; }
+.moreCard > .stack { margin-top: 12px; }
 
 /* Measures */
 .measures { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 12px 0 0; padding: 0; list-style: none; }

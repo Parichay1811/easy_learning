@@ -209,6 +209,61 @@ function StudentsTab({ links, inviting, onCloseInvite }) {
   );
 }
 
+// Add one parent by email (the import is for many at once).
+function AddParentDialog({ onClose, onDone }) {
+  const { t } = useTranslation();
+  const students = useLoad("/people/students");
+  const [form, setForm] = useState({ name: "", email: "", studentId: "" });
+  const [result, setResult] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const signIn = `${window.location.origin}/parent-login`;
+  const said = {
+    linked: t("school.invites.addLinked", { defaultValue: "Connected. They already use Learnigo and see their child now." }),
+    invited: t("school.invites.addInvited", { defaultValue: "Added. Ask them to sign in at {{url}} with this email: they are connected to their child straight away.", url: signIn }),
+    waiting_for_learner: t("school.invites.addWaiting", { defaultValue: "Added. The child has to accept your school first, then the parent is connected." }),
+    needs_child_email: t("school.invites.addNeedsEmail", { defaultValue: "Added, but the child has no email on record. Add the child's email, then the parent can be connected." }),
+    skipped: t("school.invites.addSkipped", { defaultValue: "Added. We could not invite this email: check the address." }),
+  };
+  const go = async (e) => {
+    e.preventDefault();
+    setBusy(true); setResult(null);
+    try {
+      const r = await api.post("/people/parents", form);
+      setResult({ ok: true, text: said[r.connection] || said.invited });
+      setForm({ name: "", email: "", studentId: "" });
+      onDone();
+    } catch (err) { setResult({ ok: false, text: err.message }); }
+    setBusy(false);
+  };
+  const rows = [...(students.data?.students || [])].sort((a, b) => a.name.localeCompare(b.name));
+  return (
+    <Dialog title={t("school.invites.addTitle", { defaultValue: "Add a parent" })} onClose={onClose}>
+      <form onSubmit={go}>
+        <Field id="ap-child" label={t("school.invites.addChild", { defaultValue: "Child" })}>
+          <select id="ap-child" className={s.select} value={form.studentId} onChange={set("studentId")} required>
+            <option value="">{t("school.choose", { defaultValue: "Choose…" })}</option>
+            {rows.map((r) => <option key={r._id} value={r._id}>{r.name}{r.unit || r.grade ? ` (${r.unit || r.grade})` : ""}</option>)}
+          </select>
+        </Field>
+        <div style={{ height: 12 }} />
+        <Field id="ap-email" label={t("school.invites.addEmail", { defaultValue: "Parent's email" })}>
+          <input id="ap-email" type="email" className={s.input} value={form.email} onChange={set("email")} required maxLength={200} autoComplete="off" />
+        </Field>
+        <div style={{ height: 12 }} />
+        <Field id="ap-name" label={t("school.invites.addName", { defaultValue: "Parent's name (optional)" })}>
+          <input id="ap-name" className={s.input} value={form.name} onChange={set("name")} maxLength={100} autoComplete="off" />
+        </Field>
+        <Result result={result} />
+        <div className={s.actions}>
+          <Button type="submit" disabled={busy || !form.studentId || !form.email}>{t("school.invites.addGo", { defaultValue: "Add parent" })}</Button>
+          <Button variant="ghost" onClick={onClose}>{t("school.close", { defaultValue: "Close" })}</Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
 // Parent invitations (ADM-022). Loaded by the page, so the tab's "Invite everyone" button
 // knows whether anyone is left to invite.
 function useParentInvites(enabled) {
@@ -244,7 +299,8 @@ function ParentsTab({ invites }) {
   return (
     <>
       <p className={`${s.small} ${s.muted} ${s.helpLine}`}>
-        <FaEnvelope aria-hidden="true" /> {t("school.invites.how", { defaultValue: "Parents get an email. When they sign in with that same address they are linked to their children straight away. No codes." })}
+        <FaEnvelope aria-hidden="true" /> {t("school.invites.how", { defaultValue: "Parents get an email. When they sign in with that same address they are linked to their children straight away. No codes." })}{" "}
+        {t("school.invites.howSelf", { defaultValue: "You can also tell them yourself: they sign in at {{url}} with that email.", url: `${window.location.origin}/parent-login` })}
       </p>
       <div className={s.row}>
         <span className={s.pill}>{t("school.invites.total", { defaultValue: "{{n}} parents", n: list.data?.total ?? 0 })}</span>
@@ -257,7 +313,7 @@ function ParentsTab({ invites }) {
       <div ref={fit} className={s.listFit}>
         {list.loading ? <Skeleton variant="chart" /> : list.data?.parents?.length ? (
           <DataTable className={`${s.rows} ${s.rowsAct}`} caption={t("school.invites.caption", { defaultValue: "Parents and their invitation status" })} columns={columns} rows={list.data.parents} getRowKey={(r) => r.parentId} defaultSort={{ key: "status", dir: "desc" }} />
-        ) : <EmptyState title={t("school.invites.empty", { defaultValue: "No parents yet" })} text={t("school.invites.emptyText", { defaultValue: "Add parent emails in your student import and they appear here." })} />}
+        ) : <EmptyState title={t("school.invites.empty", { defaultValue: "No parents yet" })} text={t("school.invites.emptyText", { defaultValue: "Tap “Add a parent”, or add parent emails in your student import." })} />}
       </div>
     </>
   );
@@ -439,7 +495,7 @@ export default function PeoplePage() {
   const links = useLinks("admin", { poll: 30000, enabled: allowed.requests });
   const asking = (links.data?.incoming || []).length;
   const invites = useParentInvites(pane === "parents" && allowed.parents);
-  const [sheet, setSheet] = useState(null); // "student" | "staff"
+  const [sheet, setSheet] = useState(null); // "student" | "parent" | "staff"
   const close = () => setSheet(null);
 
   const tabs = [
@@ -453,7 +509,7 @@ export default function PeoplePage() {
   const inviteStudent = <Button icon={FaUserPlus} data-sound="open" onClick={() => setSheet("student")}>{t("school.people.inviteStudent", { defaultValue: "Invite by email" })}</Button>;
   const action = {
     students: can("people.write") ? inviteStudent : null,
-    parents: <Button icon={FaEnvelope} disabled={invites.busy || !invites.canInviteAll} onClick={() => invites.send({ all: true, onlyNew: true })}>{t("school.invites.all", { defaultValue: "Invite everyone not yet invited" })}</Button>,
+    parents: <><Button icon={FaUserPlus} data-sound="open" onClick={() => setSheet("parent")}>{t("school.invites.addTitle", { defaultValue: "Add a parent" })}</Button><Button variant="soft" icon={FaEnvelope} disabled={invites.busy || !invites.canInviteAll} onClick={() => invites.send({ all: true, onlyNew: true })}>{t("school.invites.all", { defaultValue: "Invite everyone not yet invited" })}</Button></>,
     staff: has("staff.roles") ? <Button icon={FaUserPlus} data-sound="open" onClick={() => setSheet("staff")}>{t("school.staff.add", { defaultValue: "Add staff member" })}</Button> : null,
     requests: inviteStudent,
   }[pane] || null;
@@ -470,7 +526,10 @@ export default function PeoplePage() {
       <SubPanel id="students" value={pane}>
         <StudentsTab links={links} inviting={sheet === "student" && pane === "students"} onCloseInvite={close} />
       </SubPanel>
-      {allowed.parents && <SubPanel id="parents" value={pane}><ParentsTab invites={invites} /></SubPanel>}
+      {allowed.parents && <SubPanel id="parents" value={pane}>
+        <ParentsTab invites={invites} />
+        {sheet === "parent" && pane === "parents" && <AddParentDialog onClose={close} onDone={invites.list.reload} />}
+      </SubPanel>}
       {allowed.staff && <SubPanel id="staff" value={pane}><StaffTab adding={sheet === "staff"} onCloseAdd={close} /></SubPanel>}
       {allowed.requests && (
         <SubPanel id="requests" value={pane}>

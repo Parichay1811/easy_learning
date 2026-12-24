@@ -527,7 +527,9 @@ export default function ARStage({ game, onExit, onNext, onRoundEnd, level: reque
     setPrompt({
       main: t('ar.stage.getReady', 'Get ready!'),
       sub: wholeBody
-        ? t('ar.stage.showMeAllOfYou', 'Stand back so I can see all of you')
+        ? module.needsBody === 'upper'
+          ? t('ar.stage.showMeHeadAndArms', 'Sit or stand so I can see your head and your arms')
+          : t('ar.stage.showMeAllOfYou', 'Stand back so I can see all of you')
         : t('ar.stage.showMeYourHand', 'Show me your hand'),
       chip: null,
     })

@@ -24,7 +24,7 @@
 import { OUTCOME } from '../core/telemetry'
 import { HoldTimer, MotionMeter } from '../core/interactions'
 import {
-  matchPosture, postureHint, framing, landmarksFor, actionDone, actionNeeds, ActionMemory,
+  matchPosture, mirrorPosture, postureHint, framing, landmarksFor, actionDone, actionNeeds, ActionMemory,
   bodyOf, bodyCentre, MATCH, FRAMING_TEXT,
 } from '../core/bodyChecks.js'
 import { clamp, sample, shuffle, pick, aspectDist, layoutSlots, fitRadius } from '../core/geometry'
@@ -121,7 +121,9 @@ export function poseEngine(game) {
       if (!pool.length) return null
       if (index === 0) gestureDeck.reset()
       targetItem = gestureDeck.draw(pool, api.rng)
-      targetSpec = targetItem.posture
+      // One-armed gestures are shown with the arm this child plays with.
+      const oneArm = !Object.keys(targetItem.posture).some((k) => k.startsWith('left'))
+      targetSpec = oneArm && s.singleHand === 'left' ? mirrorPosture(targetItem.posture) : targetItem.posture
       targetNeeds = landmarksFor(targetSpec)
       // Progress drains no faster than it builds: a wobble out of the pose
       // costs a moment, not the whole hold.
@@ -187,7 +189,8 @@ export function poseEngine(game) {
 
     // 'instructions': a chain of 2-3 things to do in order, held in memory.
     const chainLength = clamp(level.steps ?? 2, 1, 3)
-    const actions = getSet('instructions').filter((i) => i.attrs?.check)
+    // Seated play never asks a child to stand up or turn round.
+    const actions = getSet('instructions').filter((i) => i.attrs?.check && !(s.seated && ['stand', 'spin'].includes(i.attrs.check)))
     // One kind of touch target per turn. A colour swatch is a plain circle and
     // the circle shape is itself red, so with both sets on screen "touch the
     // circle" and "touch the red one" each had more than one honest answer.
@@ -306,8 +309,11 @@ export function poseEngine(game) {
 
   const module = {
     requires: 'both',
-    /** The countdown asks the child to stand back rather than show a hand. */
-    needsBody: true,
+    /**
+     * The countdown asks to see the child rather than a hand. Copying a figure needs only
+     * the head and the arms ('upper'), so it works sitting down and in a wheelchair.
+     */
+    needsBody: cfg.mode === 'imitate' || cfg.mode === 'gesture' ? 'upper' : true,
 
     difficultySnapshot() {
       const d = resolveDifficulty(game)
@@ -643,7 +649,7 @@ function drawPostureAvatar(view, spec, item, score, p, s) {
   ctx.strokeStyle = good ? hexA(PALETTE.green, 0.8) : 'rgba(126,232,255,0.4)'
   ctx.lineWidth = 2
   ctx.beginPath()
-  ctx.rect(cx - sw * halfW, cy - sw * above, sw * halfW * 2, sw * (above + 3.6))
+  ctx.rect(cx - sw * halfW, cy - sw * above, sw * halfW * 2, sw * (above + 2.7))
   ctx.fill()
   ctx.stroke()
 
@@ -666,8 +672,7 @@ function drawPostureAvatar(view, spec, item, score, p, s) {
   line(el, wl)
   line(shoulderR, er)
   line(er, wr)
-  line(hipL, { x: hipL.x, y: hipL.y + sw * 1.6 })
-  line(hipR, { x: hipR.x, y: hipR.y + sw * 1.6 })
+  // From the hips up only: the legs are never checked, so they are not shown.
 
   ctx.beginPath()
   ctx.arc(cx, cy - sw * 1.1, sw * 0.66, 0, Math.PI * 2)

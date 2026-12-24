@@ -3,10 +3,11 @@ import { flushSync } from "react-dom";
 import * as FramerMotion from "framer-motion";
 import { useCalmMotion } from "../utils/useCalmMotion";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { FaPlay, FaUserFriends, FaArrowLeft } from "react-icons/fa";
+import { FaPlay, FaUserFriends, FaArrowLeft, FaUserGraduate } from "react-icons/fa";
 import { useTranslation } from "react-i18next";
 import SEO from "../components/SEO/SEO";
 import Mascot from "../components/Mascot/Mascot";
+import LanguageSwitcher from "../components/LanguageSwitcher/LanguageSwitcher";
 import EntryScene from "../components/Entry/EntryScene";
 import StartAbout from "../components/Entry/StartAbout";
 import RolePicture from "../components/Entry/RolePicture";
@@ -51,12 +52,11 @@ const cardMotion = {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// "/" — the start page. A sunny meadow, the puppy says hello, and two big
-// buttons: "Play now" (a short round with no account: /play, LOOP-006) and
-// "I'm a grown-up", which opens one big picture card per kind of player
+// "/" — the start page. A sunny meadow, the puppy says hello, the language, and
+// three big buttons: "Play now" (a short round with no account: /play, LOOP-006),
+// "Student sign in" for a child who has an account, and "I'm a grown-up", which opens one big picture card per kind of player
 // (?grown-ups). Choosing a card opens a door of light from that card into its
-// sign-in page, and the card's picture carries across. A child who already has
-// an account signs in from "I have an account".
+// sign-in page, and the card's picture carries across.
 const RoleSelect = () => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -215,21 +215,24 @@ const RoleSelect = () => {
               <span className={styles.playIcon} aria-hidden="true"><FaPlay /></span>
               <span>{t("roleSelect.play.now", "Play now")}</span>
             </button>
-            <button type="button" data-sound="none" className={styles.grownUp} onClick={openGrownUps}>
-              <FaUserFriends aria-hidden="true" />
-              <span>{t("roleSelect.play.grownUp", "I'm a grown-up")}</span>
-            </button>
             <button
               type="button"
               data-sound="none"
-              className={`${styles.haveAccount} ${chosen === "student" ? styles.chosen : ""}`}
+              className={`${styles.grownUp} ${styles.studentIn} ${chosen === "student" ? styles.chosen : ""}`}
               style={roleVars("student")}
               onClick={(e) => choose("student", e.currentTarget)}
               onPointerEnter={warm("student")}
               onFocus={warm("student")}
             >
-              {t("roleSelect.play.haveAccount", "I have an account: sign in")}
+              <FaUserGraduate aria-hidden="true" data-emblem="" />
+              <span>{t("roleSelect.play.studentSignIn", "Student sign in")}</span>
             </button>
+            <button type="button" data-sound="none" className={styles.grownUp} onClick={openGrownUps}>
+              <FaUserFriends aria-hidden="true" />
+              <span>{t("roleSelect.play.grownUp", "I'm a grown-up")}</span>
+            </button>
+            {/* No navbar here: the language is chosen in the middle of the page. */}
+            <LanguageSwitcher variant="big" />
           </FramerMotion.motion.div>
         )}
 

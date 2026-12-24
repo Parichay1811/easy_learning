@@ -24,6 +24,8 @@ export const STRINGS = {
     none: "No learning recorded yet",
     noneText: "When {{name}} starts practising, what is going well, what is worth more practice and what changes shows up here.",
     findings: "What we noticed",
+    why: "Why?",
+    more: "More about this time",
     how: "How we decide",
     howText: "Everything here comes from {{name}}'s own answers in Learnigo, compared only with {{name}}'s own earlier period, never with other children. A change counts only with at least {{minAnswers}} answers in both periods and when it is bigger than the usual ups and downs ({{minPoints}} points or more). A skill is called worth more practice only after {{minTries}} tries. Mastered means right on different questions and still remembered on a later day. Time on screen never counts as progress.",
     openSkills: "See all skills",

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import * as FramerMotion from "framer-motion";
 import VideoBackground from "../components/VideoBackground/VideoBackground";
 import SEO from "../components/SEO/SEO";
+import ExploreLinks from "../components/SEO/ExploreLinks";
 import { pageMeta } from "../seo/registry";
 import { useSeo } from "../seo/useSeo";
 import { Link } from "react-router-dom";
@@ -11,6 +12,15 @@ import { useAITeacherAccess } from "../components/AIAssistantWidget/useAITeacher
 import styles from "./AITeacher.module.css";
 
 const BASE = import.meta.env.VITE_API_BASE_URL;
+
+// Somebody's session is on this device (a learner's, or a grown-up's).
+function hasSession() {
+  try {
+    return ["jwt_token", "firebase_jwt", "parent_jwt", "teacher_jwt", "admin_jwt"].some((k) => localStorage.getItem(k));
+  } catch {
+    return false; // storage off
+  }
+}
 
 // Only what the teacher needs to greet the learner: never free text the learner wrote.
 function summary(d) {
@@ -33,10 +43,17 @@ function summary(d) {
 // first name, skills to work on, wins, how they like things explained) is passed
 // to the teacher with postMessage, to this origin only, so it can say hello by
 // name and offer those skills. Not signed in, or an older server: nothing is sent.
+//
+// Everybody else (a visitor, a search engine, a learner whose grown-up has not
+// switched it on) reads what the teacher is, how it works, how it is kept safe and
+// who decides (public/locales/<lang>/seo.json, aiTeacher). The build writes the
+// same words into the page's static HTML.
 const AITeacher = () => {
   const { t } = useTranslation();
   const title = t("aiTeacher.title", { defaultValue: "AI Teacher" });
   const { seo } = useSeo();
+  const meta = pageMeta(seo, "/ai-teacher") || {};
+  const about = seo.aiTeacher || {};
   const frame = useRef(null);
   const handshake = useRef({ ready: false, sent: false, data: null });
   // AIX-001: the teacher is only loaded when the server says this visitor may use
@@ -44,7 +61,13 @@ const AITeacher = () => {
   // the learner presses Start inside it.
   const { user } = useAuth();
   const access = useAITeacherAccess(user?.email || "");
-  const offText = (reason) =>
+  // Nobody is signed in: the answer is always "sign in", also when the server could
+  // not be asked. (Search engines never can: robots.txt keeps them out of /api/, and
+  // "not available right now" made this page a soft 404 to Google.)
+  const visitor = !user && !access?.allowed && !hasSession();
+  const reason = visitor ? "sign_in" : access?.reason;
+  const showAbout = visitor || access?.allowed === false;
+  const offText =
     reason === "sign_in"
       ? t("aiTeacher.off.signIn", "Please sign in to use the AI Teacher. For children under 13, a grown-up switches it on first.")
       : reason === "no_grown_up"
@@ -89,18 +112,18 @@ const AITeacher = () => {
 
   return (
     <FramerMotion.motion.div
-      className={styles.page}
+      className={showAbout ? `${styles.page} ${styles.aboutPage}` : styles.page}
       initial={{ opacity: 0, y: 24 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -24 }}
       transition={{ duration: 0.35 }}
     >
       <SEO path="/ai-teacher" />
-      {/* The teacher shows its own title; the page's heading is for screen readers (and names the page). */}
-      <h1 className={styles.srOnly}>{pageMeta(seo, "/ai-teacher")?.h1 || title}</h1>
       <VideoBackground />
+      {/* The teacher shows its own title; the page's heading is then for screen readers (and names the page). */}
+      {!showAbout && <h1 className={styles.srOnly}>{meta.h1 || title}</h1>}
       <p className={styles.notPerson}>{t("aiTeacher.notPerson", "I am a computer program, not a person.")}</p>
-      {access?.allowed ? (
+      {access?.allowed && (
         <div className={styles.frameWrap}>
           <iframe
             ref={frame}
@@ -111,15 +134,30 @@ const AITeacher = () => {
             onLoad={onLoad}
           />
         </div>
-      ) : access ? (
-        <section className={styles.off} aria-labelledby="ai-off-title">
-          <h2 id="ai-off-title">{t("aiTeacher.off.title", "The AI Teacher is switched off")}</h2>
-          <p role="status">{offText(access.reason)}</p>
-          {access.reason === "sign_in"
-            ? <Link className={styles.offLink} to="/login">{t("aiTeacher.off.signInButton", "Sign in")}</Link>
-            : <Link className={styles.offLink} to="/games">{t("aiTeacher.off.gamesButton", "Play a game instead")}</Link>}
-        </section>
-      ) : null}
+      )}
+      {showAbout && (
+        <>
+          <section className={styles.about}>
+            <h1>{meta.h1 || title}</h1>
+            <p className={styles.lead}>{meta.lead}</p>
+            <div className={styles.off}>
+              {!visitor && <h2>{t("aiTeacher.off.title", "The AI Teacher is switched off")}</h2>}
+              <p role="status">{offText}</p>
+              {reason === "sign_in"
+                ? <Link className={styles.offLink} to="/login">{t("aiTeacher.off.signInButton", "Sign in")}</Link>
+                : <Link className={styles.offLink} to="/games">{t("aiTeacher.off.gamesButton", "Play a game instead")}</Link>}
+            </div>
+            <ul>{meta.points?.map((line) => <li key={line}>{line}</li>)}</ul>
+            <h2>{about.howTitle}</h2>
+            <ul>{about.how?.map((line) => <li key={line}>{line}</li>)}</ul>
+            <h2>{about.safetyTitle}</h2>
+            <ul>{about.safety?.map((line) => <li key={line}>{line}</li>)}</ul>
+            <h2>{about.switchTitle}</h2>
+            {about.switch?.map((line) => <p key={line}>{line}</p>)}
+          </section>
+          <div className={styles.explore}><ExploreLinks path="/ai-teacher" /></div>
+        </>
+      )}
     </FramerMotion.motion.div>
   );
 };

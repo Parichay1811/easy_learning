@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FaPlay } from "react-icons/fa";
 import Mascot from "../components/Mascot/Mascot";
+import LanguageSwitcher from "../components/LanguageSwitcher/LanguageSwitcher";
 import { setPrefs } from "../utils/learnerPrefs";
 import { narrate } from "../utils/narrator";
 import { getSpeechLang } from "../utils/speechLang";
@@ -53,6 +54,7 @@ export default function ComfortChoices({ onDone }) {
         <Mascot size={72} mood="wave" butterfly={false} />
         <h1 id="play-comfort-title" className={s.panelTitle}>{t("play.comfort.title", "How do you like to play?")}</h1>
       </div>
+      <LanguageSwitcher variant="big" />
       {COMFORT_KEYS.map((key) => (
         <div key={key} className={s.choice} role="group" aria-labelledby={`play-comfort-${key}`}>
           <h2 id={`play-comfort-${key}`} className={s.choiceQ}>{text[key].q}</h2>

@@ -90,8 +90,10 @@ export default function SEO({ title, description, path = "/", type = "website", 
     const pageTitle = title || meta.title || DEFAULT_TITLE;
     const pageDescription = description || meta.description || DEFAULT_DESCRIPTION;
     const canonicalUrl = absoluteUrl(canonicalPath, urlLang);
-    // A public page at a language URL it is not published in (/es/pricing): the
-    // app draws it, but only the page's own URLs are for search engines.
+    // A public page at a language URL it is not published in (/es/pricing), reached
+    // inside the app (loaded directly, the address redirects to English: scripts/
+    // seo-prerender.mjs). Not for search engines, so no canonical or hreflang
+    // either: "do not index" and "index that one instead" contradict each other.
     const strayLang = Boolean(page && routeLang && !langs.includes(routeLang));
 
     document.title = pageTitle;
@@ -105,7 +107,7 @@ export default function SEO({ title, description, path = "/", type = "website", 
     upsertMeta("name", "twitter:card", "summary_large_image");
     upsertMeta("name", "twitter:title", pageTitle);
     upsertMeta("name", "twitter:description", pageDescription);
-    if (noIndex) {
+    if (noIndex || strayLang) {
       // Not a page to index (a 404, an unknown guide): no canonical, which would
       // point search engines at a URL that is not a page either.
       document.head.querySelector('link[rel="canonical"]')?.remove();

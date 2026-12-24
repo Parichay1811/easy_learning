@@ -8,6 +8,7 @@ import QuestionCard from "../components/QuestionCard/QuestionCard";
 import VideoBackground from "../components/VideoBackground/VideoBackground";
 import ProgressBar from "../components/ProgressBar/ProgressBar";
 import Mascot from "../components/Mascot/Mascot";
+import LanguageSwitcher from "../components/LanguageSwitcher/LanguageSwitcher";
 import { ComfortSettingsButton } from "../components/settings/ComfortSettings";
 import { useVoiceBarHost } from "../components/VoiceBar/useNarration";
 import { useCalmMotion } from "../utils/useCalmMotion";
@@ -138,6 +139,7 @@ function DemoRound({ round, onAnswer, onNext, onLeave }) {
         <div className={mp.progressSlot}>
           <ProgressBar current={at} total={total} />
         </div>
+        <div className={s.lang}><LanguageSwitcher /></div>
         <ComfortSettingsButton variant="hud" className={mp.settingsBtn} />
         <div className={mp.stars} aria-label={t("modules.starsLabel", { defaultValue: "{{count}} stars", count: round.stars })}>
           <span key={bump} className={bump ? mp.bump : ""}><FaStar className={mp.starIcon} aria-hidden="true" /></span>
