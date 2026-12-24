@@ -12,6 +12,10 @@
  *                               hreflang links, Open Graph tags and JSON-LD, and
  *                               the page's words inside #root (React replaces
  *                               them when it starts)
+ *   dist/<lang>/<path>/index.html
+ *                               for a page not published in that language
+ *                               (/nl/policy): no page, only a redirect to the
+ *                               English address
  *   dist/spa.html               the plain app shell, for every other route
  *                               (Nginx falls back to it; see DEPLOY.md), noindex
  *   dist/spa-public.html        the same shell without noindex, for public app
@@ -20,7 +24,8 @@
  *   dist/llms.txt               a plain-text map of the site for AI assistants
  *
  * The build fails if a page is listed in a language whose seo.json does not
- * translate it, so hreflang never points at a missing translation.
+ * translate it, so hreflang never points at a missing translation. It also fails
+ * if the written files contradict each other (scripts/seo-check.mjs).
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -29,8 +34,9 @@ import { fileURLToPath } from 'node:url'
 import {
   DEFAULT_LANG, GUIDES, LANGUAGES, PAGES, SITE_NAME, SITE_URL,
   absoluteUrl, crumbName, fill, guideHeading, localizedPath, mergeSeo, normalizePath,
-  pageFor, pageGraph, pageMeta, relatedPages, siteGraph,
+  pageFor, pageGraph, pageMeta, redirectPaths, relatedPages, siteGraph,
 } from '../src/seo/registry.js'
+import { checkBuild } from './seo-check.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const CLIENT = path.resolve(HERE, '..')
@@ -64,6 +70,7 @@ function checkTranslations(raw) {
       if (page.kind === 'guide' || page.kind === 'guideIndex') need.push([`guides.${page.guide}.h1`, b.guides?.[page.guide]?.h1])
       if (page.kind === 'faq') need.push(['faq.items', b.faq?.items?.length])
       if (page.kind === 'arGames') need.push(['arGames.groups', b.arGames?.groups?.length])
+      if (page.kind === 'aiTeacher') need.push(['aiTeacher', b.aiTeacher?.how?.length && b.aiTeacher?.safety?.length && b.aiTeacher?.switch?.length])
       for (const [key, ok] of need) if (!ok) missing.push(`${lang}: ${key}`)
     }
   }
@@ -133,9 +140,20 @@ ${list((a.groups || []).map((g) => `<strong>${esc(g.name)}</strong>: ${esc(g.blu
 <p>${esc(a.domains)}</p>
 <aside><strong>${esc(a.noteTitle)}</strong><p>${esc(ui.note)}</p></aside>`
   }
-  return `<h1>${esc(meta.h1 || meta.title)}</h1>
+  const intro = `<h1>${esc(meta.h1 || meta.title)}</h1>
 <p class="lgs-lead">${esc(meta.lead || meta.description)}</p>
 ${list((meta.points || []).map(esc))}`
+  if (page.kind === 'aiTeacher') {
+    const a = seo.aiTeacher
+    return `${intro}
+<h2>${esc(a.howTitle)}</h2>
+${list(a.how.map(esc))}
+<h2>${esc(a.safetyTitle)}</h2>
+${list(a.safety.map(esc))}
+<h2>${esc(a.switchTitle)}</h2>
+${a.switch.map((t) => `<p>${esc(t)}</p>`).join('\n')}`
+  }
+  return intro
 }
 
 function staticBody(page, lang, seo) {
@@ -176,8 +194,10 @@ ${otherLangs.length ? `<p><strong>${esc(ui.footer?.thisPage)}:</strong> ${otherL
 const CSS = `<style id="lgs-css">.lgs{max-width:960px;margin:0 auto;padding:20px 18px 48px;color:#e3ecf7;font:17px/1.65 Fredoka,system-ui,sans-serif}.lgs a{color:#7fd8e6}.lgs-head{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;margin-bottom:18px}.lgs-head nav{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:.95rem}.lgs-brand{font-weight:700;font-size:1.4rem;text-decoration:none;color:#fff!important}.lgs h1{color:#fff;font-size:clamp(1.8rem,5vw,2.8rem);line-height:1.15;margin:.3em 0}.lgs h2,.lgs h3{color:#a8ecf5;margin-top:1.6em}.lgs-eyebrow{color:#ffd166;font-weight:700;letter-spacing:.06em;text-transform:uppercase;font-size:.8rem}.lgs-lead{font-size:1.15rem;color:#f3f7fb}.lgs-crumbs{font-size:.9rem;color:#b9c7d8}.lgs aside{margin:1.5em 0;padding:14px 18px;background:rgba(245,159,0,.12);border-left:5px solid #f59f00}.lgs-cta{font-weight:700}.lgs footer{margin-top:2.5em;font-size:.92rem;color:#b9c7d8;border-top:1px solid rgba(255,255,255,.16);padding-top:1em}</style>`
 
 // Removes the static body as the page starts if the URL is not this page's own
-// (Nginx serving the file for another route), so it never flashes there.
-const guard = (ownPath) => `<script>(function(){var p=location.pathname.replace(/\\/+$/,"")||"/";if(p!==${JSON.stringify(ownPath)}){var r=document.getElementById("root");if(r)r.textContent="";document.querySelectorAll('link[rel="canonical"],link[rel="alternate"][hreflang],script[data-learnigo-schema]').forEach(function(e){e.remove()})}})()</script>`
+// (Nginx serving the file for another route), so it never flashes there. The
+// file's own name (/index.html, /es/faq/index.html) is a second address of the
+// page, and no route of the app: it goes to the page's address.
+const guard = (ownPath, ownUrl) => `<script>(function(){if(/\\/index\\.html$/.test(location.pathname)){location.replace(${JSON.stringify(ownUrl)}+location.search+location.hash);return}var p=location.pathname.replace(/\\/+$/,"")||"/";if(p!==${JSON.stringify(ownPath)}){var r=document.getElementById("root");if(r)r.textContent="";document.querySelectorAll('link[rel="canonical"],link[rel="alternate"][hreflang],script[data-learnigo-schema]').forEach(function(e){e.remove()})}})()</script>`
 
 // ── HTML documents ──
 
@@ -220,7 +240,25 @@ function renderPage(template, page, lang, seo) {
   html = html.replace('</head>', `    ${head.join('\n    ')}\n  </head>`)
 
   const own = normalizePath(localizedPath(page.path, lang))
-  return html.replace('<div id="root"></div>', `<div id="root">${staticBody(page, lang, seo)}</div>\n    ${guard(own)}`)
+  return html.replace('<div id="root"></div>', `<div id="root">${staticBody(page, lang, seo)}</div>\n    ${guard(own, localizedPath(page.path, lang))}`)
+}
+
+// A language address with no page of its own (/nl/policy). An instant refresh is
+// a permanent redirect to search engines; Nginx can also answer it with a 301
+// (DEPLOY.md). No robots tag: a redirect is not a page to index or to refuse.
+function renderRedirect(to, title) {
+  return `<!doctype html>
+<html lang="${DEFAULT_LANG}">
+  <head>
+    <meta charset="UTF-8" />
+    <title>${esc(title)}</title>
+    <link rel="canonical" href="${esc(SITE_URL + to)}" />
+    <meta http-equiv="refresh" content="0; url=${esc(to)}" />
+    <script>location.replace(${JSON.stringify(to)}+location.search+location.hash)</script>
+  </head>
+  <body><p><a href="${esc(to)}">${esc(title)}</a></p></body>
+</html>
+`
 }
 
 function outFile(dist, page, lang) {
@@ -272,7 +310,7 @@ function llmsTxt(seo) {
     '',
     `> ${seo.site.siteDescription}`,
     '',
-    `${seo.site.appDescription} ${seo.site.offer} It works in a web browser in ${LANGUAGES.length} languages (${LANGUAGES.map((l) => l.native).join(', ')}); every page below also exists in those languages under /<language>/ (for example ${absoluteUrl('/faq', 'es')}). ${seo.ui.note}`,
+    `${seo.site.appDescription} ${seo.site.offer} It works in a web browser in ${LANGUAGES.length} languages (${LANGUAGES.map((l) => l.native).join(', ')}); most pages below also exist in those languages under /<language>/ (for example ${absoluteUrl('/faq', 'es')}). ${seo.ui.note}`,
     '',
     '## The app',
     '',
@@ -329,9 +367,17 @@ export default function seoPrerender() {
           count++
         }
       }
+      const moved = redirectPaths()
+      for (const { from, to, page } of moved) {
+        const dir = path.join(outDir, from)
+        fs.mkdirSync(dir, { recursive: true })
+        fs.writeFileSync(path.join(dir, 'index.html'), renderRedirect(to, pageMeta(merged[DEFAULT_LANG], page.path).title))
+      }
       fs.writeFileSync(path.join(outDir, 'sitemap.xml'), sitemap(localesDir))
       fs.writeFileSync(path.join(outDir, 'llms.txt'), llmsTxt(merged[DEFAULT_LANG]))
-      console.log(`seo-prerender: ${count} pages in ${LANGUAGES.length} languages, sitemap.xml, llms.txt`)
+      const problems = checkBuild(outDir)
+      if (problems.length) throw new Error(`seo-prerender: the built pages contradict each other (scripts/seo-check.mjs):\n  ${problems.slice(0, 30).join('\n  ')}`)
+      console.log(`seo-prerender: ${count} pages in ${LANGUAGES.length} languages, ${moved.length} redirects to English, sitemap.xml, llms.txt`)
     },
   }
 }

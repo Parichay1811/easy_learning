@@ -105,7 +105,7 @@ export default function SoloSignup() {
             <Link to="/teacher-login" className={e.link} data-sound="forward">{t("teacher.signup.signIn", { defaultValue: "Teacher sign-in" })}</Link>
           </p>
           <p className={`${e.note} ${s.small}`}>
-            {t("teacher.signup.terms", { defaultValue: "By continuing you agree to our" })} <PageLink to="/terms-and-conditions" className={s.inline}>{t("teacher.signup.termsLink", { defaultValue: "terms" })}</PageLink> {t("teacher.signup.and", { defaultValue: "and" })} <Link to="/policy" className={s.inline}>{t("teacher.signup.privacy", { defaultValue: "privacy policy" })}</Link>.
+            {t("teacher.signup.terms", { defaultValue: "By continuing you agree to our" })} <PageLink to="/terms-and-conditions" className={s.inline}>{t("teacher.signup.termsLink", { defaultValue: "terms" })}</PageLink> {t("teacher.signup.and", { defaultValue: "and" })} <PageLink to="/policy" className={s.inline}>{t("teacher.signup.privacy", { defaultValue: "privacy policy" })}</PageLink>.
           </p>
         </>
       )}

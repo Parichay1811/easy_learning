@@ -432,6 +432,13 @@ Source of the page-type, language and position tables: `Pages.csv` grouped by th
 
 ## 12. Change log
 
+### 24 December 2026: indexing report fixes
+
+- **English-only pages under a language** (`/nl/policy`, `/tr/pricing`, `/fr/help-at-home`): the build writes a redirect to the English page at each such address (555), in place of a `noindex` shell. Item 1.2 stands for the sign-in pages, which are translated screens and stay `noindex`; `robots.txt` no longer blocks the learner, parent and teacher sign-in pages, so their `noindex` can be read.
+- **`/ai-teacher` soft 404:** Google cannot reach `/api/`, so it saw only "not available right now". Visitors now read what the teacher is, how it works, how it is kept safe and who decides, in 14 languages. The copy no longer says that children can ask by voice or in their own language: on the live server questions are typed and lessons are in English.
+- **1.1 `/index.html`:** goes to `/` in the browser, and with a 301 once the Nginx example in `DEPLOY.md` is applied. The same change gives unknown addresses a real 404.
+- **Check:** `client/scripts/seo-check.mjs` fails the build when the sitemap, canonicals, hreflang, redirects and `robots.txt` contradict each other.
+
 ### 10 December 2026: first build batch (branch `seo/global-reach-pages`)
 
 Done, from the parts of the plan that are copy and config only:

@@ -154,7 +154,7 @@ const GUIDE_ROOTS = {
 function buildPages() {
   const pages = [
     { path: '/', kind: 'start', langs: ALL, priority: 1 },
-    { path: '/ai-teacher', kind: 'app', langs: ALL, priority: 0.9 },
+    { path: '/ai-teacher', kind: 'aiTeacher', langs: ALL, priority: 0.9 },
     { path: '/games', kind: 'app', langs: ALL, priority: 0.8 },
     { path: '/ar-learning-games', kind: 'arGames', langs: ALL, priority: 0.8 },
     { path: '/home', kind: 'app', langs: ALL, priority: 0.6 },
@@ -288,6 +288,17 @@ export function relatedPages(path, lang = DEFAULT_LANG) {
 
 export function pageFor(path) {
   return BY_PATH.get(normalizePath(path)) || null
+}
+
+/**
+ * The language addresses that hold no page: /nl/policy for a page not published
+ * in Dutch. The build sends each one to the page's English address, so search
+ * engines never meet an English copy, or an empty shell, under a language URL.
+ */
+export function redirectPaths() {
+  return PAGES.flatMap((page) => LANG_CODES
+    .filter((lang) => !page.langs.includes(lang))
+    .map((lang) => ({ from: localizedPath(page.path, lang), to: localizedPath(page.path, DEFAULT_LANG), page })))
 }
 
 /** Languages a path is published in (English only for unknown paths). */
@@ -504,7 +515,7 @@ export function pageGraph(seo, path, lang) {
     })
   } else {
     const type = { about: 'AboutPage', contact: 'ContactPage' }[page.kind] || 'WebPage'
-    graph.push({ ...base, '@type': type, ...(page.kind === 'start' || page.kind === 'app' ? { about: { '@id': APP_ID } } : {}) })
+    graph.push({ ...base, '@type': type, ...(['start', 'app', 'aiTeacher'].includes(page.kind) ? { about: { '@id': APP_ID } } : {}) })
   }
   const crumbs = breadcrumbs(seo, page, lang)
   if (crumbs) graph.push(crumbs)

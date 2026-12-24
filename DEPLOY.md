@@ -197,8 +197,6 @@ server {
 
     # Serve the React build
     root /var/www/easy_learning/client/dist;
-    # A folder with no page of its own (/subject/, /es/learning-support-by-country/)
-    # gets the app shell, never nginx's 403.
     index index.html /spa.html;
 
     # Compress text: the JS bundle, CSS, translations and the sitemap
@@ -221,16 +219,38 @@ server {
     # $uri/index.html serves them at their canonical URL (/es/faq) with a 200.
     # No $uri/ entry: it answered folders without a page (/subject) with a 301
     # to /subject/ and then a 403, which Search Console reports as errors.
-    # Every other React Router path gets the app shell, spa.html, which tells
-    # search engines not to index it (noindex): only the public pages are for
-    # them, never sign-in, dashboards or addresses that are no page at all.
+    # An address that is no page (/gallery) gets the app's own "not found" screen
+    # (spa.html) with a real 404.
     location / {
+        try_files $uri $uri/index.html =404;
+        error_page 404 /spa.html;
+    }
+
+    # The app's screens (src/App.jsx), with or without a language prefix: the app
+    # shell, spa.html, which tells search engines not to index it (noindex).
+    # A new screen's first path segment goes in this list, or it answers 404 (it
+    # still opens); client/src/seo/seo.test.mjs compares the list with App.jsx.
+    location ~ "^(/(es|pt|fr|it|de|nl|ru|tr|zh|ja|ko|id|vi))?/(login|parent-login|teacher-login|admin-login|superadmin-login|play|module|games/ar|together|puppy|shorts|dashboard|discovery|admin-dashboard|admin-school|superadmin-dashboard|superadmin-classic|view-as|status|teacher-dashboard|teach|join|tutor|parent-dashboard|parent/report|shared-report|teacher/tests|test)(/|$)" {
         try_files $uri $uri/index.html /spa.html;
     }
 
     # A tutor's own page (/tutor/<name>) is public: the same shell without noindex.
-    location /tutor/ {
+    # (^~: this wins over the list above.)
+    location ^~ /tutor/ {
         try_files $uri /spa-public.html;
+    }
+
+    # One address per page. The build's own files already redirect these in the
+    # browser; a 301 says it to every crawler at once.
+    location = /index.html {
+        return 301 https://www.learnigo.eu/;
+    }
+    location ~ "^/(es|pt|fr|it|de|nl|ru|tr|zh|ja|ko|id|vi)$" {
+        return 301 https://www.learnigo.eu/$1/;
+    }
+    # Pages published in English only (src/seo/registry.js).
+    location ~ "^/(es|pt|fr|it|de|nl|ru|tr|zh|ja|ko|id|vi)/(pricing|policy|terms-and-conditions|learning-support-by-country)/?$" {
+        return 301 https://www.learnigo.eu/$2;
     }
 
     # Proxy /api/* to Express on port 5000
@@ -264,6 +284,23 @@ server {
 ```
 
 Run `certbot --nginx -d www.learnigo.eu -d learnigo.eu -d quizify.cloud -d www.quizify.cloud` afterward — it detects these server blocks by `server_name`, issues/reuses certificates, and rewrites each block in place to add the `listen 443 ssl` and HTTP→HTTPS redirect directives automatically. Say yes when it offers to redirect HTTP to HTTPS.
+
+**The live server's file differs from the one above**: certbot moved each block to `listen 443 ssl` and added port 80 blocks. To bring an existing server up to date, edit only the `location` blocks inside the `server { ... server_name www.learnigo.eu; ... listen 443 ssl; ... }` block:
+
+```bash
+mkdir -p /root/backups
+cp /etc/nginx/sites-available/easy-learn /root/backups/easy-learn.$(date +%F)   # to go back: copy it over again and reload
+nano /etc/nginx/sites-available/easy-learn
+nginx -t && systemctl reload nginx
+
+for p in / /faq /es/ /es/faq /login /es/parent-login /games/ar /play/camera /tutor/x /ai-assistant/ /gallery /es/nonsense /index.html /es /nl/policy; do
+  curl -s -o /dev/null -w "%{http_code} %{redirect_url} $p\n" "https://www.learnigo.eu$p"
+done
+```
+
+Expect 200 for the first ten, 404 for `/gallery` and `/es/nonsense`, and 301 for the last three. The order does not matter: this configuration works with an older build, and a new build with the older configuration.
+
+Optional: `http://learnigo.eu/` takes two steps (to `https://learnigo.eu/`, then to `https://www.learnigo.eu/`). For one step, change certbot's port 80 redirect for `learnigo.eu` from `https://$host$request_uri` to `https://www.learnigo.eu$request_uri`.
 
 Enable and reload:
 

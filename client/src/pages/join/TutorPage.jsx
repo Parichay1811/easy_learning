@@ -24,7 +24,7 @@ export default function TutorPage() {
         </div>
         <div className={s.body}>
           {!d && !err && <p>{t("tutorPage.loading", { defaultValue: "Loading…" })}</p>}
-          {err && <><h1 className={s.title}>{t("tutorPage.notFound", { defaultValue: "Page not found" })}</h1><Link to="/" className={s.secondary}>{t("join.home", { defaultValue: "Go to Learnigo" })}</Link></>}
+          {err && <><SEO title={t("tutorPage.notFound", { defaultValue: "Page not found" })} path={`/tutor/${slug}`} noIndex /><h1 className={s.title}>{t("tutorPage.notFound", { defaultValue: "Page not found" })}</h1><Link to="/" className={s.secondary}>{t("join.home", { defaultValue: "Go to Learnigo" })}</Link></>}
           {d && (
             <>
               <div className={s.tutorHead}>
