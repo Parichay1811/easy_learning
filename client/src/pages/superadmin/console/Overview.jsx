@@ -46,7 +46,7 @@ export default function Overview({ role, go, live }) {
           <KpiTile loading={!G} label={t("sa.kpi.mau", "Learners this month")} value={G?.active.learners.mau} helpText={t("sa.kpi.stick", "Stickiness (weekly / monthly): {{v}} %", { v: G?.stickiness ?? "—" })} onClick={() => go("analytics")} />
           <KpiTile loading={!G} label={t("sa.kpi.teachers", "Teachers this week")} value={G?.active.teacher.wau} onClick={() => go("analytics")} />
           <KpiTile loading={!G} label={t("sa.kpi.parents", "Parents this week")} value={G?.active.parent.wau} onClick={() => go("analytics")} />
-          {live?.mrrCents != null && ["owner", "finance", "analyst"].includes(role) && <KpiTile label="MRR" value={money(live.mrrCents, live.currency)} onClick={() => go("analytics", { tab: "revenue" })} />}
+          {live?.mrrCents != null && ["owner", "finance", "analyst"].includes(role) && <KpiTile label={t("sa.mrr", "MRR")} value={money(live.mrrCents, live.currency)} onClick={() => go("analytics", { tab: "revenue" })} />}
         </div>
         {["owner", "engineer"].includes(role) && (
           <Panel title={t("sa.overview.alerts", "Alerts")} actions={<button type="button" className={s.linkBtn} onClick={() => go("health")}>{t("sa.openHealth", "Open health")}</button>}>
@@ -65,7 +65,7 @@ export default function Overview({ role, go, live }) {
             loading={!G} error={g.error} onRetry={g.reload}
             table={G ? toTable.trend(series.map((p) => ({ x: p.key, value: p.learners })), t) : undefined}
           >
-            <TrendLine data={series.map((p) => ({ x: p.key, value: p.learners }))} unit={t("sa.learners", "learners")} seriesLabel={t("sa.learners", "learners")} />
+            <TrendLine data={series.map((p) => ({ x: p.key, value: p.learners }))} unit={t("sa.unit.learners", "learners")} seriesLabel={t("sa.unit.learners", "learners")} />
           </ChartCard>
           <ChartCard
             title={t("sa.overview.funnelQ", "Where do new learners drop off?")}

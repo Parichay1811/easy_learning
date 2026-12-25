@@ -2,6 +2,7 @@
 // expired session sends the person back to the sign-in page.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAdminAuth } from "../../../context/AdminAuthContext";
+import i18n from "../../../i18n/i18n";
 
 export const API = (import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api").replace(/\/api\/?$/, "");
 const getSuperAdminToken = () => localStorage.getItem("superadmin_jwt");
@@ -24,7 +25,7 @@ export function useConsoleApi() {
       window.location.assign("/superadmin-login?expired=1");
     }
     if (!res.ok || data?.success === false) {
-      const err = new Error(data?.message || `Request failed (${res.status})`);
+      const err = new Error(data?.message || i18n.t("sa.err.request", "Request failed ({{status}})", { status: res.status }));
       err.status = res.status; err.code = data?.code; err.data = data;
       throw err;
     }
@@ -34,7 +35,7 @@ export function useConsoleApi() {
   // Downloads a CSV/JSON export with the token, as a file.
   const download = useCallback(async (path, filename) => {
     const res = await fetch(`${API}/api/superadmin${path}`, { headers: { Authorization: `Bearer ${getSuperAdminToken()}` } });
-    if (!res.ok) throw new Error(`Download failed (${res.status})`);
+    if (!res.ok) throw new Error(i18n.t("sa.err.download", "Download failed ({{status}})", { status: res.status }));
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -92,8 +93,8 @@ export const dateOnly = (d) => (d ? new Date(d).toLocaleDateString(undefined, { 
 export const ago = (d) => {
   if (!d) return "—";
   const s = Math.round((Date.now() - new Date(d)) / 1000);
-  if (s < 60) return "just now";
-  if (s < 3600) return `${Math.round(s / 60)} min ago`;
-  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
-  return `${Math.round(s / 86400)} d ago`;
+  if (s < 60) return i18n.t("sa.ago.now", "just now");
+  if (s < 3600) return i18n.t("sa.ago.min", "{{n}} min ago", { n: Math.round(s / 60) });
+  if (s < 86400) return i18n.t("sa.ago.h", "{{n}} h ago", { n: Math.round(s / 3600) });
+  return i18n.t("sa.ago.d", "{{n}} d ago", { n: Math.round(s / 86400) });
 };

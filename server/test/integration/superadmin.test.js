@@ -689,7 +689,11 @@ test('data rights: queue with due dates, footprint across databases, proof requi
   assert.equal(bundle.schools[0].name, 'Aanya')
   assert.ok(!JSON.stringify(bundle).includes('codeHash'))
   assert.equal((await app.call('PATCH', `/api/superadmin/data-requests/${expId}`, { token: s, body: { status: 'rejected' } })).status, 400, 'a rejection needs a reason')
-  assert.ok(await app.db.main.collection('auditevents').findOne({ action: 'data_rights.export_download', targetId: 'aanya@kids.test', orgId: ids.orgA }))
+  // The event names the learner by their account id (or the request when they have none), never by email.
+  const dl = await app.db.main.collection('auditevents').findOne({ action: 'data_rights.export_download', orgId: ids.orgA })
+  const aanya = await app.db.main.collection('users').findOne({ email: 'aanya@kids.test' })
+  assert.deepEqual([dl.targetType, dl.targetId], aanya ? ['learner', String(aanya._id)] : ['data_request', String(expId)])
+  assert.equal(await app.db.main.collection('auditevents').countDocuments({ action: /^data_rights\./, targetId: /@/ }), 0)
 })
 
 test('settings and outbox', async () => {

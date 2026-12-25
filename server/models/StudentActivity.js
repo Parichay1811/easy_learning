@@ -21,6 +21,9 @@ const studentActivitySchema = new mongoose.Schema({
   totalMinutes: { type: Number, default: 0 },
   totalXP:      { type: Number, default: 0 },
   totalSessions: { type: Number, default: 0 },
+  // The part of totalMinutes spent on questions skipped because the microphone heard nothing.
+  // It is time spent (in totalMinutes), but not learning: it never makes a learning day on its own.
+  unheardMinutes: { type: Number, default: 0 },
 }, { timestamps: true })
 
 studentActivitySchema.index({ email: 1, date: 1 }, { unique: true })
@@ -43,6 +46,16 @@ function dayKey(now = new Date(), tz = 'UTC') {
   return new Date(`${localDateOf(now, tz)}T00:00:00.000Z`)
 }
 studentActivitySchema.statics.dayKey = dayKey
+
+// A day with learning in it: a session that counted, XP, or minutes beyond those spent on
+// unheard questions. A round where nothing could be scored adds no session (dashboardController
+// logRound), so a day of only skipped items is time spent but no learning day (no streak credit).
+const EPS = 1e-6
+function learnedOn(a) {
+  if (!a) return false
+  return (a.totalSessions || 0) > 0 || (a.totalXP || 0) > 0 || (a.totalMinutes || 0) - (a.unheardMinutes || 0) > EPS
+}
+studentActivitySchema.statics.learnedOn = learnedOn
 studentActivitySchema.statics.localDateOf = localDateOf
 
 module.exports = mongoose.model('StudentActivity', studentActivitySchema)

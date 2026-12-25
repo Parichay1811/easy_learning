@@ -7,6 +7,7 @@
 // open, rename or delete. What is typed is saved as it is typed, in this
 // browser only. A deleted note can be put back for a moment.
 import { GENERAL, lessonOf, noteName } from "./notes-store.js";
+import { t, setText } from "./i18n.js";
 
 const UNDO_MS = 8000;
 const el = (tag, props = {}, ...kids) => {
@@ -39,28 +40,28 @@ export function createNotesPanel(root, { store, onToggle = () => {}, openTopic =
   let targets = []; // the note each option of the switch opens
   const asked = new Set(); // lessons whose title was asked for
   // A lesson's title arrives a moment after it opens; notes taken in from before know only its id.
-  const topicName = (t) => t.title || (t.key === GENERAL ? "General notes" : t.key === topic.key ? "This lesson" : "A lesson from before");
+  const topicName = (x) => x.title || t(x.key === GENERAL ? "notes.general" : x.key === topic.key ? "notes.thisLesson" : "notes.before");
+  // A note with no name and nothing in it yet is a "New note", in the page's words.
+  const nameOf = (note) => (note?.title?.trim() || String(note?.text || "").trim() ? noteName(note) : t("notes.new"));
   const newest = (notes) => notes.reduce((a, b) => (!a || b.at > a.at ? b : a), null);
 
   function hint() {
-    ui.hint.textContent = store.persistent
-      ? "Saved on this device only."
-      : "This browser cannot save notes: they last until you close the page.";
+    setText(ui.hint, store.persistent ? "notes.saved" : "notes.notSaved");
   }
 
   // One note in a list: its name and how it begins (opens it), rename and delete.
   function row(key, title, note) {
-    const name = noteName(note);
+    const name = nameOf(note);
     const rest = note.title ? note.text.replace(/\s+/g, " ").trim().slice(0, 60) : "";
     const open = el("button", { type: "button", className: "note-open" }, el("b", { textContent: name }));
     if (rest) open.append(el("small", { textContent: rest }));
-    else if (!note.text.trim()) open.append(el("small", { className: "note-blank", textContent: "Nothing written yet" }));
+    else if (!note.text.trim()) open.append(el("small", { className: "note-blank", textContent: t("notes.blank") }));
     open.addEventListener("click", () => edit({ key, title, id: note.id, from: view }));
-    const ren = el("button", { type: "button", className: "notes-icon note-ren", title: "Rename", innerHTML: PEN });
-    ren.setAttribute("aria-label", `Rename the note “${name}”`);
+    const ren = el("button", { type: "button", className: "notes-icon note-ren", title: t("notes.rename"), innerHTML: PEN });
+    ren.setAttribute("aria-label", t("notes.renameLabel", { name }));
     ren.addEventListener("click", () => edit({ key, title, id: note.id, from: view, focus: "name" }));
-    const del = el("button", { type: "button", className: "notes-icon note-del", title: "Delete", innerHTML: BIN });
-    del.setAttribute("aria-label", `Delete the note “${name}”`);
+    const del = el("button", { type: "button", className: "notes-icon note-del", title: t("notes.delete"), innerHTML: BIN });
+    del.setAttribute("aria-label", t("notes.deleteLabel", { name }));
     del.addEventListener("click", () => remove(key, note.id));
     return el("li", {}, open, ren, del);
   }
@@ -72,13 +73,13 @@ export function createNotesPanel(root, { store, onToggle = () => {}, openTopic =
     const ordered = at > 0 ? [all[at], ...all.slice(0, at), ...all.slice(at + 1)] : all;
     targets = [];
     const kids = [];
-    if (!editing.id) kids.push(el("option", { value: "new", textContent: "New note (not written yet)", selected: true }));
-    for (const t of ordered) {
-      const group = el("optgroup", { label: topicName(t) });
-      lookUpTitle(t, (title) => (group.label = title));
-      for (const n of t.notes) {
-        targets.push({ key: t.key, title: t.title, id: n.id });
-        group.append(el("option", { value: String(targets.length - 1), textContent: noteName(n), selected: t.key === editing.key && n.id === editing.id }));
+    if (!editing.id) kids.push(el("option", { value: "new", textContent: t("notes.newNotWritten"), selected: true }));
+    for (const x of ordered) {
+      const group = el("optgroup", { label: topicName(x) });
+      lookUpTitle(x, (title) => (group.label = title));
+      for (const n of x.notes) {
+        targets.push({ key: x.key, title: x.title, id: n.id });
+        group.append(el("option", { value: String(targets.length - 1), textContent: nameOf(n), selected: x.key === editing.key && n.id === editing.id }));
       }
       kids.push(group);
     }
@@ -107,50 +108,50 @@ export function createNotesPanel(root, { store, onToggle = () => {}, openTopic =
       ui.list.replaceChildren(
         notes.length
           ? el("ul", { className: "notes-items" }, ...notes.map((n) => row(topic.key, topic.title, n)))
-          : el("p", { className: "notes-empty", textContent: "No notes for this topic yet. Press New note to write one." }),
+          : el("p", { className: "notes-empty", textContent: t("notes.emptyTopic") }),
       );
       return;
     }
     const topics = store.topics();
-    ui.topic.textContent = topics.length ? "From every topic" : "";
+    ui.topic.textContent = topics.length ? t("notes.everyTopic") : "";
     ui.list.replaceChildren(
       ...(topics.length
-        ? topics.map((t) => {
-            const name = el("h4", { textContent: topicName(t) });
+        ? topics.map((x) => {
+            const name = el("h4", { textContent: topicName(x) });
             const head = el("div", { className: "notes-group-head" }, name);
             // Back to that lesson (or, for an answer from the web, asked again by its title).
             let go = null;
-            if (t.key !== GENERAL && t.key !== topic.key && (t.title || lessonOf(t.key))) {
-              go = el("button", { type: "button", className: "notes-go", textContent: "Open lesson" });
-              go.setAttribute("aria-label", `Open the lesson ${topicName(t)}`);
+            if (x.key !== GENERAL && x.key !== topic.key && (x.title || lessonOf(x.key))) {
+              go = el("button", { type: "button", className: "notes-go", textContent: t("notes.openLesson") });
+              go.setAttribute("aria-label", t("notes.openLessonLabel", { title: topicName(x) }));
               go.addEventListener("click", () => {
                 close();
-                openTopic(t.key, t.title);
+                openTopic(x.key, x.title);
               });
               head.append(go);
-            } else if (t.key === topic.key) head.append(el("span", { className: "notes-here", textContent: "On the board" }));
-            lookUpTitle(t, (title) => {
+            } else if (x.key === topic.key) head.append(el("span", { className: "notes-here", textContent: t("notes.onBoard") }));
+            lookUpTitle(x, (title) => {
               name.textContent = title;
-              go?.setAttribute("aria-label", `Open the lesson ${title}`);
+              go?.setAttribute("aria-label", t("notes.openLessonLabel", { title }));
             });
-            return el("section", { className: "notes-group" }, head, el("ul", { className: "notes-items" }, ...t.notes.map((n) => row(t.key, t.title, n))));
+            return el("section", { className: "notes-group" }, head, el("ul", { className: "notes-items" }, ...x.notes.map((n) => row(x.key, x.title, n))));
           })
-        : [el("p", { className: "notes-empty", textContent: "You have no notes yet. Press New note to write your first one." })]),
+        : [el("p", { className: "notes-empty", textContent: t("notes.emptyAll") })]),
     );
   }
 
   // Notes taken in from the old single note know their lesson's id, not its
   // title: it is looked up once and written where it stands, a heading of the
   // list or a group of the switch (neither is drawn again, so the focus stays).
-  function lookUpTitle(t, show) {
-    const id = lessonOf(t.key);
-    if (t.title || !id || !titleOf || asked.has(id)) return;
+  function lookUpTitle(x, show) {
+    const id = lessonOf(x.key);
+    if (x.title || !id || !titleOf || asked.has(id)) return;
     asked.add(id);
     Promise.resolve(titleOf(id))
       .then((title) => {
         if (!title) return asked.delete(id);
-        store.nameTopic(t.key, title);
-        t.title = title;
+        store.nameTopic(x.key, title);
+        x.title = title;
         show(title);
       })
       .catch(() => asked.delete(id));
@@ -171,7 +172,7 @@ export function createNotesPanel(root, { store, onToggle = () => {}, openTopic =
     hint();
     // Its name in the switch follows what is typed; a note just begun joins the switch.
     if (isNew) fillSwitch();
-    else if (ui.switch.selectedIndex >= 0) ui.switch.options[ui.switch.selectedIndex].textContent = noteName({ title, text });
+    else if (ui.switch.selectedIndex >= 0) ui.switch.options[ui.switch.selectedIndex].textContent = nameOf({ title, text });
   }
   // Leaving a note: one left with nothing in it is not kept.
   function leave() {
@@ -209,7 +210,7 @@ export function createNotesPanel(root, { store, onToggle = () => {}, openTopic =
     forget();
     undo = { key, removed, timer: setTimeout(forget, UNDO_MS) };
     ui.undo.hidden = false;
-    ui.undoText.textContent = `“${noteName(removed.note)}” was deleted.`;
+    ui.undoText.textContent = t("notes.deleted", { name: nameOf(removed.note) });
     render();
     ui.undoBtn.focus();
   }
@@ -245,8 +246,8 @@ export function createNotesPanel(root, { store, onToggle = () => {}, openTopic =
   ui.name.addEventListener("input", flush);
   ui.text.addEventListener("input", flush);
   ui.switch.addEventListener("change", () => {
-    const t = targets[Number(ui.switch.value)];
-    if (t) edit({ ...t, from: editing?.from || "topic" });
+    const target = targets[Number(ui.switch.value)];
+    if (target) edit({ ...target, from: editing?.from || "topic" });
   });
   ui.back.addEventListener("click", () => list());
   ui.x.addEventListener("click", close);
@@ -292,6 +293,15 @@ export function createNotesPanel(root, { store, onToggle = () => {}, openTopic =
     toggle: () => (root.hidden ? open() : close()),
     get isOpen() {
       return !root.hidden;
+    },
+    /** The page's language changed: the card is drawn again in the new words. */
+    relabel() {
+      hint();
+      if (root.hidden) return;
+      if (view === "edit") {
+        ui.topic.textContent = topicName(editing);
+        fillSwitch();
+      } else render();
     },
     /**
      * The topic on the board changed: it gets its own note (named after it)

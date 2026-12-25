@@ -284,11 +284,12 @@ async function seedWorld(k) {
   return {
     L, P, T, A, ST, F, files: f, so,
     ids: { user, parent, coParent, childP, childQ, childMl, mlP, mlL, tutor, soloTutor, soloAdmin, solo, admin, staff, staffSignIn, stu, stuPending, batch, exam, S, saS },
+    // A contact message's id is what the support desk's notes on it (SupportThread.ref) point at.
     needles: {
-      learner: [L, user._id, mlL._id, childP._id, childQ._id],
-      parent: [P, parent._id, uid('p'), childP._id, childMl._id, mlEmail],
-      teacher: [T, tutor._id, soloTutor._id, soloAdmin._id, solo._id, uid('t')],
-      org: [so, saS._id, A, admin._id, uid('a'), ST, staff._id, staffSignIn._id, uid('st'), tutor._id, stu._id, stuPending._id, batch._id, `School ${k}`],
+      learner: [L, user._id, mlL._id, childP._id, childQ._id, contacts[0]._id],
+      parent: [P, parent._id, uid('p'), childP._id, childMl._id, mlEmail, parS._id, contacts[1]._id],
+      teacher: [T, tutor._id, soloTutor._id, soloAdmin._id, solo._id, uid('t'), contacts[2]._id],
+      org: [so, saS._id, A, admin._id, uid('a'), ST, staff._id, staffSignIn._id, uid('st'), tutor._id, stu._id, stuPending._id, batch._id, `School ${k}`, contacts[3]._id],
     },
   }
 }
@@ -301,15 +302,50 @@ async function assertCovered(kind, needles) {
   assert.deepEqual(missing, [], `models that neither hold the ${kind} in this test's world nor are listed in NOT_ABOUT.${kind}`)
 }
 
+// The queue's "what remains" check (services/erasure/remains.js), before the erasure: it finds
+// the subject in exactly the collections where the full scan finds them (the request itself
+// aside), so the check can neither miss a collection nor block a request for nothing.
+async function assertCheckMatchesScan(requestId, needles) {
+  const v = await app.call('GET', `/api/superadmin/data-requests/${requestId}`, { token: app.tokens.superadmin() })
+  assert.equal(v.status, 200, JSON.stringify(v.body))
+  const found = new Set(v.body.footprint.filter((x) => x.count > 0).map((x) => `${x.db}.${x.collection}`))
+  const holding = new Set((await leftovers(needles)).filter((h) => !h.includes(` ${requestId}:`)).map((h) => h.split(' ')[0]))
+  assert.deepEqual([...holding].filter((c) => !found.has(c)).sort(), [], 'collections holding the subject that the queue check misses')
+  assert.deepEqual([...found].filter((c) => !holding.has(c)).sort(), [], 'collections the queue check flags although nothing there holds the subject')
+  assert.ok(v.body.remaining > 0)
+}
+
+// The queue's audit events name the subject by its kind and account or organisation id, never by email.
+async function assertAuditTarget(requestId, targetType, targetIds) {
+  const events = await app.db.main.collection('auditevents').find({ action: /^data_rights\./, 'meta.requestId': String(requestId) }).toArray()
+  assert.ok(events.length >= 1)
+  for (const e of events) {
+    assert.equal(e.targetType, targetType, e.action)
+    assert.ok(targetIds.map(String).includes(e.targetId), `${e.action} target ${e.targetId}`)
+    assert.ok(!e.targetId.includes('@'), 'no email as the target')
+  }
+}
+
 // Approve, move the grace period into the past, and run the due deletions, as the daily job does.
-async function approveAndRun(requestId) {
+// `expect` ({ type, ids, needles }) also checks the queue's view and audit before the erasure,
+// and its proof after.
+async function approveAndRun(requestId, expect) {
   const sa = app.tokens.superadmin()
+  if (expect) await assertCheckMatchesScan(requestId, expect.needles)
   const ok = await app.call('PATCH', `/api/superadmin/data-requests/${requestId}`, { token: sa, body: { status: 'processing' } })
   assert.equal(ok.status, 200, JSON.stringify(ok.body))
+  if (expect) await assertAuditTarget(requestId, expect.type, expect.ids)
   await app.db.main.collection('datarequests').updateOne({ _id: new mongoose.Types.ObjectId(requestId) }, { $set: { dueAt: new Date(Date.now() - 1000) } })
   const run = await app.call('POST', '/api/superadmin/data-requests/run-due', { token: sa })
   assert.equal(run.status, 200, JSON.stringify(run.body))
   assert.equal(run.body.erased, 1)
+  const after = await app.call('GET', `/api/superadmin/data-requests/${requestId}`, { token: sa })
+  assert.equal(after.body.request.status, 'done')
+  assert.equal(after.body.proof.clean, true, JSON.stringify(after.body.proof))
+  assert.deepEqual(after.body.proof.remaining, [])
+  assert.ok(after.body.proof.collections >= 20, 'the check looked at the collections that can hold this subject')
+  assert.equal(after.body.erased, true)
+  assert.match(after.body.request.note, /Proof of deletion: 0 records/)
   return run.body.done[0]
 }
 
@@ -325,7 +361,7 @@ test('a learner: after erasure nothing anywhere holds their email or ids; school
 
   const asked = await app.call('POST', `/api/parent/children/${w.ids.childP._id}/delete-request`, { token: app.tokens.parent(String(w.ids.parent._id), w.P), body: { confirm: 'Lea' } })
   assert.equal(asked.status, 201, JSON.stringify(asked.body))
-  await approveAndRun(asked.body.request.id)
+  await approveAndRun(asked.body.request.id, { type: 'learner', ids: [w.ids.user._id], needles })
 
   assert.deepEqual(await leftovers(needles), [])
   assert.equal(exists(filePath(w.files.contact)), false, 'the contact attachment file is gone')
@@ -357,7 +393,7 @@ test('a parent: their account, links, messages and support chats go; children wi
   assert.equal(asked.status, 201, JSON.stringify(asked.body))
   const st = await app.call('GET', '/api/account/deletion', { token })
   assert.equal(st.body.account.id, asked.body.request.id)
-  const done = await approveAndRun(asked.body.request.id)
+  const done = await approveAndRun(asked.body.request.id, { type: 'parent', ids: [w.ids.parent._id], needles })
   assert.equal(done.counts.managedLearnersErased, 1, 'the picture-login child only this parent looked after')
 
   assert.deepEqual(await leftovers(needles), [])
@@ -377,7 +413,7 @@ test('a teacher: every workspace; the Solo one goes whole, the school keeps thei
   const token = app.tokens.teacher(String(w.ids.tutor._id), w.so, w.T)
   const asked = await app.call('POST', '/api/account/deletion', { token, body: { confirm: w.T.toUpperCase() } })
   assert.equal(asked.status, 201, JSON.stringify(asked.body))
-  await approveAndRun(asked.body.request.id)
+  await approveAndRun(asked.body.request.id, { type: 'teacher', ids: [w.ids.tutor._id, w.ids.soloTutor._id], needles })
 
   assert.deepEqual(await leftovers(needles), [])
   const exam = await app.db.admin.collection('tests').findOne({ _id: w.ids.exam._id })
@@ -404,7 +440,7 @@ test('an organisation: both databases, roster, groups, tests, uploads, its admin
   const st = await app.call('GET', '/api/account/deletion', { token })
   assert.equal(st.body.organisation.id, asked.body.request.id)
   assert.equal(st.body.runsOrganisation.name, 'School ow')
-  await approveAndRun(asked.body.request.id)
+  await approveAndRun(asked.body.request.id, { type: 'org', ids: [w.so], needles })
 
   assert.deepEqual(await leftovers(needles), [])
   for (const u of [w.files.logo, w.files.avatar, w.files.sheet, w.files.picture]) assert.equal(exists(filePath(u)), false, u)
@@ -412,6 +448,122 @@ test('an organisation: both databases, roster, groups, tests, uploads, its admin
   assert.ok(await app.db.main.collection('managedlearners').findOne({ _id: w.ids.mlP._id }), 'a family\'s picture-login child stays')
   assert.equal(await app.db.admin.collection('tutors').countDocuments({ email: w.T }), 1, 'the teacher keeps their Solo workspace')
   await assertAuditChainHolds()
+})
+
+test('a school admin who does not run the school, and a staff member: nothing left', async () => {
+  const w = await seedWorld('aw')
+  const uid2 = 'uid-a2-aw-firebase'
+  const A2 = `${uid2}@school.test` // the test token's email
+  const admin2 = await r('admin/OrgAdmin').create({ uid: uid2, email: A2, orgId: w.ids.S._id, photoURL: uploadUrl('avatars', 'aw-admin2.png') })
+  await r('Notification').create({ to: `admin:${admin2._id}`, kind: 'test', title: 'Hello' })
+  await r('comms/NotificationPref').create({ owner: `admin:${admin2._id}` })
+  await r('Outbox').create({ to: A2, subject: 'Hi' })
+  await r('superadmin/ActorDay').create({ role: 'admin', id: String(admin2._id), orgId: w.so, date: '2026-12-01' })
+  const c2 = await r('ContactMessage').create({ name: 'Ada', email: A2, role: 'admin', subject: 'Help', message: 'Please' })
+  await r('superadmin/SupportThread').create({ kind: 'contact', ref: String(c2._id) })
+  await r('superadmin/ChatMessage').create({ adminUid: uid2, orgName: 'School aw', senderRole: 'admin', message: 'Hi' })
+
+  const adminNeedles = toStrings([A2, admin2._id, uid2, c2._id])
+  const tokenA = app.tokens.admin(String(admin2._id), w.so, uid2)
+  const askedA = await app.call('POST', '/api/account/deletion', { token: tokenA, body: { confirm: A2 } })
+  assert.equal(askedA.status, 201, JSON.stringify(askedA.body))
+  await approveAndRun(askedA.body.request.id, { type: 'admin', ids: [admin2._id], needles: adminNeedles })
+  assert.deepEqual(await leftovers(adminNeedles), [])
+  assert.ok(await app.db.admin.collection('organizations').findOne({ _id: w.ids.S._id }), 'the school stays')
+
+  const staffNeedles = toStrings([w.ST, w.ids.staff._id, w.ids.staffSignIn._id, 'uid-st-aw-firebase'])
+  const tokenS = app.tokens.staff(String(w.ids.staffSignIn._id), w.so, String(w.ids.staff._id), 'office', w.ST)
+  const askedS = await app.call('POST', '/api/account/deletion', { token: tokenS, body: { confirm: w.ST } })
+  assert.equal(askedS.status, 201, JSON.stringify(askedS.body))
+  await approveAndRun(askedS.body.request.id, { type: 'staff', ids: [w.ids.staff._id, w.ids.staffSignIn._id], needles: staffNeedles })
+  assert.deepEqual(await leftovers(staffNeedles), [])
+  await assertAuditChainHolds()
+})
+
+test('a delete request cannot be closed while anything remains: an organisation with no email, and grown-ups', async () => {
+  const w = await seedWorld('cw')
+  const sa = app.tokens.superadmin()
+  const requests = app.db.main.collection('datarequests')
+  const closeEarly = async (id, where) => {
+    const res = await app.call('PATCH', `/api/superadmin/data-requests/${id}`, { token: sa, body: { status: 'done', note: 'All gone' } })
+    assert.equal(res.status, 409, JSON.stringify(res.body))
+    assert.equal(res.body.code, 'DATA_REMAINS')
+    for (const c of where) assert.ok(res.body.message.includes(c), `${c} in: ${res.body.message}`)
+    assert.notEqual((await requests.findOne({ _id: new mongoose.Types.ObjectId(String(id)) })).status, 'done')
+  }
+
+  // An organisation's request as older code could store it: no email at all.
+  const { insertedId: orgReq } = await requests.insertOne({
+    subjectEmail: '', subjectName: 'School cw', subjectType: 'org', subjectId: w.so, requestedByRole: 'admin', requestedById: String(w.ids.admin._id), orgId: w.so,
+    kind: 'delete', status: 'processing', dueAt: new Date(Date.now() - 1000), note: '', createdAt: new Date(), updatedAt: new Date(),
+  })
+  await closeEarly(orgReq, ['admin.organizations', 'superadmin.organizations', 'admin.students', 'admin.tutors', 'main.threads', 'superadmin.subscriptions'])
+  const view = await app.call('GET', `/api/superadmin/data-requests/${orgReq}`, { token: sa })
+  assert.ok(view.body.remaining > 0)
+  assert.equal(view.body.erased, false)
+  await assertAuditTarget(orgReq, 'org', [w.so])
+
+  // Grown-ups asking for their own account, before anything was erased.
+  const ask = async (token, confirm) => {
+    const res = await app.call('POST', '/api/account/deletion', { token, body: { confirm } })
+    assert.equal(res.status, 201, JSON.stringify(res.body))
+    return res.body.request.id
+  }
+  await closeEarly(await ask(app.tokens.parent(String(w.ids.parent._id), w.P), w.P), ['main.parentaccounts', 'main.children', 'superadmin.parentchatmessages'])
+  await closeEarly(await ask(app.tokens.teacher(String(w.ids.tutor._id), w.so, w.T), w.T), ['admin.tutors', 'admin.organizations', 'admin.tests'])
+  await closeEarly(await ask(app.tokens.staff(String(w.ids.staffSignIn._id), w.so, String(w.ids.staff._id), 'office', w.ST), w.ST), ['admin.orgstaffs', 'admin.orgadmins', 'main.outboxes'])
+
+  // Once the organisation is erased, the check is clean and the request closes with its proof.
+  const ran = await app.call('POST', `/api/superadmin/data-requests/${orgReq}/run-deletion`, { token: sa })
+  assert.equal(ran.status, 200, JSON.stringify(ran.body))
+  assert.equal(ran.body.proof.clean, true, JSON.stringify(ran.body.proof))
+  assert.equal(ran.body.footprint.reduce((n, x) => n + x.count, 0), 0)
+  const done = await app.call('PATCH', `/api/superadmin/data-requests/${orgReq}`, { token: sa, body: { status: 'done', note: 'Erased' } })
+  assert.equal(done.status, 200, JSON.stringify(done.body))
+  assert.match(done.body.request.note, /Proof of deletion: 0 records/)
+  const closed = await app.db.main.collection('auditevents').findOne({ action: 'data_rights.done', 'meta.requestId': String(orgReq) })
+  assert.equal(closed.targetType, 'org')
+  assert.ok(closed.targetId.startsWith('erased-'), 'after the erasure the event names the pseudonym, not the organisation')
+  await assertAuditChainHolds()
+})
+
+test('a due deletion that leaves data behind is not marked done, keeps its subject, and runs again', async () => {
+  const rights = require('../../services/dataRights')
+  const accounts = require('../../services/erasure/accounts')
+  const DataRequest = r('DataRequest')
+  const P = oid()
+  const email = 'left.behind@home.test'
+  await app.db.main.collection('parentaccounts').insertOne({ _id: P, uid: 'uid-left-behind', email, name: 'L' })
+  await r('Notification').create({ to: `parent:${P}`, kind: 'test', title: 'Hello' })
+  await r('Outbox').create({ to: email, subject: 'Hi' })
+  const { request } = await rights.requestDeletion({ email, name: 'L', byRole: 'parent', byId: String(P), subjectType: 'parent', subjectId: String(P) })
+  await DataRequest.updateOne({ _id: request._id }, { $set: { status: 'processing', dueAt: new Date(Date.now() - 1000) } })
+
+  // An erasure that pseudonymises the request but forgets everything else.
+  const real = accounts.eraseParent
+  accounts.eraseParent = async (id) => {
+    await DataRequest.updateMany({ subjectId: String(id) }, { $set: { subjectId: 'erased-0000', subjectEmail: 'erased-0000@erased.invalid' } })
+    return { account: 0 }
+  }
+  let first
+  try { first = await rights.runDueDeletions() } finally { accounts.eraseParent = real }
+  assert.ok(!first.some((d) => d.id === String(request._id)))
+  let row = await DataRequest.findById(request._id).lean()
+  assert.equal(row.status, 'processing')
+  assert.equal(row.proof.clean, false)
+  assert.deepEqual(row.proof.remaining.map((x) => `${x.db}.${x.collection}`).sort(), ['main.notifications', 'main.outboxes', 'main.parentaccounts'])
+  assert.match(row.note, /Erasure incomplete, data remains in main\.parentaccounts \(1\)/)
+  assert.equal(row.subjectId, String(P), 'the request still names its subject, so it can run again')
+  assert.equal(row.subjectEmail, email)
+  assert.equal((await app.call('PATCH', `/api/superadmin/data-requests/${request._id}`, { token: app.tokens.superadmin(), body: { status: 'done' } })).status, 409)
+
+  const second = await rights.runDueDeletions()
+  assert.ok(second.some((d) => d.id === String(request._id) && d.type === 'parent'))
+  row = await DataRequest.findById(request._id).lean()
+  assert.equal(row.status, 'done')
+  assert.equal(row.proof.clean, true)
+  assert.notEqual(row.subjectId, String(P))
+  assert.deepEqual(await leftovers([email, String(P), 'uid-left-behind']), [])
 })
 
 test('a deletion can be cancelled during the grace period, and only by its owner', async () => {

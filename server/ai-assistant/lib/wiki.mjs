@@ -7,7 +7,7 @@
 // Results are cached on disk for a month: one lookup per question, not per
 // student.
 import path from 'node:path';
-import { readJson, writeWhole, prune } from './files.mjs';
+import { readJson, writeWhole, prune, keyFor } from './files.mjs';
 
 const UA = 'LearnigoLiveTeacher/0.3 (free education website; https://www.learnigo.eu)';
 const MONTH = 30 * 24 * 3600 * 1000;
@@ -100,7 +100,7 @@ export function createWiki({ dataDir, own = null, log = () => {} } = {}) {
     if (q.length < 2 || q.split(/\s+/).length > 12) return null;
     const mine = await fromOwn(q, question).catch(() => null);
     if (mine) return mine;
-    const key = `v3:${q.toLowerCase()}`; // v3: qualified titles ("X (musician)") rejected
+    const key = `v3:${keyFor(q.toLowerCase())}`; // v3: qualified titles ("X (musician)") rejected
     const hit = cache[key];
     // Nothing found is kept for a day only: it may have been a slow network.
     if (hit && Date.now() - hit.at < (hit.value ? MONTH : DAY)) return hit.value;
@@ -172,7 +172,7 @@ export function createWiki({ dataDir, own = null, log = () => {} } = {}) {
   // question's key words and give a reason, in the article's order.
   async function answer(question, a, max = 3) {
     if (!a?.title) return [];
-    const key = `answer2:${a.lang}:${a.title}:${String(question).toLowerCase()}`; // 2: the scoring of 25 Oct
+    const key = `answer2:${a.lang}:${a.title}:${keyFor(String(question).toLowerCase())}`; // 2: the scoring of 25 Oct
     if (cache[key] && Date.now() - cache[key].at < MONTH) return cache[key].value;
     const r = await get(`https://${a.lang}.wikipedia.org/w/api.php?action=query&format=json&prop=extracts&explaintext=1&exsectionformat=plain&redirects=1&titles=${encodeURIComponent(a.title)}`, 4000).catch(() => null);
     // The article without its link lists and references at the end.

@@ -24,8 +24,8 @@ export default function TeacherPlan({ student, name }) {
 
   if (q.status === 404 && !q.data && !q.loading) {
     return (
-      <EmptyState icon="🌱" title={t("teacher.plan.soonTitle", { defaultValue: "Learning plans are on their way" })}
-        text={t("teacher.plan.soonText", { defaultValue: "Soon you can set {{name}}'s level, pace and goals here.", name })} />
+      <EmptyState icon="🌱" title={t("teacher.plan.noPlanTitle", { defaultValue: "No learning plan to show" })}
+        text={t("teacher.plan.noPlanText", { defaultValue: "A plan follows a learner's sign-in. Once {{name}} signs in with an email or a login card and is in one of your groups, you can set their level, pace and goals here.", name })} />
     );
   }
   return (

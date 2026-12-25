@@ -12,7 +12,7 @@ import { useLoad, useTeacherApi } from "./teacherApi";
 import { ParentStatus } from "./ParentsPanel";
 import TeacherPlan from "./TeacherPlan";
 import { EvidencePanel } from "../../components/learning/evidence";
-import { groupStyle, rangeQuery, matrixCells, enoughToCompare, solidInsights } from "./teacherShared";
+import { groupStyle, rangeQuery, matrixCells, enoughToCompare, solidInsights, isCardEmail } from "./teacherShared";
 import AdultFindings from "../../ar/insights/AdultFindings";
 import { useFindings } from "../../ar/insights/useFindings";
 import { periodLine } from "../../ar/insights/format.js";
@@ -277,7 +277,7 @@ export default function StudentView({ id, go }) {
         <div className={s.titleMain}>
           <Button variant="ghost" size="sm" icon={FaArrowLeft} onClick={() => (first ? go("group", { id: first.id, tab: "students" }) : go("groups"))}>{first ? first.name : t("teacher.groups.title", { defaultValue: "My groups" })}</Button>
           <h1 style={{ marginTop: 6 }}>{st.name}</h1>
-          <p>{[st.grade, st.age ? t("teacher.stu.age", { defaultValue: "age {{age}}", age: st.age }) : null, st.email || t("teacher.noEmailYet", { defaultValue: "no email yet" })].filter(Boolean).join(" · ")}</p>
+          <p>{[st.grade, st.age ? t("teacher.stu.age", { defaultValue: "age {{age}}", age: st.age }) : null, isCardEmail(st.email) ? t("teacher.signsInWithCard", { defaultValue: "signs in with a login card" }) : st.email || t("teacher.noEmailYet", { defaultValue: "no email yet" })].filter(Boolean).join(" · ")}</p>
           <div className={s.row} style={{ marginTop: 6, gap: 8 }}>
             <span className={s.small}>{t("teacher.stu.parent", { defaultValue: "Parent:" })}</span> <ParentStatus status={d.parents.status} />
             {d.parents.parents.map((p) => <span key={p.id} className={s.small}>{p.email}</span>)}

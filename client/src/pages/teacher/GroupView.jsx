@@ -233,7 +233,7 @@ function StudentsTab({ data, go, reload, openAdd }) {
                 <Avatar name={st.name} />
                 <span className={s.personMain}>
                   <strong>{st.name}</strong>
-                  <span>{[st.email || t("teacher.noEmailYet", { defaultValue: "no email yet" }), st.grade].filter(Boolean).join(" · ")}</span>
+                  <span>{[st.card ? t("teacher.signsInWithCard", { defaultValue: "signs in with a login card" }) : st.email || t("teacher.noEmailYet", { defaultValue: "no email yet" }), st.grade].filter(Boolean).join(" · ")}</span>
                 </span>
               </button>
               {st.status !== "active" && <span className={s.badge}>{t("teacher.inactive", { defaultValue: "Inactive" })}</span>}

@@ -23,7 +23,7 @@
   </style>
 </head>
 <body class="admin">
-  <header><div><h1>AI Teacher Admin</h1><p id="status" class="muted">What students asked, and what the teacher still has to learn</p></div></header>
+  <header><div><h1>AI Teacher Admin</h1><p id="status" class="muted">What students needed, and what the teacher still has to learn. Their words are never kept.</p></div></header>
   <div class="wrap">
     <div class="stats" id="stats"></div>
     <section>
@@ -37,9 +37,9 @@
       <table><thead><tr><th>Topic</th><th>Result</th><th>When</th></tr></thead><tbody id="factory"></tbody></table>
     </section>
     <section>
-      <h2>TODO: questions with no lesson yet</h2>
+      <h2>TODO: topics with no lesson yet</h2>
       <p class="muted">Most asked first. Make a pack in <code>packs/</code> (or a template in <code>shared/solvers.js</code>), then mark it done.</p>
-      <table><thead><tr><th>Question</th><th>Asked</th><th>Got</th><th>Last</th><th></th></tr></thead><tbody id="todos"></tbody></table>
+      <table><thead><tr><th>Topic</th><th>Asked</th><th>Got</th><th>Last</th><th></th></tr></thead><tbody id="todos"></tbody></table>
     </section>
     <section>
       <h2>Words it mishears</h2>
@@ -48,7 +48,7 @@
     </section>
     <section>
       <h2>Recent questions</h2>
-      <table><thead><tr><th>Question</th><th>Answered by</th><th>Lesson</th><th>First words</th><th>Done in</th></tr></thead><tbody id="recent"></tbody></table>
+      <table><thead><tr><th>When</th><th>Answered by</th><th>Lesson</th><th>First words</th><th>Done in</th></tr></thead><tbody id="recent"></tbody></table>
     </section>
   </div>
   <script type="module">
@@ -87,7 +87,7 @@
       document.getElementById('todos').innerHTML = d.todos.map((t) => `<tr class="${t.done ? 'done' : ''}"><td>${esc(t.text)}</td><td>${t.count}</td><td>${t.answered ? 'a quick spoken answer' : 'nothing'}</td><td>${esc(t.last?.slice(0, 16).replace('T', ' '))}</td><td>${t.done ? '' : `<button data-key="${esc(t.key)}">Done</button>`}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Nothing yet.</td></tr>';
       const h = await get('/api/ai-assistant/heard');
       document.getElementById('fixes').innerHTML = h.fixes.slice().reverse().map((x) => `<tr><td>${esc(x.from)}</td><td>${esc(x.to)}</td><td>${esc(x.at?.slice(0, 16).replace('T', ' '))}</td><td><button data-forget="${esc(x.from)}">Forget</button></td></tr>`).join('') || '<tr><td colspan="4" class="muted">None yet.</td></tr>';
-      document.getElementById('recent').innerHTML = d.recent.map((r) => `<tr><td>${esc(r.text)}</td><td>${esc(r.tier)}</td><td>${esc(r.topic || r.kind)}</td><td>${r.ack ?? r.first ?? r.ms} ms</td><td>${r.ms} ms</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Nothing yet.</td></tr>';
+      document.getElementById('recent').innerHTML = d.recent.map((r) => `<tr><td>${esc(r.at?.slice(0, 16).replace('T', ' '))}</td><td>${esc(r.tier)}</td><td>${esc(r.topic || r.kind)}</td><td>${r.ack ?? r.first ?? r.ms} ms</td><td>${r.ms} ms</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Nothing yet.</td></tr>';
     }
     document.getElementById('todos').addEventListener('click', async (e) => {
       const key = e.target.dataset?.key;

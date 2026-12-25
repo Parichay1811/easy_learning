@@ -95,7 +95,7 @@ export default function OrgDetail({ id, role, onBack, go }) {
               loading={usage.loading} error={usage.error} onRetry={usage.reload}
               table={pts.length ? toTable.trend(pts.map((p) => ({ x: p.key, value: p.minutes })), t) : undefined}
             >
-              <TrendLine data={pts.map((p) => ({ x: p.key, value: p.minutes }))} unit="min" seriesLabel={t("sa.minutes", "Minutes")} />
+              <TrendLine data={pts.map((p) => ({ x: p.key, value: p.minutes }))} unit={t("sa.min", "min")} seriesLabel={t("sa.minutes", "Minutes")} />
             </ChartCard>}
 
             {pane === "setup" && <div className={s.grid2}>

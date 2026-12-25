@@ -5,6 +5,8 @@
 // - new badges come back with what the page needs to show them;
 // - streak and XP badges are no longer awarded (earned ones stay visible), and the stats
 //   say how many days the learner learned this week instead;
+// - a round where nothing could be scored (every item skipped, the microphone heard nothing) is
+//   time spent only: no badges, XP, session or learning day (streak credit);
 // - a day is the learner's own calendar day (the X-Timezone header), stored as UTC midnight of
 //   that date: never the UTC day of the instant (the calendar showed play one day off).
 const test = require('node:test')
@@ -16,7 +18,7 @@ const S = {}
 
 test.before(async () => {
   app = await start()
-  for (const e of ['count1', 'count2', 'count3', 'count4', 'count5', 'count6', 'count7', 'count8', 'count9']) S[e] = app.tokens.student(`${e}@kids.test`, e)
+  for (const e of ['count1', 'count2', 'count3', 'count4', 'count5', 'count6', 'count7', 'count8', 'count9', 'count10']) S[e] = app.tokens.student(`${e}@kids.test`, e)
 })
 test.after(async () => { await app?.stop?.() })
 
@@ -204,7 +206,49 @@ test('questions the microphone could not hear are not marked wrong: the round is
   const stars = (await app.call('GET', '/api/dashboard/module-stars', { token: t })).body.data
   assert.equal(stars.speak_english, 3, 'the unheard round does not pull the area stars down')
   const s = await stats(t)
-  assert.equal(s.totalSessions, 2, 'both rounds are still sessions')
+  assert.equal(s.totalSessions, 1, 'the unheard round is time spent, not a session')
+})
+
+test('a speaking round where every item was skipped earns no badges, XP or learning day; its time still counts', async () => {
+  const t = S.count10
+  const email = 'count10@kids.test'
+  // Six speaking questions, none heard: each skipped answer still adds its real minutes, flagged unheard.
+  for (let i = 0; i < 6; i += 1) {
+    const r = await session(t, { module: 'speak', subject: 'english', kind: 'answer', durationMinutes: 0.5, xpEarned: 10, score: 0, unheard: true })
+    assert.equal(r.status, 200, JSON.stringify(r.body))
+  }
+  // An older or tampered body claims stars and XP for it: nothing was scored, so none count.
+  const r = await round(t, { module: 'speak', subject: 'english', stars: 3, totalStars: 3, bonusStars: 1, questions: 6, scored: 0, durationMinutes: 3, xpEarned: 60 })
+  assert.equal(r.status, 200, JSON.stringify(r.body))
+  assert.deepEqual(r.body.newAchievements, [], 'no badge, not even "First Step"')
+  assert.deepEqual(r.body.badges, [])
+  assert.equal(await app.db.main.collection('studentachievements').countDocuments({ email }), 0)
+
+  const s = await stats(t)
+  assert.deepEqual([s.totalXP, s.todayXP, s.totalSessions], [0, 0, 0], 'no XP and no session')
+  assert.deepEqual([s.streak, s.daysThisWeek], [0, 0], 'no streak credit: no learning day')
+  assert.deepEqual([s.totalMinutes, s.todayMinutes], [3, 3], 'the time spent still counts')
+
+  const [day] = await dayRows(email)
+  assert.deepEqual(day.sessions.map((x) => [x.score, x.xpEarned, x.durationMinutes]), [[null, 0, 3]], 'kept as time, with no score')
+  assert.equal(day.unheardMinutes, 3)
+  const saved = await app.db.main.collection('studentrounds').findOne({ email })
+  assert.deepEqual([saved.stars, saved.bonusStars, saved.totalStars, saved.scored], [0, 0, 0, 0])
+  const ld = await app.db.main.collection('learnerdays').findOne({ email })
+  assert.deepEqual([ld.minutes, ld.unheardMinutes, ld.sessions, ld.stars, ld.answered], [3, 3, 0, 0, 0])
+  // Today's adventure: the week's "days you learned" stay empty.
+  const adv = await app.call('GET', '/api/learn/adventure', { token: t, headers: { 'x-timezone': 'UTC' } })
+  assert.equal(adv.status, 200, JSON.stringify(adv.body))
+  assert.equal(adv.body.adventure.week.learned, 0)
+
+  // Five rounds like it still do not make "Public Speaker" (5 speaking lessons).
+  for (let i = 0; i < 5; i += 1) await round(t, { module: 'speak', subject: 'english', stars: 0, totalStars: 0, questions: 5, scored: 0, durationMinutes: 1 })
+  // One real round afterwards: a lesson, a learning day, and only the badge it earns.
+  await session(t, { module: 'speak', subject: 'english', kind: 'answer', durationMinutes: 0.5, xpEarned: 10, score: 100 })
+  const real = await round(t, { module: 'speak', subject: 'english', stars: 1, totalStars: 1, questions: 1, scored: 1, durationMinutes: 0.5 })
+  assert.deepEqual(real.body.newAchievements, ['first_step'])
+  const after = await stats(t)
+  assert.deepEqual([after.totalXP, after.totalSessions, after.streak, after.daysThisWeek], [10, 1, 1, 1])
 })
 
 test('the most active hours come as an hour for the page to write in its own language', async () => {

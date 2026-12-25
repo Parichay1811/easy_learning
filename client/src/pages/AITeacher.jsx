@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import * as FramerMotion from "framer-motion";
 import VideoBackground from "../components/VideoBackground/VideoBackground";
@@ -48,9 +48,20 @@ function summary(d) {
 // switched it on) reads what the teacher is, how it works, how it is kept safe and
 // who decides (public/locales/<lang>/seo.json, aiTeacher). The build writes the
 // same words into the page's static HTML.
+//
+// The teacher's words follow the site's language: the frame is opened with
+// ?lang=<the site's language> and told { type: "learnigo:lang", lang } when it
+// changes, so a lesson in progress is not reloaded. The lessons themselves are
+// English; the frame says so in the child's language (server/ai-assistant
+// public/i18n.js, lib/language.mjs).
+const langOf = (i18n) => String(i18n.resolvedLanguage || i18n.language || "en").split(/[-_]/)[0].toLowerCase();
+
 const AITeacher = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const title = t("aiTeacher.title", { defaultValue: "AI Teacher" });
+  const lang = langOf(i18n);
+  // The frame's address is fixed when it is first shown: a later change is a message, not a reload.
+  const [src] = useState(() => `/ai-assistant/?lang=${encodeURIComponent(lang)}`);
   const { seo } = useSeo();
   const meta = pageMeta(seo, "/ai-teacher") || {};
   const about = seo.aiTeacher || {};
@@ -103,11 +114,23 @@ const AITeacher = () => {
     return () => { live = false; window.removeEventListener("message", onMessage); };
   }, []);
 
+  // The site's language changed while the teacher is open: tell it (this origin only).
+  const sentLang = useRef(lang);
+  useEffect(() => {
+    if (sentLang.current === lang) return;
+    sentLang.current = lang;
+    frame.current?.contentWindow?.postMessage({ type: "learnigo:lang", lang }, window.location.origin);
+  }, [lang]);
+
   // The frame finished loading: its scripts are running, so it is listening too.
+  // It was opened in the language of that moment; if the site's has changed
+  // since (before it loaded), it is told now.
   const onLoad = () => {
     const hs = handshake.current;
     hs.ready = true;
     hs.send?.();
+    if (!src.endsWith(`=${sentLang.current}`))
+      frame.current?.contentWindow?.postMessage({ type: "learnigo:lang", lang: sentLang.current }, window.location.origin);
   };
 
   return (
@@ -128,7 +151,7 @@ const AITeacher = () => {
           <iframe
             ref={frame}
             className={styles.frame}
-            src="/ai-assistant/"
+            src={src}
             title={title}
             allow="microphone; autoplay"
             onLoad={onLoad}

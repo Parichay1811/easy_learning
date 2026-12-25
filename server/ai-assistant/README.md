@@ -795,7 +795,9 @@ as a prompt) or whisper-small),
   put on the TODO list, and its words are not logged. `createSafety({ classifier })` is
   where a model classifier can be added; there is none.
 - **Videos** only from `videoChannels` in `child-safety.json`; none while it is empty.
-- **The question log** (`data/asks.jsonl`, the recent list, the TODO list) keeps 30 days.
+- **The question log** (`data/asks.jsonl`, the recent list, the TODO list) never holds what a
+  child typed: only the lesson, how it was answered and, for a TODO, the title of the article
+  that answered. Lookup caches are keyed by a fingerprint of the question. Rows go after 30 days.
 - Tests: `test/safety.test.mjs` (the 244 messages in `test/safety-set.json`),
   `test/question-log.test.mjs`, and `server/test/integration/ai-teacher-switch.test.js`.
 

@@ -2,6 +2,7 @@
 // beside the old one, which is then renamed over it (one step on every file
 // system), so a crash or a Ctrl-C mid-write never leaves half a file that
 // stops the server starting or wipes the student's corrections.
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 
 let n = 0;
@@ -40,6 +41,10 @@ export function readJson(file, fallback) {
     return fallback;
   }
 }
+
+// A cache's key made from what a child asked: a fingerprint, so the words
+// themselves are not in the file.
+export const keyFor = (text) => createHash('sha256').update(String(text)).digest('base64url').slice(0, 24);
 
 // A cache of { key: { at, value } } without what has expired (nothing is
 // kept longer than a month) and with at most `max` entries, newest kept.

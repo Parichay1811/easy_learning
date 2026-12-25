@@ -18,7 +18,9 @@ const mongoose = require('mongoose')
 // subjectEmail is always the person's email so the queue can show it; after the
 // erasure it is replaced by a pseudonym, so the request stays as proof without naming anyone.
 const schema = new mongoose.Schema({
-  subjectEmail: { type: String, required: true, lowercase: true, trim: true, index: true },
+  // Required for learners (their key). A grown-up or an organisation is found by subjectId, and an
+  // organisation's request may carry no email at all.
+  subjectEmail: { type: String, required() { return (this.subjectType || 'learner') === 'learner' }, default: '', lowercase: true, trim: true, index: true },
   subjectName: { type: String, default: '' },
   subjectType: { type: String, enum: ['learner', 'parent', 'teacher', 'admin', 'staff', 'org'], default: 'learner', index: true },
   subjectId: { type: String, default: '' },
@@ -32,6 +34,11 @@ const schema = new mongoose.Schema({
   resolvedBy: { type: String, default: '' },
   note: { type: String, default: '', maxlength: 500 },
   result: { type: mongoose.Schema.Types.Mixed, default: null }, // e.g. how many records were erased
+  // The "what remains" check run straight after the erasure (services/erasure/remains.js), while
+  // the subject's ids were still known: { checkedAt, collections, records, remaining, clean, sha256 }.
+  // Collection names and counts only, no personal data. A delete request is only marked done
+  // when it is clean; otherwise the request keeps the subject's email and id so it can run again.
+  proof: { type: mongoose.Schema.Types.Mixed, default: null },
 }, { timestamps: true })
 
 module.exports = mongoose.models.DataRequest || mongoose.model('DataRequest', schema)

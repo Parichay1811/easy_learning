@@ -1,6 +1,7 @@
 // Data-rights queue (SUP-061): export and delete requests with the GDPR 30-day
-// due date, where the learner's data still is (all three databases), and a
-// proof of completion before a deletion can be closed.
+// due date, where the subject's data still is (all three databases: a learner, a
+// parent, teacher, school admin or staff member, or a whole organisation), and a
+// proof of completion before a deletion can be closed (CMP-001).
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, DataTable } from "../../../components/dashboard";
@@ -15,6 +16,7 @@ function Request({ id, onClose, onChanged }) {
   const [dialog, setDialog] = useState(null);
   const [msg, setMsg] = useState({ tone: "good", text: "" });
   const R = r.data;
+  const learner = (R?.request.subjectType || "learner") === "learner";
   const update = async (status, note = "") => {
     await api.patch(`/data-requests/${id}`, { status, note });
     setMsg({ tone: "good", text: t("sa.dr.updated", "Updated.") }); r.reload({ quiet: true }); onChanged();
@@ -27,15 +29,18 @@ function Request({ id, onClose, onChanged }) {
           <>
             <Notice tone={msg.tone} onClose={() => setMsg({ text: "" })}>{msg.text}</Notice>
             <Facts items={[
-              [t("sa.dr.subject", "Learner"), R.request.subjectEmail],
+              [learner ? t("sa.dr.subject", "Learner") : t("sa.dr.subjectWho", "Who"), R.request.subjectEmail || "—"],
+              !learner && R.request.subjectId && [t("sa.dr.subjectId", "Account or organisation id"), R.request.subjectId],
               // Who is erased (CMP-001): a learner, or a parent, teacher, admin, staff member or a whole organisation.
               [t("sa.dr.subjectType", "Account type"), t(`sa.dr.type.${R.request.subjectType || "learner"}`, R.request.subjectType || "learner")],
               [t("sa.dr.by", "Asked by"), `${R.request.requestedByRole} ${R.request.requestedById}`],
               [t("sa.col.status", "Status"), <StatusPill key="s" status={R.request.overdue ? "overdue" : R.request.status} label={R.request.overdue ? t("sa.dr.overdueN", "overdue by {{n}} d", { n: -R.request.daysLeft }) : undefined} />],
-              [t("sa.due", "Due"), `${dateOnly(R.request.dueAt)} (${R.request.daysLeft} d)`],
+              [t("sa.due", "Due"), `${dateOnly(R.request.dueAt)} (${t("sa.dr.days", "{{n}} d", { n: R.request.daysLeft })})`],
               R.request.resolvedAt && [t("sa.dr.resolved", "Resolved"), `${dateOnly(R.request.resolvedAt)} · ${R.request.resolvedBy}`],
             ]} />
-            <h3 className={s.label}>{t("sa.dr.where", "Where this learner's data is ({{n}} records)", { n: R.remaining })}</h3>
+            {R.proof && !R.proof.clean && <Notice tone="alert">{t("sa.dr.incomplete", "The last deletion left data behind. Run the deletion again; the request cannot be closed until every count is 0.")}</Notice>}
+            <h3 className={s.label}>{learner ? t("sa.dr.where", "Where this learner's data is ({{n}} records)", { n: R.remaining }) : t("sa.dr.whereSubject", "Where this person's or organisation's data is ({{n}} records)", { n: R.remaining })}</h3>
+            {R.erased && R.proof && <p className={`${s.small} ${s.muted}`}>{t("sa.dr.proofAfter", "Checked straight after the deletion, {{date}}: {{n}} records left in {{c}} collections.", { date: dateOnly(R.proof.checkedAt), n: R.proof.records, c: R.proof.collections })}</p>}
             <DataTable caption={t("sa.dr.where2", "Records per collection")} rows={R.footprint} getRowKey={(x) => `${x.db}.${x.collection}`} columns={[
               { key: "db", label: t("sa.dr.db", "Database") }, { key: "collection", label: t("sa.dr.collection", "Collection") },
               { key: "count", label: t("sa.dr.records", "Records"), align: "end", render: (x) => (x.count ? x.count : <Pill tone="good">0</Pill>) },
@@ -81,7 +86,7 @@ export default function Privacy({ params, setParams }) {
               { key: "kind", label: t("sa.dr.kind", "Request"), render: (r) => <Pill tone={r.kind === "delete" ? "alert" : "accent"}>{r.kind === "delete" ? t("sa.dr.delete", "Delete") : t("sa.dr.export", "Export")}</Pill> },
               { key: "requestedByRole", label: t("sa.dr.by", "Asked by") },
               { key: "status", label: t("sa.col.status", "Status"), render: (r) => <StatusPill status={r.overdue ? "overdue" : r.status} /> },
-              { key: "dueAt", label: t("sa.due", "Due"), render: (r) => `${dateOnly(r.dueAt)}${["pending", "processing"].includes(r.status) ? ` (${r.daysLeft} d)` : ""}` },
+              { key: "dueAt", label: t("sa.due", "Due"), render: (r) => `${dateOnly(r.dueAt)}${["pending", "processing"].includes(r.status) ? ` (${t("sa.dr.days", "{{n}} d", { n: r.daysLeft })})` : ""}` },
             ]} />
             <Pager page={Q.page} limit={25} total={Q.total} onPage={setPage} />
           </>

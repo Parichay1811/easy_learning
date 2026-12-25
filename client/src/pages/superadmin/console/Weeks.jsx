@@ -43,7 +43,7 @@ export default function Weeks({ role }) {
       for (let i = 0; i < 120; i++) {
         await sleep(1000);
         const { run } = await api.get(`/ops/jobs/runs/${runId}`);
-        if (run.status === "failed") throw new Error(run.error || "failed");
+        if (run.status === "failed") throw new Error(run.error || t("sa.wk.failed", "failed"));
         if (run.status === "done") break;
       }
       await w.reload({ quiet: true });
@@ -81,7 +81,7 @@ export default function Weeks({ role }) {
             { key: "left", label: t("sa.wk.col.left", "Left out: demo, staff"), align: "end", render: (r) => `${r.excluded?.demo ?? 0}, ${r.excluded?.staff ?? 0}` },
           ] }}
         >
-          <TrendLine data={trend} unit={t("sa.learners", "learners")} />
+          <TrendLine data={trend} unit={t("sa.unit.learners", "learners")} />
         </ChartCard>
         <div className={s.gridAuto}>
           <ChartCard title={t("sa.wk.newQ", "Do new learners come back?")} info={help("newLearners", "returned")}>

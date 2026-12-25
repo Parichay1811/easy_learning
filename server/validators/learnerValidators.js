@@ -54,7 +54,7 @@ const logSessionValidator = [
   ...where,
   text('kind', 'kind', 20),
   textOrNumber('questionId', 'questionId'),
-  number('durationMinutes'), number('score'),
+  number('durationMinutes'), number('score'), flag('unheard'),
   body('startTime').optional({ values: 'null' }).isISO8601().withMessage('startTime must be a date'),
 ]
 
@@ -62,6 +62,7 @@ const logRoundValidator = [
   ...where,
   number('stars'), number('bonusStars'), number('totalStars'), number('durationMinutes'),
   body('questions').optional({ values: 'null' }).isInt({ min: 0 }).withMessage('questions must be a whole number'),
+  body('scored').optional({ values: 'null' }).isInt({ min: 0 }).withMessage('scored must be a whole number'),
   flag('passed'),
 ]
 

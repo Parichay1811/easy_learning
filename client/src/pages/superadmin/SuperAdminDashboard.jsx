@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import {
   FaCrown, FaBuilding, FaUsers, FaCheckCircle, FaTimesCircle,
   FaClock, FaChartBar, FaCog, FaSignOutAlt, FaTachometerAlt,
@@ -22,6 +23,11 @@ const NAV = [
   { key: "contact", label: "Contact Messages", icon: <FaEnvelopeOpenText /> },
   { key: "reports", label: "Reports", icon: <FaChartBar /> },
   { key: "settings", label: "Settings", icon: <FaCog /> },
+];
+
+const CAPABILITIES = [
+  ["users", "User & Role Management"], ["content", "Content Management"], ["billing", "Subscription & Billing"],
+  ["reports", "Reports & Analytics"], ["safety", "Safety & Compliance"], ["settings", "System Settings"],
 ];
 
 const PLAN_OPTIONS = ["free", "basic", "pro", "enterprise"];
@@ -88,22 +94,23 @@ function StatCard({ label, value, icon, color }) {
 }
 
 // ── Reject modal ──────────────────────────────────────────────────────────────
-function RejectModal({ title = "Reject Organization", onConfirm, onClose, loading }) {
+function RejectModal({ title, onConfirm, onClose, loading }) {
+  const { t } = useTranslation();
   const [reason, setReason] = useState("");
   const [touched, setTouched] = useState(false);
-  const error = reason.trim().length < 5 ? "Please provide a reason of at least 5 characters" : "";
+  const error = reason.trim().length < 5 ? t("sa.classic.reject.short", "Please provide a reason of at least 5 characters") : "";
 
   return (
     <div className={styles.modalOverlay} onClick={onClose}>
       <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
         <div className={styles.modalHeader}>
-          <h3>{title}</h3>
+          <h3>{title || t("sa.classic.reject.title", "Reject Organization")}</h3>
           <button className={styles.modalClose} onClick={onClose}><MdClose /></button>
         </div>
-        <p className={styles.modalDesc}>Provide a reason for rejection:</p>
+        <p className={styles.modalDesc}>{t("sa.classic.reject.intro", "Provide a reason for rejection:")}</p>
         <textarea
           className={styles.modalTextarea}
-          placeholder="Reason for rejection…"
+          placeholder={t("sa.classic.reject.ph", "Reason for rejection…")}
           value={reason}
           onChange={(e) => setReason(e.target.value)}
           onBlur={() => setTouched(true)}
@@ -111,13 +118,13 @@ function RejectModal({ title = "Reject Organization", onConfirm, onClose, loadin
         />
         {touched && error && <p className={styles.fieldError}>{error}</p>}
         <div className={styles.modalActions}>
-          <button className={styles.cancelBtn} onClick={onClose}>Cancel</button>
+          <button className={styles.cancelBtn} onClick={onClose}>{t("sa.classic.cancel", "Cancel")}</button>
           <button
             className={styles.rejectBtn}
             onClick={() => { setTouched(true); if (!error) onConfirm(reason.trim()); }}
             disabled={loading || (touched && !!error)}
           >
-            {loading ? "Rejecting…" : "Reject"}
+            {loading ? t("sa.classic.reject.busy", "Rejecting…") : t("sa.classic.reject.btn", "Reject")}
           </button>
         </div>
       </div>
@@ -127,33 +134,34 @@ function RejectModal({ title = "Reject Organization", onConfirm, onClose, loadin
 
 // ── Settings modal ────────────────────────────────────────────────────────────
 function SettingModal({ onSave, onClose, loading, serverError }) {
+  const { t } = useTranslation();
   const [key, setKey] = useState("");
   const [value, setValue] = useState("");
   const [description, setDescription] = useState("");
   const [touched, setTouched] = useState({});
 
-  const keyError = !key.trim() ? "Key is required" : !KEY_RE.test(key.trim()) ? "Only letters, numbers, and underscores allowed" : "";
-  const valueError = !value.trim() ? "Value is required" : "";
+  const keyError = !key.trim() ? t("sa.classic.setting.keyRequired", "Key is required") : !KEY_RE.test(key.trim()) ? t("sa.classic.setting.keyChars", "Only letters, numbers, and underscores allowed") : "";
+  const valueError = !value.trim() ? t("sa.classic.setting.valueRequired", "Value is required") : "";
   const hasErrors = !!keyError || !!valueError;
 
   return (
     <div className={styles.modalOverlay} onClick={onClose}>
       <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
         <div className={styles.modalHeader}>
-          <h3>Add / Update Setting</h3>
+          <h3>{t("sa.classic.setting.title", "Add / Update Setting")}</h3>
           <button className={styles.modalClose} onClick={onClose}><MdClose /></button>
         </div>
         <div className={styles.modalForm}>
-          <div className={styles.modalField}><label>Key</label>
-            <input value={key} onChange={(e) => setKey(e.target.value)} onBlur={() => setTouched((t) => ({ ...t, key: true }))} placeholder="e.g. max_students_per_batch" />
+          <div className={styles.modalField}><label>{t("sa.classic.setting.key", "Key")}</label>
+            <input value={key} onChange={(e) => setKey(e.target.value)} onBlur={() => setTouched((prev) => ({ ...prev, key: true }))} placeholder={t("sa.classic.setting.keyPh", "e.g. max_students_per_batch")} />
             {touched.key && keyError && <span className={styles.fieldError}>{keyError}</span>}
           </div>
-          <div className={styles.modalField}><label>Value</label>
-            <input value={value} onChange={(e) => setValue(e.target.value)} onBlur={() => setTouched((t) => ({ ...t, value: true }))} placeholder="e.g. 30" />
+          <div className={styles.modalField}><label>{t("sa.classic.setting.value", "Value")}</label>
+            <input value={value} onChange={(e) => setValue(e.target.value)} onBlur={() => setTouched((prev) => ({ ...prev, value: true }))} placeholder={t("sa.classic.setting.valuePh", "e.g. 30")} />
             {touched.value && valueError && <span className={styles.fieldError}>{valueError}</span>}
           </div>
-          <div className={styles.modalField}><label>Description</label>
-            <input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What this setting controls" />
+          <div className={styles.modalField}><label>{t("sa.classic.setting.description", "Description")}</label>
+            <input value={description} onChange={(e) => setDescription(e.target.value)} placeholder={t("sa.classic.setting.descriptionPh", "What this setting controls")} />
           </div>
           {serverError && <p className={styles.fieldError}>{serverError}</p>}
           <button
@@ -161,7 +169,7 @@ function SettingModal({ onSave, onClose, loading, serverError }) {
             onClick={() => { setTouched({ key: true, value: true }); if (!hasErrors) onSave({ key: key.trim(), value: value.trim(), description }); }}
             disabled={loading || (Object.keys(touched).length > 0 && hasErrors)}
           >
-            {loading ? "Saving…" : "Save Setting"}
+            {loading ? t("sa.classic.setting.saving", "Saving…") : t("sa.classic.setting.save", "Save Setting")}
           </button>
         </div>
       </div>
@@ -171,6 +179,7 @@ function SettingModal({ onSave, onClose, loading, serverError }) {
 
 // ── Org detail drawer: admin identity + teachers + students + performance ────
 function OrgDetailModal({ org, get, token, onClose }) {
+  const { t } = useTranslation();
   const [tab, setTab] = useState("admin");
   const [admin, setAdmin] = useState(null);
   const [students, setStudents] = useState([]);
@@ -193,11 +202,11 @@ function OrgDetailModal({ org, get, token, onClose }) {
     if (d.success) setTutors(d.tutors);
   }, [get, org._id]);
 
-  const handleTab = (t) => {
-    setTab(t);
+  const handleTab = (next) => {
+    setTab(next);
     setSearch("");
-    if (t === "students") loadStudents("");
-    else if (t === "tutors") loadTutors("");
+    if (next === "students") loadStudents("");
+    else if (next === "tutors") loadTutors("");
   };
 
   const handleSearch = (v) => {
@@ -230,39 +239,39 @@ function OrgDetailModal({ org, get, token, onClose }) {
         </div>
 
         <div className={styles.filterRow} style={{ marginBottom: 16 }}>
-          <button className={`${styles.filterBtn} ${tab === "admin" ? styles.filterActive : ""}`} onClick={() => handleTab("admin")}>Admin Identity</button>
-          <button className={`${styles.filterBtn} ${tab === "tutors" ? styles.filterActive : ""}`} onClick={() => handleTab("tutors")}>Teachers</button>
-          <button className={`${styles.filterBtn} ${tab === "students" ? styles.filterActive : ""}`} onClick={() => handleTab("students")}>Students</button>
+          <button className={`${styles.filterBtn} ${tab === "admin" ? styles.filterActive : ""}`} onClick={() => handleTab("admin")}>{t("sa.classic.org.adminTab", "Admin Identity")}</button>
+          <button className={`${styles.filterBtn} ${tab === "tutors" ? styles.filterActive : ""}`} onClick={() => handleTab("tutors")}>{t("sa.classic.org.teachersTab", "Teachers")}</button>
+          <button className={`${styles.filterBtn} ${tab === "students" ? styles.filterActive : ""}`} onClick={() => handleTab("students")}>{t("sa.classic.org.studentsTab", "Students")}</button>
         </div>
 
         {tab === "admin" && (
           admin ? (
             <div className={styles.detailGrid}>
-              <div className={styles.detailRow}><span>Name</span><strong>{admin.name || "—"}</strong></div>
-              <div className={styles.detailRow}><span>Email</span><strong>{admin.email}</strong></div>
-              <div className={styles.detailRow}><span>Phone</span><strong>{admin.phone || "—"}</strong></div>
-              <div className={styles.detailRow}><span>Designation</span><strong>{designationLabel(admin) || "—"}</strong></div>
+              <div className={styles.detailRow}><span>{t("sa.classic.org.name", "Name")}</span><strong>{admin.name || "—"}</strong></div>
+              <div className={styles.detailRow}><span>{t("sa.classic.org.email", "Email")}</span><strong>{admin.email}</strong></div>
+              <div className={styles.detailRow}><span>{t("sa.classic.org.phone", "Phone")}</span><strong>{admin.phone || "—"}</strong></div>
+              <div className={styles.detailRow}><span>{t("sa.classic.org.designation", "Designation")}</span><strong>{designationLabel(admin) || "—"}</strong></div>
             </div>
-          ) : <p className={styles.empty}>Loading admin identity…</p>
+          ) : <p className={styles.empty}>{t("sa.classic.org.loadingAdmin", "Loading admin identity…")}</p>
         )}
 
         {(tab === "tutors" || tab === "students") && (
           <>
             <div className={styles.searchBarSA}>
               <FaSearch />
-              <input value={search} onChange={(e) => handleSearch(e.target.value)} placeholder={`Search ${tab} by name…`} />
+              <input value={search} onChange={(e) => handleSearch(e.target.value)} placeholder={tab === "tutors" ? t("sa.classic.org.searchTutors", "Search tutors by name…") : t("sa.classic.org.searchStudents", "Search students by name…")} />
             </div>
             <div className={styles.tutorPerfList}>
               {(tab === "tutors" ? tutors : students).length === 0 ? (
-                <p className={styles.empty}>No {tab} found.</p>
+                <p className={styles.empty}>{tab === "tutors" ? t("sa.classic.org.noTutors", "No tutors found.") : t("sa.classic.org.noStudents", "No students found.")}</p>
               ) : (tab === "tutors" ? tutors : students).map((row) => (
                 <div key={row._id} className={styles.tutorPerfRow}>
                   <div>
                     <strong>{row.name}</strong>
-                    <span className={styles.mutedText}> · {row.email || "no email"}</span>
+                    <span className={styles.mutedText}> · {row.email || t("sa.classic.org.noEmail", "no email")}</span>
                   </div>
                   <button className={styles.viewBtnSA} onClick={() => (tab === "tutors" ? viewTutorPerf(row) : viewStudentPerf(row))}>
-                    <MdInsights /> Performance
+                    <MdInsights /> {t("sa.classic.org.performance", "Performance")}
                   </button>
                 </div>
               ))}
@@ -274,28 +283,28 @@ function OrgDetailModal({ org, get, token, onClose }) {
           <div className={styles.perfOverlay} onClick={() => setPerf(null)}>
             <div className={styles.perfPanel} onClick={(e) => e.stopPropagation()}>
               <div className={styles.modalHeader}>
-                <h3>Performance — {perf.name}</h3>
+                <h3>{t("sa.classic.perf.title", "Performance — {{name}}", { name: perf.name })}</h3>
                 <button className={styles.modalClose} onClick={() => setPerf(null)}><MdClose /></button>
               </div>
               {perf.type === "student" ? (
                 perf.performance.linked ? (
                   <div className={styles.perfGrid}>
-                    <div className={styles.perfStat}><span>{perf.performance.totalXP}</span><label>Total XP</label></div>
-                    <div className={styles.perfStat}><span>{perf.performance.totalSessions}</span><label>Sessions</label></div>
-                    <div className={styles.perfStat}><span>{perf.performance.totalMinutes}</span><label>Minutes</label></div>
-                    <div className={styles.perfStat}><span>{perf.performance.averageScore}%</span><label>Avg Score</label></div>
-                    <div className={styles.perfStat}><span>{perf.performance.achievementCount}</span><label>Achievements</label></div>
+                    <div className={styles.perfStat}><span>{perf.performance.totalXP}</span><label>{t("sa.classic.perf.totalXp", "Total XP")}</label></div>
+                    <div className={styles.perfStat}><span>{perf.performance.totalSessions}</span><label>{t("sa.classic.perf.sessions", "Sessions")}</label></div>
+                    <div className={styles.perfStat}><span>{perf.performance.totalMinutes}</span><label>{t("sa.classic.perf.minutes", "Minutes")}</label></div>
+                    <div className={styles.perfStat}><span>{perf.performance.averageScore}%</span><label>{t("sa.classic.perf.avgScore", "Avg Score")}</label></div>
+                    <div className={styles.perfStat}><span>{perf.performance.achievementCount}</span><label>{t("sa.classic.perf.achievements", "Achievements")}</label></div>
                   </div>
-                ) : <p className={styles.empty}>No learning activity recorded yet.</p>
+                ) : <p className={styles.empty}>{t("sa.classic.perf.noActivity", "No learning activity recorded yet.")}</p>
               ) : (
-                perf.students.length === 0 ? <p className={styles.empty}>No students assigned.</p> : (
+                perf.students.length === 0 ? <p className={styles.empty}>{t("sa.classic.perf.noStudents", "No students assigned.")}</p> : (
                   <div className={styles.tutorPerfList}>
                     {perf.students.map((s) => (
                       <div key={s.studentId} className={styles.tutorPerfRow}>
                         <strong>{s.name}</strong>
                         {s.performance.linked ? (
-                          <span>{s.performance.totalXP} XP · {s.performance.totalSessions} sessions · {s.performance.averageScore}% avg</span>
-                        ) : <span className={styles.mutedText}>No activity yet</span>}
+                          <span>{t("sa.classic.perf.summary", "{{xp}} XP · {{sessions}} sessions · {{avg}}% avg", { xp: s.performance.totalXP, sessions: s.performance.totalSessions, avg: s.performance.averageScore })}</span>
+                        ) : <span className={styles.mutedText}>{t("sa.classic.perf.noActivityShort", "No activity yet")}</span>}
                       </div>
                     ))}
                   </div>
@@ -320,11 +329,12 @@ function OrgDetailModal({ org, get, token, onClose }) {
 
 // ── Admin chat: conversation list + thread ────────────────────────────────────
 function ChatSection({ conversations, activeConvo, messages, draft, onOpen, onDraftChange, onSend, sending }) {
+  const { t } = useTranslation();
   return (
     <div className={styles.chatLayout}>
       <div className={styles.convoList}>
         {conversations.length === 0 ? (
-          <p className={styles.empty}>No conversations yet.</p>
+          <p className={styles.empty}>{t("sa.classic.chat.none", "No conversations yet.")}</p>
         ) : (
           conversations.map((c) => (
             <button
@@ -332,7 +342,7 @@ function ChatSection({ conversations, activeConvo, messages, draft, onOpen, onDr
               className={`${styles.convoRow} ${activeConvo?.adminUid === c.adminUid ? styles.convoActive : ""}`}
               onClick={() => onOpen(c)}
             >
-              <strong>{c.orgName || "Unknown org"}</strong>
+              <strong>{c.orgName || t("sa.classic.chat.unknownOrg", "Unknown org")}</strong>
               {c.unreadCount > 0 && <span className={styles.navDot} />}
               <p className={styles.convoPreview}>{c.lastMessage}</p>
               <span className={styles.convoMeta}>{c.orgStatus} · {new Date(c.lastAt).toLocaleDateString()}</span>
@@ -342,7 +352,7 @@ function ChatSection({ conversations, activeConvo, messages, draft, onOpen, onDr
       </div>
       <div className={styles.convoThread}>
         {!activeConvo ? (
-          <p className={styles.empty}>Select a conversation.</p>
+          <p className={styles.empty}>{t("sa.classic.chat.select", "Select a conversation.")}</p>
         ) : (
           <>
             <div className={styles.chatMessages}>
@@ -354,9 +364,9 @@ function ChatSection({ conversations, activeConvo, messages, draft, onOpen, onDr
               ))}
             </div>
             <div className={styles.chatInputRow}>
-              <textarea rows={2} value={draft} onChange={(e) => onDraftChange(e.target.value)} placeholder="Reply to org admin…" />
+              <textarea rows={2} value={draft} onChange={(e) => onDraftChange(e.target.value)} placeholder={t("sa.classic.chat.replyAdminPh", "Reply to org admin…")} />
               <button className={styles.approveBtn} onClick={onSend} disabled={sending || !draft.trim()}>
-                {sending ? "Sending…" : "Send"}
+                {sending ? t("sa.classic.chat.sending", "Sending…") : t("sa.classic.chat.send", "Send")}
               </button>
             </div>
           </>
@@ -368,11 +378,12 @@ function ChatSection({ conversations, activeConvo, messages, draft, onOpen, onDr
 
 // ── Parent chat: conversation list + thread ────────────────────────────────────
 function ParentChatSection({ conversations, activeConvo, messages, draft, onOpen, onDraftChange, onSend, sending }) {
+  const { t } = useTranslation();
   return (
     <div className={styles.chatLayout}>
       <div className={styles.convoList}>
         {conversations.length === 0 ? (
-          <p className={styles.empty}>No conversations yet.</p>
+          <p className={styles.empty}>{t("sa.classic.chat.none", "No conversations yet.")}</p>
         ) : (
           conversations.map((c) => (
             <button
@@ -380,7 +391,7 @@ function ParentChatSection({ conversations, activeConvo, messages, draft, onOpen
               className={`${styles.convoRow} ${activeConvo?.parentUid === c.parentUid ? styles.convoActive : ""}`}
               onClick={() => onOpen(c)}
             >
-              <strong>{c.parentName || "Unknown parent"}</strong>
+              <strong>{c.parentName || t("sa.classic.chat.unknownParent", "Unknown parent")}</strong>
               {c.unreadCount > 0 && <span className={styles.navDot} />}
               <p className={styles.convoPreview}>{c.lastMessage}</p>
               <span className={styles.convoMeta}>{c.parentEmail} · {new Date(c.lastAt).toLocaleDateString()}</span>
@@ -390,7 +401,7 @@ function ParentChatSection({ conversations, activeConvo, messages, draft, onOpen
       </div>
       <div className={styles.convoThread}>
         {!activeConvo ? (
-          <p className={styles.empty}>Select a conversation.</p>
+          <p className={styles.empty}>{t("sa.classic.chat.select", "Select a conversation.")}</p>
         ) : (
           <>
             <div className={styles.chatMessages}>
@@ -402,9 +413,9 @@ function ParentChatSection({ conversations, activeConvo, messages, draft, onOpen
               ))}
             </div>
             <div className={styles.chatInputRow}>
-              <textarea rows={2} value={draft} onChange={(e) => onDraftChange(e.target.value)} placeholder="Reply to parent…" />
+              <textarea rows={2} value={draft} onChange={(e) => onDraftChange(e.target.value)} placeholder={t("sa.classic.chat.replyParentPh", "Reply to parent…")} />
               <button className={styles.approveBtn} onClick={onSend} disabled={sending || !draft.trim()}>
-                {sending ? "Sending…" : "Send"}
+                {sending ? t("sa.classic.chat.sending", "Sending…") : t("sa.classic.chat.send", "Send")}
               </button>
             </div>
           </>
@@ -416,6 +427,7 @@ function ParentChatSection({ conversations, activeConvo, messages, draft, onOpen
 
 // ── Main component ────────────────────────────────────────────────────────────
 const SuperAdminDashboard = () => {
+  const { t } = useTranslation();
   const { superAdminUser, superAdminLogout, getSuperAdminToken } = useAdminAuth();
   const navigate = useNavigate();
   const token = getSuperAdminToken();
@@ -537,8 +549,8 @@ const SuperAdminDashboard = () => {
     setConvoSending(false);
     if (d.success) {
       setConvoDraft("");
-      const t = await get(`/chat/${activeConvo.orgId}`);
-      if (t.success) setConvoMessages(t.messages);
+      const res = await get(`/chat/${activeConvo.orgId}`);
+      if (res.success) setConvoMessages(res.messages);
       loadConversations();
     }
   };
@@ -557,8 +569,8 @@ const SuperAdminDashboard = () => {
     setParentConvoSending(false);
     if (d.success) {
       setParentConvoDraft("");
-      const t = await get(`/parent-chat/${activeParentConvo.parentId}`);
-      if (t.success) setParentConvoMessages(t.messages);
+      const res = await get(`/parent-chat/${activeParentConvo.parentId}`);
+      if (res.success) setParentConvoMessages(res.messages);
       loadParentConversations();
     }
   };
@@ -613,7 +625,7 @@ const SuperAdminDashboard = () => {
   const handleLogout = () => { superAdminLogout(); navigate("/"); };
 
   if (loading || superAdminUser === undefined) {
-    return <div className={styles.splash}><FaCrown className={styles.splashIcon} /><p>Loading…</p></div>;
+    return <div className={styles.splash}><FaCrown className={styles.splashIcon} /><p>{t("sa.classic.loading", "Loading…")}</p></div>;
   }
 
   return (
@@ -623,12 +635,12 @@ const SuperAdminDashboard = () => {
         <button
           className={styles.hamburgerBtn}
           onClick={() => setMobileNavOpen((v) => !v)}
-          aria-label="Toggle menu"
+          aria-label={t("sa.classic.toggleMenu", "Toggle menu")}
         >
           <MdMenu />
         </button>
         <span className={styles.mobileTopBarTitle}>
-          <FaCrown /> Super Admin
+          <FaCrown /> {t("sa.classic.brand", "Super Admin")}
         </span>
       </div>
 
@@ -641,17 +653,17 @@ const SuperAdminDashboard = () => {
       <aside className={`${styles.sidebar} ${mobileNavOpen ? styles.sidebarOpen : ""}`}>
         <div className={styles.sidebarHeader}>
           <FaCrown className={styles.sidebarLogo} />
-          <span>Super Admin</span>
+          <span>{t("sa.classic.brand", "Super Admin")}</span>
           <button
             className={styles.sidebarCloseBtn}
             onClick={() => setMobileNavOpen(false)}
-            aria-label="Close menu"
+            aria-label={t("sa.classic.closeMenu", "Close menu")}
           >
             <MdClose />
           </button>
         </div>
         <div className={styles.adminInfo}>
-          <p className={styles.adminName}>Learnigo Super Admin</p>
+          <p className={styles.adminName}>{t("sa.classic.adminName", "Learnigo Super Admin")}</p>
           <p className={styles.adminEmail}>{superAdminUser?.email}</p>
         </div>
         <nav className={styles.nav}>
@@ -661,7 +673,7 @@ const SuperAdminDashboard = () => {
               className={`${styles.navItem} ${section === n.key ? styles.navActive : ""}`}
               onClick={() => { handleSection(n.key); setMobileNavOpen(false); }}
             >
-              {n.icon} <span>{n.label}</span>
+              {n.icon} <span>{t(`sa.classic.nav.${n.key}`, n.label)}</span>
               {n.key === "organizations" && stats.pendingOrgs > 0 && <span className={styles.navDot} />}
               {n.key === "chat" && chatUnreadTotal > 0 && <span className={styles.navDot} />}
               {n.key === "parentchat" && parentChatUnreadTotal > 0 && <span className={styles.navDot} />}
@@ -669,13 +681,13 @@ const SuperAdminDashboard = () => {
           ))}
         </nav>
         <div className={styles.sidebarCapabilities}>
-          <p className={styles.capTitle}>Capabilities</p>
-          {["User & Role Management", "Content Management", "Subscription & Billing", "Reports & Analytics", "Safety & Compliance", "System Settings"].map((c) => (
-            <p key={c} className={styles.capItem}>{c}</p>
+          <p className={styles.capTitle}>{t("sa.classic.capabilities", "Capabilities")}</p>
+          {CAPABILITIES.map(([k, label]) => (
+            <p key={k} className={styles.capItem}>{t(`sa.classic.cap.${k}`, label)}</p>
           ))}
         </div>
         <button className={styles.logoutBtn} onClick={handleLogout}>
-          <FaSignOutAlt /> <span>Logout</span>
+          <FaSignOutAlt /> <span>{t("sa.classic.logout", "Logout")}</span>
         </button>
       </aside>
 
@@ -686,26 +698,26 @@ const SuperAdminDashboard = () => {
           <>
             <div className={styles.pageHeader}>
               <div>
-                <h1>Platform Overview</h1>
-                <p>Manages entire Learnigo platform — organizations, users, content & subscriptions.</p>
+                <h1>{t("sa.classic.overview.title", "Platform Overview")}</h1>
+                <p>{t("sa.classic.overview.sub", "Manages entire Learnigo platform — organizations, users, content & subscriptions.")}</p>
               </div>
             </div>
             <div className={styles.statsGrid}>
-              <StatCard label="Total Organizations" value={stats.totalOrgs} icon={<FaBuilding />} color="#f7a825" />
-              <StatCard label="Pending Approval" value={stats.pendingOrgs} icon={<FaClock />} color="#4f8ef7" />
-              <StatCard label="Approved" value={stats.approvedOrgs} icon={<FaCheckCircle />} color="#2ecc71" />
-              <StatCard label="Rejected" value={stats.rejectedOrgs} icon={<FaTimesCircle />} color="#e74c3c" />
+              <StatCard label={t("sa.classic.stat.total", "Total Organizations")} value={stats.totalOrgs} icon={<FaBuilding />} color="#f7a825" />
+              <StatCard label={t("sa.classic.stat.pendingApproval", "Pending Approval")} value={stats.pendingOrgs} icon={<FaClock />} color="#4f8ef7" />
+              <StatCard label={t("sa.classic.stat.approved", "Approved")} value={stats.approvedOrgs} icon={<FaCheckCircle />} color="#2ecc71" />
+              <StatCard label={t("sa.classic.stat.rejected", "Rejected")} value={stats.rejectedOrgs} icon={<FaTimesCircle />} color="#e74c3c" />
             </div>
 
             {stats.pendingOrgs > 0 && (
               <div className={styles.pendingAlert}>
                 <FaClock />
                 <div>
-                  <strong>{stats.pendingOrgs} organization{stats.pendingOrgs > 1 ? "s" : ""} awaiting your approval.</strong>
-                  <p>Review and approve or reject them from the Organizations section.</p>
+                  <strong>{t("sa.classic.pending.title", { count: stats.pendingOrgs, defaultValue_one: "{{count}} organization awaiting your approval.", defaultValue_other: "{{count}} organizations awaiting your approval." })}</strong>
+                  <p>{t("sa.classic.pending.text", "Review and approve or reject them from the Organizations section.")}</p>
                 </div>
                 <button className={styles.reviewBtn} onClick={() => handleSection("organizations")}>
-                  Review Now
+                  {t("sa.classic.pending.review", "Review Now")}
                 </button>
               </div>
             )}
@@ -713,18 +725,18 @@ const SuperAdminDashboard = () => {
             <div className={styles.infoGrid}>
               <div className={styles.infoCard}>
                 <FaGlobe className={styles.infoIcon} />
-                <h3>Platform Control</h3>
-                <p>Approve or reject organizations, manage global permissions, and monitor platform-wide compliance.</p>
+                <h3>{t("sa.classic.info.controlTitle", "Platform Control")}</h3>
+                <p>{t("sa.classic.info.controlText", "Approve or reject organizations, manage global permissions, and monitor platform-wide compliance.")}</p>
               </div>
               <div className={styles.infoCard}>
                 <FaUsers className={styles.infoIcon} />
-                <h3>User & Role Management</h3>
-                <p>Open an approved organization to see its admin's identity, teachers, and students, and drill into each one's learning performance.</p>
+                <h3>{t("sa.classic.info.usersTitle", "User & Role Management")}</h3>
+                <p>{t("sa.classic.info.usersText", "Open an approved organization to see its admin's identity, teachers, and students, and drill into each one's learning performance.")}</p>
               </div>
               <div className={styles.infoCard}>
                 <FaChartBar className={styles.infoIcon} />
-                <h3>Reports & Analytics</h3>
-                <p>Platform-level reports including institution-level metrics, engagement, and performance data flow upward here.</p>
+                <h3>{t("sa.classic.info.reportsTitle", "Reports & Analytics")}</h3>
+                <p>{t("sa.classic.info.reportsText", "Platform-level reports including institution-level metrics, engagement, and performance data flow upward here.")}</p>
               </div>
             </div>
           </>
@@ -734,7 +746,7 @@ const SuperAdminDashboard = () => {
         {section === "organizations" && (
           <>
             <div className={styles.pageHeader}>
-              <h1>Organizations</h1>
+              <h1>{t("sa.classic.orgs.title", "Organizations")}</h1>
               <div className={styles.filterRow}>
                 {["all", "pending", "approved", "rejected"].map((s) => (
                   <button
@@ -742,14 +754,14 @@ const SuperAdminDashboard = () => {
                     className={`${styles.filterBtn} ${filterStatus === s ? styles.filterActive : ""}`}
                     onClick={() => handleFilterChange(s)}
                   >
-                    {s.charAt(0).toUpperCase() + s.slice(1)}
+                    {t(`sa.classic.orgs.filter.${s}`, s.charAt(0).toUpperCase() + s.slice(1))}
                   </button>
                 ))}
               </div>
             </div>
 
             {orgs.length === 0 ? (
-              <p className={styles.empty}>No organizations {filterStatus !== "all" ? `with status "${filterStatus}"` : ""} found.</p>
+              <p className={styles.empty}>{filterStatus !== "all" ? t("sa.classic.orgs.noneWithStatus", "No organizations with status \"{{status}}\" found.", { status: filterStatus }) : t("sa.classic.orgs.none", "No organizations found.")}</p>
             ) : (
               <div className={styles.orgList}>
                 {orgs.map((org) => (
@@ -763,7 +775,7 @@ const SuperAdminDashboard = () => {
                         </p>
                         {org.address && <p className={styles.orgAddr}>{org.address}</p>}
                         <p className={styles.orgDate}>
-                          Registered: {new Date(org.createdAt).toLocaleDateString()}
+                          {t("sa.classic.orgs.registered", "Registered: {{date}}", { date: new Date(org.createdAt).toLocaleDateString() })}
                         </p>
                       </div>
                     </div>
@@ -780,7 +792,7 @@ const SuperAdminDashboard = () => {
                             onClick={() => handleApprove(org._id)}
                             disabled={actionLoading === org._id + "_approve"}
                           >
-                            <FaThumbsUp /> {actionLoading === org._id + "_approve" ? "…" : "Approve"}
+                            <FaThumbsUp /> {actionLoading === org._id + "_approve" ? "…" : t("sa.classic.orgs.approve", "Approve")}
                           </button>
                         )}
                         {org.status !== "rejected" && (
@@ -788,7 +800,7 @@ const SuperAdminDashboard = () => {
                             className={styles.rejectOrgBtn}
                             onClick={() => setRejectTarget(org._id)}
                           >
-                            <FaThumbsDown /> Reject
+                            <FaThumbsDown /> {t("sa.classic.orgs.reject", "Reject")}
                           </button>
                         )}
                       </div>
@@ -796,7 +808,7 @@ const SuperAdminDashboard = () => {
                       {org.status === "approved" && (
                         <>
                           <div className={styles.planRow}>
-                            <label className={styles.planLabel}>Plan:</label>
+                            <label className={styles.planLabel}>{t("sa.classic.orgs.plan", "Plan:")}</label>
                             <select
                               className={styles.planSelect}
                               value={org.subscriptionPlan}
@@ -806,18 +818,18 @@ const SuperAdminDashboard = () => {
                             </select>
                           </div>
                           <button className={styles.viewDetailBtn} onClick={() => setDetailOrg(org)}>
-                            <FaChartLine /> View Admin / Teachers / Students
+                            <FaChartLine /> {t("sa.classic.orgs.viewDetail", "View Admin / Teachers / Students")}
                           </button>
                         </>
                       )}
 
                       {org.status === "rejected" && org.rejectionReason && (
-                        <p className={styles.rejectedReason}>Reason: {org.rejectionReason}</p>
+                        <p className={styles.rejectedReason}>{t("sa.classic.orgs.reason", "Reason: {{reason}}", { reason: org.rejectionReason })}</p>
                       )}
 
                       {org.rejectionHistory?.length > 0 && (
                         <details className={styles.rejectionHistory}>
-                          <summary>Rejection history ({org.rejectionHistory.length})</summary>
+                          <summary>{t("sa.classic.orgs.history", "Rejection history ({{n}})", { n: org.rejectionHistory.length })}</summary>
                           {org.rejectionHistory.map((h, i) => (
                             <p key={i} className={styles.rejectedReason}>{new Date(h.rejectedAt).toLocaleString()}: {h.reason}</p>
                           ))}
@@ -835,8 +847,8 @@ const SuperAdminDashboard = () => {
         {section === "chat" && (
           <>
             <div className={styles.pageHeader}>
-              <h1>Admin Chat</h1>
-              <p>Message org admins directly about their registration or organization.</p>
+              <h1>{t("sa.classic.chat.adminTitle", "Admin Chat")}</h1>
+              <p>{t("sa.classic.chat.adminSub", "Message org admins directly about their registration or organization.")}</p>
             </div>
             <ChatSection
               conversations={conversations}
@@ -855,8 +867,8 @@ const SuperAdminDashboard = () => {
         {section === "parentchat" && (
           <>
             <div className={styles.pageHeader}>
-              <h1>Parent Chat</h1>
-              <p>Message independent parents directly about their account or their kids.</p>
+              <h1>{t("sa.classic.chat.parentTitle", "Parent Chat")}</h1>
+              <p>{t("sa.classic.chat.parentSub", "Message independent parents directly about their account or their kids.")}</p>
             </div>
             <ParentChatSection
               conversations={parentConversations}
@@ -875,7 +887,7 @@ const SuperAdminDashboard = () => {
         {section === "contact" && (
           <>
             <div className={styles.pageHeader}>
-              <h1>Contact Messages</h1>
+              <h1>{t("sa.classic.contact.title", "Contact Messages")}</h1>
               <div className={styles.filterRow}>
                 {["all", "open", "in_progress", "resolved"].map((s) => (
                   <button
@@ -883,14 +895,14 @@ const SuperAdminDashboard = () => {
                     className={`${styles.filterBtn} ${messageFilter === s ? styles.filterActive : ""}`}
                     onClick={() => handleMessageFilterChange(s)}
                   >
-                    {s.replace("_", " ")}
+                    {t(`sa.classic.contact.filter.${s}`, s.replace("_", " "))}
                   </button>
                 ))}
               </div>
             </div>
 
             {messages.length === 0 ? (
-              <p className={styles.empty}>No messages {messageFilter !== "all" ? `with status "${messageFilter}"` : ""} found.</p>
+              <p className={styles.empty}>{messageFilter !== "all" ? t("sa.classic.contact.noneWithStatus", "No messages with status \"{{status}}\" found.", { status: messageFilter }) : t("sa.classic.contact.none", "No messages found.")}</p>
             ) : (
               <div className={styles.orgList}>
                 {messages.map((m) => (
@@ -904,15 +916,15 @@ const SuperAdminDashboard = () => {
                     </div>
                     <p className={styles.messageBody}>{m.message}</p>
                     {m.attachmentUrl && (
-                      <a href={m.attachmentUrl} target="_blank" rel="noreferrer" className={styles.attachmentLink}>View attachment</a>
+                      <a href={m.attachmentUrl} target="_blank" rel="noreferrer" className={styles.attachmentLink}>{t("sa.classic.contact.attachment", "View attachment")}</a>
                     )}
-                    {m.reply && <p className={styles.replyText}><strong>Reply:</strong> {m.reply}</p>}
+                    {m.reply && <p className={styles.replyText}><strong>{t("sa.classic.contact.reply", "Reply:")}</strong> {m.reply}</p>}
                     {m.status !== "resolved" && (
                       <div className={styles.replyRow}>
                         <textarea
                           className={styles.modalTextarea}
                           rows={2}
-                          placeholder="Write a reply…"
+                          placeholder={t("sa.classic.contact.replyPh", "Write a reply…")}
                           value={replyDrafts[m._id] || ""}
                           onChange={(e) => setReplyDrafts((d) => ({ ...d, [m._id]: e.target.value }))}
                         />
@@ -921,7 +933,7 @@ const SuperAdminDashboard = () => {
                           onClick={() => handleReply(m._id)}
                           disabled={actionLoading === m._id + "_reply"}
                         >
-                          {actionLoading === m._id + "_reply" ? "…" : "Reply & Resolve"}
+                          {actionLoading === m._id + "_reply" ? "…" : t("sa.classic.contact.replyResolve", "Reply & Resolve")}
                         </button>
                       </div>
                     )}
@@ -935,31 +947,31 @@ const SuperAdminDashboard = () => {
         {/* ── Reports ── */}
         {section === "reports" && (
           <>
-            <div className={styles.pageHeader}><h1>Reports & Analytics</h1></div>
+            <div className={styles.pageHeader}><h1>{t("sa.classic.reports.title", "Reports & Analytics")}</h1></div>
             <div className={styles.statsGrid}>
-              <StatCard label="Total Organizations" value={stats.totalOrgs} icon={<FaBuilding />} color="#f7a825" />
-              <StatCard label="Pending" value={stats.pendingOrgs} icon={<FaClock />} color="#4f8ef7" />
-              <StatCard label="Approved" value={stats.approvedOrgs} icon={<FaCheckCircle />} color="#2ecc71" />
-              <StatCard label="Rejected" value={stats.rejectedOrgs} icon={<FaTimesCircle />} color="#e74c3c" />
+              <StatCard label={t("sa.classic.stat.total", "Total Organizations")} value={stats.totalOrgs} icon={<FaBuilding />} color="#f7a825" />
+              <StatCard label={t("sa.classic.stat.pending", "Pending")} value={stats.pendingOrgs} icon={<FaClock />} color="#4f8ef7" />
+              <StatCard label={t("sa.classic.stat.approved", "Approved")} value={stats.approvedOrgs} icon={<FaCheckCircle />} color="#2ecc71" />
+              <StatCard label={t("sa.classic.stat.rejected", "Rejected")} value={stats.rejectedOrgs} icon={<FaTimesCircle />} color="#e74c3c" />
             </div>
             <div className={styles.reportCards}>
               <div className={styles.reportCard}>
-                <h3>Platform Approval Rate</h3>
+                <h3>{t("sa.classic.reports.rateTitle", "Platform Approval Rate")}</h3>
                 <p className={styles.bigNum}>
                   {stats.totalOrgs > 0
                     ? Math.round((stats.approvedOrgs / stats.totalOrgs) * 100)
                     : 0}%
                 </p>
-                <p className={styles.reportDesc}>of registered organizations have been approved.</p>
+                <p className={styles.reportDesc}>{t("sa.classic.reports.rateText", "of registered organizations have been approved.")}</p>
               </div>
               <div className={styles.reportCard}>
-                <h3>Pending Queue</h3>
+                <h3>{t("sa.classic.reports.queueTitle", "Pending Queue")}</h3>
                 <p className={styles.bigNum}>{stats.pendingOrgs}</p>
-                <p className={styles.reportDesc}>organizations awaiting review.</p>
+                <p className={styles.reportDesc}>{t("sa.classic.reports.queueText", "organizations awaiting review.")}</p>
               </div>
             </div>
             <div className={styles.reportNote}>
-              <FaChalkboardTeacher /> Open an approved organization from the Organizations tab to view teacher and student performance data.
+              <FaChalkboardTeacher /> {t("sa.classic.reports.note", "Open an approved organization from the Organizations tab to view teacher and student performance data.")}
             </div>
           </>
         )}
@@ -968,17 +980,17 @@ const SuperAdminDashboard = () => {
         {section === "settings" && (
           <>
             <div className={styles.pageHeader}>
-              <h1>System Settings</h1>
+              <h1>{t("sa.classic.settings.title", "System Settings")}</h1>
               <button className={styles.addSettingBtn} onClick={() => { setSettingError(""); setSettingModal(true); }}>
-                + Add Setting
+                {t("sa.classic.settings.add", "+ Add Setting")}
               </button>
             </div>
             {settings.length === 0 ? (
-              <p className={styles.empty}>No global settings configured yet. Add your first setting.</p>
+              <p className={styles.empty}>{t("sa.classic.settings.none", "No global settings configured yet. Add your first setting.")}</p>
             ) : (
               <div className={styles.settingsTable}>
                 <div className={styles.settingsHeader}>
-                  <span>Key</span><span>Value</span><span>Description</span>
+                  <span>{t("sa.classic.setting.key", "Key")}</span><span>{t("sa.classic.setting.value", "Value")}</span><span>{t("sa.classic.setting.description", "Description")}</span>
                 </div>
                 {settings.map((s) => (
                   <div key={s._id} className={styles.settingRow}>

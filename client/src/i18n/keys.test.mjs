@@ -5,23 +5,23 @@
 // work from the en file. Covers t('key'), i18n.t('key') and the prefixing helpers
 // (`const T = (k, d, o) => t(\`parent.${k}\`, ...)`, `const tt = useT()`).
 // Keys built at run time (template strings, variables) are skipped. The super
-// admin console (src/pages/superadmin) is a staff tool and stays English for now.
+// admin console (src/pages/superadmin) is covered too: its keys live under `sa.`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { FLAG_LABEL, STATUS_TONE } from "../pages/superadmin/console/labels.js";
 
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const EN = JSON.parse(fs.readFileSync(path.join(SRC, "..", "public/locales/en/translation.json"), "utf8"));
-const SKIP_DIRS = [path.join(SRC, "pages", "superadmin")];
 const KEY = /^[A-Za-z][\w-]*(\.[\w-]+)+$/;
 const PLURALS = ["zero", "one", "two", "few", "many", "other"];
 
 function sourceFiles(dir, out = []) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
-    if (e.isDirectory()) { if (!SKIP_DIRS.includes(p)) sourceFiles(p, out); }
+    if (e.isDirectory()) sourceFiles(p, out);
     else if (/\.(jsx?|mjs)$/.test(e.name) && !/\.test\.mjs$/.test(e.name)) out.push(p);
   }
   return out;
@@ -77,7 +77,7 @@ function collect() {
 
 test("the scan finds the keys of the grown-up pages, through their helpers", () => {
   const keys = new Set(collect().map((u) => u.key));
-  for (const k of ["parent.nav.home", "parent.account.switch", "teacherTests.home.newTest", "tests.intro.questions", "school.nav.questions"]) {
+  for (const k of ["parent.nav.home", "parent.account.switch", "teacherTests.home.newTest", "tests.intro.questions", "school.nav.questions", "sa.title", "sa.reason.label", "sa.classic.brand"]) {
     assert.ok(keys.has(k), `expected the scan to see ${k}`);
   }
   assert.ok(keys.size > 3000, `only ${keys.size} keys found: is the scan broken?`);
@@ -88,4 +88,11 @@ test("every literal translation key has an English entry", () => {
   for (const u of collect()) if (!hasEntry(u.key) && !missing.has(u.key)) missing.set(u.key, u.at);
   const list = [...missing].map(([k, at]) => `  ${k}  (${at})`).join("\n");
   assert.equal(missing.size, 0, `${missing.size} key(s) have no entry in public/locales/en/translation.json; add them with their English text:\n${list}`);
+});
+
+// The super admin console builds some keys at run time from fixed lists: the
+// organisation flags and the status words of its pills.
+test("the super admin console's flag and status keys have an English entry", () => {
+  const missing = [...Object.keys(FLAG_LABEL).map((k) => `sa.flag.${k}`), ...Object.keys(STATUS_TONE).map((k) => `sa.status.${k}`)].filter((k) => !hasEntry(k));
+  assert.deepEqual(missing, [], `add these to public/locales/en/translation.json:\n  ${missing.join("\n  ")}`);
 });

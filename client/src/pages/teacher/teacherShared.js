@@ -78,3 +78,7 @@ export function useMedia(query) {
   }, [query]);
   return match;
 }
+
+// A login-card learner's internal address (FND-011, server/services/managedLearners.js DOMAIN):
+// never shown to people, who see "signs in with a login card" instead.
+export const isCardEmail = (email) => /@managed\.learnigo\.invalid$/i.test(String(email || ""));

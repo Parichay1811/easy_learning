@@ -1,5 +1,6 @@
 // TCH-011: every way to add students to a group. Join code + QR + invite link, a pasted or
-// uploaded class list (checked first, then added), and students already in the school.
+// uploaded class list (checked first, then added), students already in the school, and
+// login cards for young learners without email (LoginCardsTab, FND-011).
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FaQrcode, FaFileCsv, FaSchool, FaIdCard, FaCopy, FaExpand, FaSyncAlt, FaTimes, FaEnvelope } from "react-icons/fa";
@@ -9,6 +10,7 @@ import { Modal, QrCode } from "./teacherUi";
 import { limitText } from "./teacherShared";
 import { parseRoster, SAMPLE_CSV } from "./rosterCsv";
 import { useLinks, RequestInbox, InviteByEmail } from "../../components/links";
+import LoginCardsTab from "./LoginCardsTab";
 import s from "./teacher.module.css";
 
 // Connect by email (services/linkRequests.js): invite a learner into this group, and
@@ -248,11 +250,7 @@ export default function AddStudentsPanel({ group, permissions, onClose, onChange
         {tab === "join" && <JoinTab group={group} />}
         {tab === "list" && <ListTab group={group} onDone={onChanged} />}
         {tab === "school" && <SchoolTab group={group} onDone={onChanged} />}
-        {tab === "cards" && (
-          // TODO(FND-011, Parent work): services/managedLearners.js will create learners without
-          // email (picture-password login cards). Hook "Create login cards" up to it here.
-          <p className={s.note}>{t("teacher.add.cardsSoon", { defaultValue: "Young learners without an email will soon get printable login cards with a picture password. This isn't available yet. For now, add them by name in a list: they appear in your group and can sign in once cards arrive." })}</p>
-        )}
+        {tab === "cards" && <LoginCardsTab group={group} onDone={onChanged} />}
       </div>
     </Modal>
   );

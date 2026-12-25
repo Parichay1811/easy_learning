@@ -171,11 +171,12 @@ export function Loadable({ state, children, empty, rows = 4 }) {
 }
 
 export function Notice({ tone = "neutral", children, onClose }) {
+  const { t } = useTranslation();
   if (!children) return null;
   return (
     <div className={`${s.notice} ${TONES[tone] || ""}`} role={tone === "alert" ? "alert" : "status"}>
       <span>{children}</span>
-      {onClose && <button type="button" className={s.closeBtn} onClick={onClose} aria-label="Dismiss">×</button>}
+      {onClose && <button type="button" className={s.closeBtn} onClick={onClose} aria-label={t("sa.dismiss", "Dismiss")}>×</button>}
     </div>
   );
 }
