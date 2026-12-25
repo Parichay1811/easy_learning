@@ -190,7 +190,7 @@ async function loadStructure(orgId) {
   const [units, batches, students, tutors] = await Promise.all([
     loadUnits(orgId),
     Batch.find({ orgId }).select('name unitId tutorIds studentIds status archivedAt yearId academicYear subjects.subject').lean(),
-    Student.find({ orgId, status: 'active' }).select('name email unitId batchIds grade').lean(),
+    Student.find({ orgId, status: 'active' }).select('name email pendingEmail unitId batchIds grade').lean(),
     Tutor.find({ orgId }).select('name email unitIds batchIds status lastLoginAt authStatus subjectIds').lean(),
   ])
   return { units, batches, students, tutors }

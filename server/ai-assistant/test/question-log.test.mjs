@@ -1,11 +1,12 @@
-// AIX-001: children's questions are kept for 30 days, then deleted: the log
-// file, the recent list and TODOs nobody has asked for since.
+// AIX-001: what a child types is never kept. The rows about it (lesson, tier,
+// time) go after 30 days: the log file, the recent list and old TODOs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createStore, KEEP_DAYS } from '../lib/store.mjs';
+import { keyFor } from '../lib/files.mjs';
+import { createStore, KEEP_DAYS, NO_TOPIC } from '../lib/store.mjs';
 
 const DAY = 24 * 3600 * 1000;
 const NOW = Date.parse('2026-12-02T12:00:00Z');
@@ -31,16 +32,16 @@ test('the daily prune drops what has turned 30 days old since, in the file and i
   const dir = temp();
   let now = NOW;
   const store = createStore(dir, { now: () => now });
-  store.log({ text: 'old question', tier: 'packs' });
+  store.log({ topic: 'OLD-01', tier: 'packs' });
   now += 10 * DAY;
-  store.log({ text: 'newer question', tier: 'miss' });
+  store.log({ topic: 'NEW-01', tier: 'miss' });
   // The log is appended in the background: wait until both rows are written.
   for (let i = 0; i < 200 && !(fs.existsSync(path.join(dir, 'asks.jsonl')) && rows(dir).length === 2); i++) await new Promise((r) => setTimeout(r, 10));
   now += 25 * DAY; // the first is 35 days old, the second 25
   const r = store.prune();
   assert.deepEqual(r, { kept: 1, removed: 1 });
-  assert.deepEqual(rows(dir).map((x) => x.text), ['newer question']);
-  assert.deepEqual(store.recent().map((x) => x.text), ['newer question']);
+  assert.deepEqual(rows(dir).map((x) => x.topic), ['NEW-01']);
+  assert.deepEqual(store.recent().map((x) => x.topic), ['NEW-01']);
   assert.equal(store.stats().total, 1);
   store.close();
 });
@@ -56,4 +57,27 @@ test('a TODO nobody has asked for in 30 days goes too; one asked again stays', (
   assert.deepEqual(store.todos().map((t) => t.key), ['asked again']);
   assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(dir, 'todos.json'), 'utf8'))), ['asked again']);
   store.close();
+});
+
+test('what a child typed is in no file and no list, even when a caller passes it', async () => {
+  const dir = temp();
+  const store = createStore(dir, { now: () => NOW });
+  const secret = 'why does my brother Tom shout';
+  store.log({ text: secret, tier: 'wiki', topic: null, ms: 5 });
+  store.addTodo('Noise', { answered: true }); // the title of the article that answered
+  store.addTodo(null); // nothing answered: counted only
+  store.addTodo(undefined);
+  store.flush();
+  for (let i = 0; i < 200 && !(fs.existsSync(path.join(dir, 'asks.jsonl')) && rows(dir).length === 1); i++) await new Promise((r) => setTimeout(r, 10));
+  assert.deepEqual(rows(dir), [{ at: iso(0), tier: 'wiki', topic: null, ms: 5 }]);
+  assert.deepEqual(store.todos().map((t) => [t.text, t.count]).sort(), [['Noise', 1], [NO_TOPIC, 2]].sort());
+  const kept = fs.readdirSync(dir).map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('') + JSON.stringify([store.recent(), store.todos()]);
+  assert.doesNotMatch(kept, /brother|Tom|shout/);
+  store.close();
+});
+
+test('a lookup cache key does not show the words, and is the same for the same words', () => {
+  assert.equal(keyFor('why is tom sad'), keyFor('why is tom sad'));
+  assert.notEqual(keyFor('why is tom sad'), keyFor('why is tom mad'));
+  assert.match(keyFor('why is tom sad'), /^[\w-]{24}$/);
 });

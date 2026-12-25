@@ -155,7 +155,7 @@ test('streamed: a general question gets an ack, then a spoken answer, and a TODO
   assert.deepEqual(types, ['ack', 'plan', 'step', 'step', 'end']);
   assert.equal(events[0].say, 'Ooh, the Mona Lisa. Let me think.');
   assert.equal(events[1].title, 'The Mona Lisa');
-  assert.deepEqual(todos, [{ q: 'Who painted the Mona Lisa?', answered: true }]);
+  assert.deepEqual(todos, [{ q: 'Who painted the Mona Lisa?', answered: true, topic: null }]);
 });
 
 test('streamed: numbers no rule understands go to the classifier, then a lesson', async () => {
@@ -168,7 +168,7 @@ test('streamed: numbers no rule understands go to the classifier, then a lesson'
 test('streamed: with no model at all, a real question is a miss and a TODO', async () => {
   const { tier, todos } = await stream('Who painted the Mona Lisa?', {});
   assert.equal(tier, 'miss');
-  assert.deepEqual(todos, [{ q: 'Who painted the Mona Lisa?', answered: false }]);
+  assert.deepEqual(todos, [{ q: 'Who painted the Mona Lisa?', answered: false, topic: null }]);
 });
 
 test('sentences are split as they stream, decimals stay whole', () => {

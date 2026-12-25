@@ -7,7 +7,7 @@ import { useConsoleApi, useLoad, qs, dateTime, ago } from "./api";
 import { Facts, Field, Loadable, Modal, Notice, Pager, Panel, Pill, StatusPill, TabBody, Tabs } from "./ui";
 import s from "./console.module.css";
 
-const dur = (sec) => (sec == null ? "—" : sec < 3600 ? `${Math.round(sec / 60)} min` : sec < 86400 ? `${Math.round(sec / 3600)} h` : `${Math.round(sec / 86400)} d`);
+const dur = (sec, t) => (sec == null ? "—" : sec < 3600 ? t("sa.unit.min", "{{n}} min", { n: Math.round(sec / 60) }) : sec < 86400 ? t("sa.unit.h", "{{n}} h", { n: Math.round(sec / 3600) }) : t("sa.unit.d", "{{n}} d", { n: Math.round(sec / 86400) }));
 const ms = (v) => (v == null ? null : `${Math.round(v)} ms`);
 const pct = (v) => (v == null ? null : `${v} %`);
 
@@ -30,8 +30,8 @@ function Live({ part }) {
             <KpiTile label={t("sa.h.cpu", "CPU busy")} value={pct(H.cpu?.busyPct)} tone={tone(H.cpu?.busyPct, 70, H.limits.cpuPct)} sparkline={H.history.map((x) => x.cpu || 0)} helpText={`${t("sa.h.load", "Load")} ${H.host.loadavg.join(" / ")} · ${H.host.cpus} CPU`} />
             <KpiTile label={t("sa.h.steal", "CPU steal")} value={H.cpu?.stealPct == null ? null : pct(H.cpu.stealPct)} tone={tone(H.cpu?.stealPct, 5, H.limits.stealPct)} helpText={H.cpu?.stealPct == null ? t("sa.h.noSteal", "Only measured on Linux (from /proc/stat).") : t("sa.h.stealHelp", "Time the host took this machine's CPU for others. A crash-looping process once pushed it to 95 %.")} />
             <KpiTile label={t("sa.h.mem", "Memory used")} value={pct(H.mem.usedPct)} tone={H.mem.approximate ? "neutral" : tone(H.mem.usedPct, 80, H.limits.memPct)} helpText={`${t("sa.h.memHelp", "API process: {{r}} MB (heap {{h}} MB) of {{t}} MB", { r: H.mem.rssMb, h: H.mem.heapUsedMb, t: H.mem.totalMb })}${H.mem.approximate ? ` ${t("sa.h.memApprox", "(includes the file cache on this system)")}` : ""}`} />
-            <KpiTile label={t("sa.h.uptime", "API up for")} value={dur(H.process.uptimeSec)} helpText={`${H.process.node} · pid ${H.process.pid}`} />
-            <KpiTile label={t("sa.h.ai", "AI Teacher")} value={H.ai.ok ? t("sa.h.ready", "Ready") : t("sa.h.notReady", "Not ready")} tone={H.ai.ok ? "good" : H.ai.disabled ? "neutral" : "attention"} helpText={H.ai.ok ? `${H.ai.latencyMs} ms · ${H.ai.voice || ""} · ${H.ai.packCount ?? "?"} packs` : H.ai.message} />
+            <KpiTile label={t("sa.h.uptime", "API up for")} value={dur(H.process.uptimeSec, t)} helpText={`${H.process.node} · pid ${H.process.pid}`} />
+            <KpiTile label={t("sa.h.ai", "AI Teacher")} value={H.ai.ok ? t("sa.h.ready", "Ready") : t("sa.h.notReady", "Not ready")} tone={H.ai.ok ? "good" : H.ai.disabled ? "neutral" : "attention"} helpText={H.ai.ok ? `${H.ai.latencyMs} ms · ${H.ai.voice || ""} · ${t("sa.h.packs", "{{n}} packs", { n: H.ai.packCount ?? "?" })}` : H.ai.message} />
           </div>
           {H.history.length > 1 && (
             <ChartCard title={t("sa.h.trendQ", "Is the API getting slower?")} answer={t("sa.h.trendA", "p95 latency, one sample per minute (last 2 hours).")} table={toTable.trend(H.history.map((x) => ({ x: x.at.slice(11, 16), value: x.p95 || 0 })), t, { unit: "ms" })}>
@@ -66,7 +66,7 @@ function Live({ part }) {
             <Modal title={t("sa.h.record", "Record a backup")} onClose={() => setBackup(null)} footer={<Button onClick={async () => { await api.put("/ops/backup", { ...backup, at: new Date(backup.at).toISOString(), restoreTestedAt: backup.restoreTestedAt ? new Date(backup.restoreTestedAt).toISOString() : null }); setBackup(null); h.reload(); }}>{t("sa.save", "Save")}</Button>}>
               <Field label={t("sa.h.when", "When")}><input type="datetime-local" className={s.input} value={backup.at} onChange={(e) => setBackup({ ...backup, at: e.target.value })} /></Field>
               <Field label={t("sa.h.restore", "Last restore test")}><input type="datetime-local" className={s.input} value={backup.restoreTestedAt} onChange={(e) => setBackup({ ...backup, restoreTestedAt: e.target.value })} /></Field>
-              <Field label={t("sa.h.note", "Note")}><input className={s.input} value={backup.note} onChange={(e) => setBackup({ ...backup, note: e.target.value })} placeholder="mongodump to S3, 3 databases" /></Field>
+              <Field label={t("sa.h.note", "Note")}><input className={s.input} value={backup.note} onChange={(e) => setBackup({ ...backup, note: e.target.value })} placeholder={t("sa.h.notePh", "mongodump to S3, 3 databases")} /></Field>
             </Modal>
           )}
         </>
@@ -90,7 +90,7 @@ function Jobs() {
             return (
               <li key={job.name} className={s.listItem}>
                 <span style={{ minWidth: 0 }}>
-                  <span className={`${s.strong} ${s.mono}`}>{job.name}</span> {job.everyMs ? <Pill>{t("sa.jobs.every", "every {{d}}", { d: dur(job.everyMs / 1000) })}</Pill> : <Pill tone="accent">{t("sa.jobs.manual", "manual")}</Pill>}<br />
+                  <span className={`${s.strong} ${s.mono}`}>{job.name}</span> {job.everyMs ? <Pill>{t("sa.jobs.every", "every {{d}}", { d: dur(job.everyMs / 1000, t) })}</Pill> : <Pill tone="accent">{t("sa.jobs.manual", "manual")}</Pill>}<br />
                   <span className={`${s.small} ${s.muted}`}>{job.description}</span><br />
                   {last && <span className={s.small}><StatusPill status={last.status} /> {ago(last.startedAt)} · {last.trigger}{last.by ? ` · ${last.by}` : ""}{last.status === "running" ? ` · ${last.progress} % ${last.message || ""}` : ""}{last.error ? ` · ${last.error}` : ""}</span>}
                 </span>
@@ -136,7 +136,7 @@ function Incidents() {
           <Notice tone="alert">{err}</Notice>
           <Field label={t("sa.inc.titleF", "Title (shown to everyone)")}><input className={s.input} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></Field>
           <Field label={t("sa.inc.message", "Message")}><textarea className={s.textarea} rows={2} value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} /></Field>
-          <Field label={t("sa.inc.sev", "Severity")}><select className={s.select} value={form.severity} onChange={(e) => setForm({ ...form, severity: e.target.value })}>{["minor", "major", "critical"].map((x) => <option key={x}>{x}</option>)}</select></Field>
+          <Field label={t("sa.inc.sev", "Severity")}><select className={s.select} value={form.severity} onChange={(e) => setForm({ ...form, severity: e.target.value })}>{["minor", "major", "critical"].map((x) => <option key={x} value={x}>{t(`sa.inc.severity.${x}`, x)}</option>)}</select></Field>
           {form.kind === "maintenance" && <div className={s.grid2}>
             <Field label={t("sa.inc.start", "Start")}><input type="datetime-local" className={s.input} value={form.startsAt} onChange={(e) => setForm({ ...form, startsAt: e.target.value })} /></Field>
             <Field label={t("sa.inc.end", "End")}><input type="datetime-local" className={s.input} value={form.endsAt} onChange={(e) => setForm({ ...form, endsAt: e.target.value })} /></Field>
@@ -146,7 +146,7 @@ function Incidents() {
       )}
       {upd && (
         <Modal title={upd.title} onClose={() => setUpd(null)} footer={<Button onClick={async () => { await api.patch(`/ops/incidents/${upd.id}`, { status: upd.status, update: upd.update, banner: upd.banner }); setUpd(null); list.reload(); }}>{t("sa.inc.post", "Post update")}</Button>}>
-          <Field label={t("sa.col.status", "Status")}><select className={s.select} value={upd.status} onChange={(e) => setUpd({ ...upd, status: e.target.value })}>{["scheduled", "investigating", "identified", "monitoring", "resolved"].map((x) => <option key={x}>{x}</option>)}</select></Field>
+          <Field label={t("sa.col.status", "Status")}><select className={s.select} value={upd.status} onChange={(e) => setUpd({ ...upd, status: e.target.value })}>{["scheduled", "investigating", "identified", "monitoring", "resolved"].map((x) => <option key={x} value={x}>{t(`sa.status.${x}`, x)}</option>)}</select></Field>
           <Field label={t("sa.inc.update", "Update (public)")}><textarea className={s.textarea} rows={2} value={upd.update} onChange={(e) => setUpd({ ...upd, update: e.target.value })} /></Field>
           <label className={s.check}><input type="checkbox" checked={upd.banner} onChange={(e) => setUpd({ ...upd, banner: e.target.checked })} /> {t("sa.inc.showBanner", "Show a banner on the site")}</label>
         </Modal>
@@ -167,7 +167,7 @@ function Outbox() {
     <Panel title={t("sa.ob.title", "Outbox")} sub={O ? (O.smtp ? t("sa.ob.smtp", "Email sending is on.") : t("sa.ob.noSmtp", "Email sending (SMTP) is not configured: messages wait here as 'queued'.")) : ""}>
       <form className={s.toolbar} role="search" onSubmit={(e) => { e.preventDefault(); setF({ ...f, q, page: 1 }); }}>
         <Field label={t("sa.search", "Search")}><input className={`${s.input} ${s.search}`} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("sa.ob.ph", "Recipient or subject")} /></Field>
-        <Field label={t("sa.col.status", "Status")}><select className={s.select} value={f.status} onChange={(e) => setF({ ...f, status: e.target.value, page: 1 })}><option value="">{t("sa.all", "All")}</option>{["queued", "sent", "failed"].map((x) => <option key={x} value={x}>{x}{O?.counts?.[x] != null ? ` (${O.counts[x]})` : ""}</option>)}</select></Field>
+        <Field label={t("sa.col.status", "Status")}><select className={s.select} value={f.status} onChange={(e) => setF({ ...f, status: e.target.value, page: 1 })}><option value="">{t("sa.all", "All")}</option>{["queued", "sent", "failed"].map((x) => <option key={x} value={x}>{t(`sa.status.${x}`, x)}{O?.counts?.[x] != null ? ` (${O.counts[x]})` : ""}</option>)}</select></Field>
         <Button type="submit" size="sm">{t("sa.apply", "Search")}</Button>
       </form>
       <Loadable state={o} empty={O && !O.rows.length ? { title: t("sa.ob.none", "No messages.") } : null}>

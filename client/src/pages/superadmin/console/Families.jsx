@@ -28,7 +28,7 @@ function LearnerView({ email, reason, onClose }) {
               <KpiTile label={t("sa.f.days", "Active days")} value={O.totals.activeDays} />
             </div>
             <ChartCard title={t("sa.fam.trendQ", "When did they learn?")} table={toTable.trend(O.series.points.map((p) => ({ x: p.key, value: p.minutes })), t)}>
-              <TrendLine data={O.series.points.map((p) => ({ x: p.key, value: p.minutes }))} unit="min" />
+              <TrendLine data={O.series.points.map((p) => ({ x: p.key, value: p.minutes }))} unit={t("sa.min", "min")} />
             </ChartCard>
             <ChartCard title={t("sa.fam.matrixQ", "Which subjects and skills?")} table={toTable.matrix(cellsOf(O.matrix), t)}>
               <SubjectModuleMatrix cells={cellsOf(O.matrix)} />
@@ -66,7 +66,7 @@ export default function Families() {
       </div>
       {F?.growth?.length > 1 && (
         <ChartCard title={t("sa.fam.growthQ", "How fast are families joining?")} answer={t("sa.fam.growthA", "New independent learners per month.")} table={toTable.trend(F.growth.map((g) => ({ x: g.month, value: g.n })), t, { unit: "" })}>
-          <TrendLine data={F.growth.map((g) => ({ x: g.month, value: g.n }))} unit={t("sa.learners", "learners")} xFormat={(x) => x} />
+          <TrendLine data={F.growth.map((g) => ({ x: g.month, value: g.n }))} unit={t("sa.unit.learners", "learners")} xFormat={(x) => x} />
         </ChartCard>
       )}
       </>}
@@ -86,7 +86,7 @@ export default function Families() {
                 columns={[
                   { key: "email", label: t("sa.col.learner", "Learner"), render: (r) => <span><span className={s.strong}>{r.name || "—"}</span><br /><span className={`${s.small} ${s.muted}`}>{r.email}</span></span> },
                   { key: "source", label: t("sa.col.source", "Joined via"), render: (r) => <Pill>{r.source === "self" ? t("sa.fam.self", "own account") : t("sa.fam.family", "a parent")}</Pill> },
-                  { key: "guardians", label: t("sa.col.guardians", "Parents"), render: (r) => (r.guardians.length ? r.guardians.map((g) => <span key={g.parentId} className={s.row}>{g.parent?.name || g.parent?.email || "—"} <StatusPill status={g.linkStatus === "verified" ? "active" : "pending"} label={g.linkStatus} />{g.parent?.plan === "family_plus" && <Pill tone="accent">Family Plus</Pill>}</span>) : "—") },
+                  { key: "guardians", label: t("sa.col.guardians", "Parents"), render: (r) => (r.guardians.length ? r.guardians.map((g) => <span key={g.parentId} className={s.row}>{g.parent?.name || g.parent?.email || "—"} <StatusPill status={g.linkStatus === "verified" ? "active" : "pending"} label={g.linkStatus} />{g.parent?.plan === "family_plus" && <Pill tone="accent">{t("sa.fam.familyPlus", "Family Plus")}</Pill>}</span>) : "—") },
                   { key: "minutes30", label: t("sa.col.min30", "Minutes (30 d)"), align: "end" },
                   { key: "lastActive", label: t("sa.col.lastActive", "Last active"), render: (r) => <span>{r.lastActive || "—"}<br /><span className={`${s.small} ${s.muted}`}>{t("sa.col.created", "Created")} {dateOnly(r.createdAt)}</span></span> },
                 ]}

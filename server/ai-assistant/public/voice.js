@@ -50,14 +50,17 @@ export class Voice {
   // Pops dip while the teacher talks and come back up in the pauses.
   duck(on) { this.fx.gain.setTargetAtTime(on ? DUCK : 1, this.ctx.currentTime, on ? 0.02 : 0.15); }
 
-  key(text) { return `${this.speed}|${text}`; }
+  key(text, lang = 'en') { return `${this.speed}|${lang === 'en' ? '' : `${lang}|`}${text}`; }
 
-  // An AudioBuffer of the text (a promise), fetched once.
-  load(text, signal) {
+  // An AudioBuffer of the text (a promise), fetched once. lang: the language
+  // the text is in (the teacher's fixed lines may be in the site's language);
+  // a server with no voice for it says so (422), and the page speaks it with
+  // the browser's voice for that language instead (app.js sayFrom).
+  load(text, signal, lang = 'en') {
     if (!this.server) return Promise.resolve(null);
-    const key = this.key(text);
+    const key = this.key(text, lang);
     if (this.cache.has(key)) return this.cache.get(key);
-    const url = `/api/ai-assistant/tts?${new URLSearchParams({ text, speed: String(this.speed) })}`;
+    const url = `/api/ai-assistant/tts?${new URLSearchParams({ text, speed: String(this.speed), ...(lang !== 'en' && { lang }) })}`;
     let settled = false;
     const p = fetch(url, { signal })
       .then((r) => { if (!r.ok) throw new Error(`tts ${r.status}`); return r.arrayBuffer(); })

@@ -18,7 +18,7 @@
 // of question (Wikipedia and the lessons answer the rest). Cached on disk.
 import fs from 'node:fs';
 import path from 'node:path';
-import { readJson, writeWhole, prune } from './files.mjs';
+import { readJson, writeWhole, prune, keyFor } from './files.mjs';
 import { findPlace } from '../shared/places.js';
 import { element } from '../shared/elements.js';
 
@@ -159,7 +159,8 @@ export function createOpenData({ dataDir, log = () => {} } = {}) {
   const save = () => { clearTimeout(saving); saving = setTimeout(() => writeWhole(file, JSON.stringify(prune(cache))).catch(() => {}), 2000); };
   const get = (url, ms = 3500) => fetch(url, { headers: { 'User-Agent': UA, 'Api-User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(ms) }).then((r) => (r.ok ? r.json() : null));
   // A fetch remembered for a while (facts change slowly; weather and quakes do not).
-  async function kept(key, ms, fn) {
+  async function kept(name, ms, fn) {
+    const key = keyFor(name);
     const hit = cache[key];
     if (hit && Date.now() - hit.at < ms) return hit.value;
     const value = await fn();

@@ -5,12 +5,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { FaEnvelope, FaExchangeAlt, FaSignOutAlt, FaUndo, FaUserPlus } from "react-icons/fa";
+import { FaEnvelope, FaExchangeAlt, FaIdCard, FaSignOutAlt, FaUndo, FaUserPlus } from "react-icons/fa";
 import { Button, DataTable, EmptyState, PlanLockCard, Skeleton, SubTabs, SubPanel, usePane, fmtDate } from "../../../components/dashboard";
 import { api, useLoad, qs } from "./api";
 import { useSchool, BASE } from "./context";
 import { StatusPill, Dialog, Field, Result } from "./bits";
 import ImportWizard from "./ImportWizard";
+import LoginCardSheet from "../../../components/family/LoginCardSheet";
 import { useLinks, RequestInbox, InviteByEmail } from "../../../components/links";
 import s from "./school.module.css";
 
@@ -126,6 +127,29 @@ function MoveDialog({ student, units, onClose, onDone }) {
   );
 }
 
+// Login cards (ADM-021, FND-011): the cards just made for students without email, to print.
+// They are shown once: the server keeps no readable copy of the codes.
+const CARD_SKIP = {
+  email: "signs in with their email", pending: "has an email invite waiting", family: "has a card from their family",
+  inactive: "has left", disabled: "their account is switched off",
+};
+function CardsDialog({ made, onClose }) {
+  const { t } = useTranslation();
+  return (
+    <Dialog size="lg" title={t("school.cards.title", { defaultValue: "Login cards" })} onClose={onClose}>
+      {made.skipped.map((x) => (
+        <p key={x.studentId} className={s.cardSub}>{t("school.cards.skipped", { defaultValue: "{{name}}: no card, {{why}}.", name: x.name, why: t(`school.cards.why.${x.reason}`, { defaultValue: CARD_SKIP[x.reason] || x.reason }) })}</p>
+      ))}
+      {made.cards.length > 0
+        ? <LoginCardSheet cards={made.cards} heading={made.heading} signInUrl={made.signInUrl} />
+        : <p className={s.cardSub}>{t("school.cards.none", { defaultValue: "No cards were made." })}</p>}
+      <div className={s.actions}>
+        <Button variant="ghost" onClick={onClose}>{t("school.cards.done", { defaultValue: "Done" })}</Button>
+      </div>
+    </Dialog>
+  );
+}
+
 function LeaveDialog({ student, onClose, onDone }) {
   const { t } = useTranslation();
   const [reason, setReason] = useState("");
@@ -165,6 +189,19 @@ function StudentsTab({ links, inviting, onCloseInvite }) {
     catch (e) { setResult({ ok: false, text: e.message }); }
   };
   const rows = list.data?.students || [];
+  // Login cards: a first card for students with no way to sign in, a new one for a lost card.
+  const [made, setMade] = useState(null);
+  const unitName = units.find((u) => u.id === unit)?.name || "";
+  const needCards = rows.filter((r) => r.signIn === "none");
+  const makeCards = async (list0, heading = "") => {
+    const replacing = list0.filter((r) => r.signIn === "card").length;
+    if (replacing && !window.confirm(t("school.cards.renewConfirm", { defaultValue: "{{name}} already has a login card. The old card stops working as soon as the new one is made. Go on?", name: list0[0].name }))) return;
+    try {
+      const r = await api.post("/students/login-cards", { studentIds: list0.slice(0, 40).map((x) => x._id) });
+      setMade({ cards: r.cards || [], skipped: r.skipped || [], signInUrl: r.signInUrl || "", heading });
+      list.reload();
+    } catch (e) { setResult({ ok: false, text: e.message }); }
+  };
   const columns = [
     { key: "name", label: t("school.people.name", { defaultValue: "Name" }), sortable: true, render: (r) => (can("analytics.read") ? <Link to={`${BASE}/students/${r._id}`}>{r.name}</Link> : r.name) },
     { key: "unit", label: t("school.people.class", { defaultValue: "Class" }), sortable: true, render: (r) => r.unit || r.grade || "—" },
@@ -173,6 +210,7 @@ function StudentsTab({ links, inviting, onCloseInvite }) {
     { key: "act", label: t("school.people.actions", { defaultValue: "Actions" }), render: (r) => (
       <span className={`${s.row} ${s.rowTools}`}>
         {can("people.move") && has("org.tree") && <button type="button" className={s.iconBtn} onClick={() => setMoving(r)} aria-label={t("school.people.moveX", { defaultValue: "Move {{name}}", name: r.name })} title={t("school.people.move", { defaultValue: "Move" })}><FaExchangeAlt /></button>}
+        {can("people.write") && (r.signIn === "none" || r.signIn === "card") && <button type="button" className={s.iconBtn} onClick={() => makeCards([r], r.unit || "")} aria-label={r.signIn === "card" ? t("school.cards.newX", { defaultValue: "New login card for {{name}}", name: r.name }) : t("school.cards.makeX", { defaultValue: "Login card for {{name}}", name: r.name })} title={r.signIn === "card" ? t("school.cards.new", { defaultValue: "New login card" }) : t("school.cards.make", { defaultValue: "Login card" })}><FaIdCard /></button>}
         {can("people.write") && <button type="button" className={s.iconBtn} onClick={() => setLeaving(r)} aria-label={t("school.people.leaveX", { defaultValue: "{{name}} is leaving", name: r.name })} title={t("school.people.markLeft", { defaultValue: "Mark as left" })}><FaSignOutAlt /></button>}
         {can("parents.invite") && r.parents.length > 0 && <button type="button" className={s.iconBtn} onClick={() => invite([r._id])} aria-label={t("school.people.inviteX", { defaultValue: "Invite {{name}}'s parents", name: r.name })} title={t("school.people.invite", { defaultValue: "Invite parents" })}><FaEnvelope /></button>}
       </span>
@@ -194,6 +232,13 @@ function StudentsTab({ links, inviting, onCloseInvite }) {
         </Field>
         <span className={s.peopleBarEnd}><SeatsLine /></span>
       </div>
+      {can("people.write") && unit && needCards.length > 0 && (
+        <div className={s.nudgeLine} role="status">
+          <span aria-hidden="true">🎟️</span>
+          <span className={s.grow}>{t("school.cards.nudge", { defaultValue: "{{count}} students in {{unit}} have no way to sign in yet.", defaultValue_one: "1 student in {{unit}} has no way to sign in yet.", count: needCards.length, unit: unitName })}</span>
+          <Button size="sm" variant="soft" icon={FaIdCard} onClick={() => makeCards(needCards, unitName)}>{t("school.cards.makeAll", { defaultValue: "Make {{count}} login cards", defaultValue_one: "Make 1 login card", count: Math.min(40, needCards.length) })}</Button>
+        </div>
+      )}
       <Result result={result} />
       <div ref={fit} className={s.listFit}>
         {list.loading ? <Skeleton variant="chart" /> : list.error ? <p className={s.errorText}>{list.error.message}</p> : rows.length === 0 ? (
@@ -204,6 +249,7 @@ function StudentsTab({ links, inviting, onCloseInvite }) {
       </div>
       {moving && <MoveDialog student={moving} units={units} onClose={() => setMoving(null)} onDone={list.reload} />}
       {leaving && <LeaveDialog student={leaving} onClose={() => setLeaving(null)} onDone={list.reload} />}
+      {made && <CardsDialog made={made} onClose={() => setMade(null)} />}
       {inviting && <InviteStudentDialog links={links} onClose={() => { onCloseInvite(); list.reload(); }} />}
     </>
   );

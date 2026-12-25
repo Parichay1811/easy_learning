@@ -1,8 +1,11 @@
-// What the admin panel shows: questions the teacher could not answer (the
-// TODO list, counted by how often students ask) and a log of every question
-// with how it was answered and how long it took.
+// What the admin panel shows: topics that need a lesson (the TODO list,
+// counted by how often students ask) and a log of how each question was
+// answered and how long it took.
 //
-// Children's questions are kept for KEEP_DAYS (30) and then deleted (AIX-001):
+// What a child types is never kept, on disk or in the recent list: the parents'
+// privacy centre promises it ("only the lesson topic", ParentPrivacy.jsx). A row
+// has the lesson's id; a TODO has the title of the article that answered, or
+// only counts when there was none. Rows are deleted after KEEP_DAYS (AIX-001):
 // the log file, the recent list in memory and a TODO nobody has asked for
 // since. prune() runs when the store opens and once a day after that.
 import fs from 'node:fs';
@@ -12,6 +15,8 @@ import { readJson, writeWhole, writeWholeSync } from './files.mjs';
 const keyOf = (text) => text.toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
 export const KEEP_DAYS = 30;
 const DAY = 24 * 3600 * 1000;
+// A question no lesson and no article covers: counted, its words not kept.
+export const NO_TOPIC = 'Something with no lesson or article (words not kept)';
 
 // now: the clock (tests set it); keepDays: how long a question is kept.
 export function createStore(dataDir, { now = () => Date.now(), keepDays = KEEP_DAYS } = {}) {
@@ -49,7 +54,9 @@ export function createStore(dataDir, { now = () => Date.now(), keepDays = KEEP_D
 
   return {
     // answered: the teacher gave a quick spoken answer, but there is no lesson.
-    addTodo(text, { answered = false } = {}) {
+    // topic: the title of the article or data that answered, never the question.
+    addTodo(topic, { answered = false } = {}) {
+      const text = String(topic || NO_TOPIC);
       const key = keyOf(text);
       if (!key) return;
       const at = new Date(now()).toISOString();
@@ -65,7 +72,8 @@ export function createStore(dataDir, { now = () => Date.now(), keepDays = KEEP_D
     flush() { if (timer) { clearTimeout(timer); timer = null; try { writeWholeSync(todoFile, text()); } catch { /* nothing to lose but this */ } } },
     close() { clearInterval(daily); this.flush(); },
     todos: () => Object.entries(todos).map(([key, t]) => ({ key, ...t })).sort((a, b) => a.done - b.done || b.count - a.count),
-    log(entry) {
+    // Whoever calls it, a question's words are dropped here.
+    log({ text: _words, ...entry }) {
       const row = { at: new Date(now()).toISOString(), ...entry };
       recent.unshift(row);
       if (recent.length > 200) recent.pop();

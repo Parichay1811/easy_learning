@@ -22,6 +22,7 @@ const { audit } = require('../utils/audit')
 const { sendMail } = require('../utils/mailer')
 const { linkedParentEmails } = require('../utils/parentLinks')
 const q = require('../analytics/queries')
+const loginCards = require('../services/loginCards')
 
 const { validId } = tree
 const lower = (s) => String(s || '').trim().toLowerCase()
@@ -297,11 +298,14 @@ const listStudents = h(async (req, res) => {
     byStudent.get(k).push({ email: p.email, status: linked.has(p.email) ? 'linked' : invites.get(String(p._id)) || 'not_invited' })
   }
   const batches = new Map(structure.batches.map((b) => [String(b._id), b.name]))
+  const shown = students.slice(0, 2000)
+  const signIn = await loginCards.signInStates(req.org._id, shown)
   res.json({
     success: true,
     total: students.length,
-    students: students.slice(0, 2000).map((s) => ({
+    students: shown.map((s) => ({
       _id: s._id, name: s.name, email: s.email, grade: s.grade, unitId: s.unitId, unit: s.unitId ? tree.unitLabel(structure.units, s.unitId) : '',
+      signIn: signIn.get(String(s._id)).signIn,
       groups: (s.batchIds || []).map((b) => batches.get(String(b))).filter(Boolean), parents: byStudent.get(String(s._id)) || [], leftAt: s.leftAt, leaveReason: s.leaveReason,
     })),
   })
@@ -376,6 +380,26 @@ const rejoin = h(async (req, res) => {
   await StudentMove.create({ orgId: req.org._id, studentId: s._id, kind: 'rejoin', toUnitId: s.unitId || null, by: req.actor.email })
   await audit(req, 'student.rejoin', { targetType: 'student', targetId: s._id, orgId: req.org._id })
   res.json({ success: true })
+})
+
+// ── Login cards for students without email (ADM-021, FND-011) ────────────────
+
+// POST /students/login-cards { studentIds } : a card for each chosen student in scope: a first
+// card for one with no way to sign in, a new card for one with a card the school made (the old
+// card stops working). Others (own email, waiting invite, a parent's card) are skipped with a
+// reason. The answer holds the codes and pictures, once, and is never cached.
+const makeLoginCards = h(async (req, res) => {
+  const raw = Array.isArray(req.body?.studentIds) ? [...new Set(req.body.studentIds.map(String))] : []
+  if (!raw.length) throw bad('Choose at least one student.')
+  if (raw.length > loginCards.MAX_PER_REQUEST) throw bad(`Up to ${loginCards.MAX_PER_REQUEST} login cards at a time.`)
+  const found = await Student.find({ _id: { $in: raw.filter(validId) }, orgId: req.org._id }).sort({ name: 1 }).lean()
+  const students = []
+  for (const s of found) if (await studentInScope(req, s)) students.push(s)
+  if (!students.length) throw bad('Student not found', 404)
+  if (!loginCards.takeRequest('admin', String(req.actor.id))) throw bad('You made a lot of login cards just now. Please wait a few minutes and try again.', 429, 'RATE_LIMIT')
+  const out = await loginCards.renewCards(req, { orgId: req.org._id, students, role: 'admin', actorId: String(req.actor.id) })
+  const base = (process.env.PUBLIC_APP_URL || String(process.env.CLIENT_URL || 'http://localhost:5173').split(',')[0]).trim().replace(/\/$/, '')
+  res.set('Cache-Control', 'no-store').json({ success: true, ...out, signInUrl: loginCards.signInUrl(base) })
 })
 
 // Hand all (or some) of a teacher's groups to another teacher.
@@ -615,7 +639,7 @@ const removeStaff = h(async (req, res) => {
 module.exports = {
   access, getTree, createUnit, bulkCreateUnits, updateUnit, deleteUnit, unitPeople, assignToUnit,
   listYears, createYear, updateYear, promotionSuggest, promotionPreview, promotionApply, suggestMapping,
-  listStudents, moveStudent, studentHistory, markLeaver, rejoin, transferTeacher, seats,
+  listStudents, moveStudent, studentHistory, markLeaver, rejoin, makeLoginCards, transferTeacher, seats,
   importUpload, importPreview, importCommit, importTemplate,
   listInvites, sendInvites, addParent, listStaff, addStaff, updateStaff, removeStaff,
   _internals: { mongoose },

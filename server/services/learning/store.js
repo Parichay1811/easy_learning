@@ -326,7 +326,8 @@ async function activityCounts(email) {
   const StudentRound = require('../../models/StudentRound')
   const StudentActivity = require('../../models/StudentActivity')
   const e = lower(email)
-  const [rounds, days] = await Promise.all([StudentRound.countDocuments({ email: e }), StudentActivity.countDocuments({ email: e, totalSessions: { $gt: 0 } })])
+  // A round where nothing could be scored (scored: 0) is not a round of practice.
+  const [rounds, days] = await Promise.all([StudentRound.countDocuments({ email: e, scored: { $ne: 0 } }), StudentActivity.countDocuments({ email: e, totalSessions: { $gt: 0 } })])
   return { rounds, days }
 }
 
@@ -343,13 +344,14 @@ async function learnedDays(email, from, to) {
   const StudentActivity = require('../../models/StudentActivity')
   const e = lower(email)
   const [days, acts] = await Promise.all([
-    LearnerDay.find({ email: e, date: { $gte: from, $lte: to } }).select('date answered sessions minutes').lean(),
+    LearnerDay.find({ email: e, date: { $gte: from, $lte: to } }).select('date answered sessions minutes unheardMinutes').lean(),
     StudentActivity.find({ email: e, date: { $gte: new Date(`${from}T00:00:00Z`), $lte: new Date(`${to}T00:00:00Z`) } })
-      .select('date totalSessions totalMinutes totalXP').lean(),
+      .select('date totalSessions totalMinutes totalXP unheardMinutes').lean(),
   ])
   const out = new Set()
-  for (const d of days) if ((d.answered || 0) > 0 || (d.sessions || 0) > 0 || (d.minutes || 0) > 0) out.add(d.date)
-  for (const a of acts) if ((a.totalSessions || 0) > 0 || (a.totalMinutes || 0) > 0 || (a.totalXP || 0) > 0) out.add(new Date(a.date).toISOString().slice(0, 10))
+  // Minutes spent only on questions the microphone could not hear are time, not a learned day.
+  for (const d of days) if ((d.answered || 0) > 0 || (d.sessions || 0) > 0 || (d.minutes || 0) - (d.unheardMinutes || 0) > 1e-6) out.add(d.date)
+  for (const a of acts) if (StudentActivity.learnedOn(a)) out.add(new Date(a.date).toISOString().slice(0, 10))
   return out
 }
 

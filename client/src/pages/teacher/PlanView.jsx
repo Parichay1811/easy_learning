@@ -22,8 +22,8 @@ function Upgrade({ w }) {
       </ul>
       <div><Button icon={FaRocket} onClick={() => setOpen(true)}>{t("teacher.plan.upgrade", { defaultValue: "Upgrade to {{plan}}", plan: w.upgrade.label })}</Button></div>
       {open && (
-        <Modal title={t("teacher.plan.soonTitle", { defaultValue: "Online payment is coming soon" })} onClose={() => setOpen(false)}>
-          <p>{t("teacher.plan.soonText", { defaultValue: "We are setting up card payments. Until then, write to us and we will switch your workspace to {{plan}} by hand. Nothing you have made will change.", plan: w.upgrade.label })}</p>
+        <Modal title={t("teacher.plan.payTitle", { defaultValue: "Online payment is coming soon" })} onClose={() => setOpen(false)}>
+          <p>{t("teacher.plan.payText", { defaultValue: "We are setting up card payments. Until then, write to us and we will switch your workspace to {{plan}} by hand. Nothing you have made will change.", plan: w.upgrade.label })}</p>
           <div className={s.row} style={{ justifyContent: "flex-end" }}>
             <Button variant="ghost" onClick={() => setOpen(false)}>{t("teacher.close", { defaultValue: "Close" })}</Button>
             <Button to="/contact-us">{t("teacher.plan.contact", { defaultValue: "Contact us" })}</Button>

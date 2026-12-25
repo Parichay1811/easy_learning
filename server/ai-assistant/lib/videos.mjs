@@ -3,7 +3,7 @@
 // Results are cached on disk for a week: one search per topic, not per
 // student. Shorts, live streams and very long videos are left out.
 import path from 'node:path';
-import { readJson, writeWhole } from './files.mjs';
+import { readJson, writeWhole, keyFor } from './files.mjs';
 
 const WEEK = 7 * 24 * 3600 * 1000;
 
@@ -19,7 +19,7 @@ export function createVideos({ dataDir, limit = 3, log = () => {} } = {}) {
   async function search(topic) {
     const q = String(topic || '').replace(/[^\p{L}\p{N} '’,-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
     if (q.length < 3) return [];
-    const key = q.toLowerCase();
+    const key = keyFor(q.toLowerCase());
     const hit = cache[key];
     if (hit && Date.now() - hit.at < WEEK) return hit.videos;
     // One search at a time, so a busy class does not hammer YouTube.

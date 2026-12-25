@@ -82,14 +82,15 @@ jobs.register('dataRights.due', {
   },
 })
 
-// Daily: erase learners whose approved deletion passed its 30-day grace period (FND-071).
+// Daily: erase everyone (learners, grown-ups, organisations) whose approved deletion passed its
+// 30-day grace period (FND-071, CMP-001). A request is only marked done when nothing is left.
 jobs.register('dataRights.erase', {
-  description: 'Erases learners whose approved deletion request is past its 30-day grace period.',
+  description: 'Erases learners, grown-ups and organisations whose approved deletion request is past its 30-day grace period.',
   everyMs: 24 * 3600_000,
   run: async () => {
     const { audit } = require('../utils/audit')
     const done = await require('./dataRights').runDueDeletions()
-    for (const d of done) await audit({ actor: { role: 'system', id: 'jobs' } }, 'learner.erase', { targetType: 'data_request', targetId: String(d.id), meta: d.counts })
+    for (const d of done) await audit({ actor: { role: 'system', id: 'jobs' } }, `${d.type}.erase`, { targetType: 'data_request', targetId: String(d.id), meta: d.counts })
     return { erased: done.length }
   },
 })

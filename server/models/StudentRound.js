@@ -10,6 +10,9 @@ const studentRoundSchema = new mongoose.Schema({
   bonusStars:  { type: Number, default: 0 },      // warrior speed bonus
   totalStars:  { type: Number, default: 0 },      // stars + bonusStars
   passed:      { type: Boolean, default: null },  // warrior only: stars >= 6
+  // What the round's score was out of (newer clients). 0: nothing could be scored (every item
+  // skipped because the microphone heard nothing): time spent, not a round of learning.
+  scored:      { type: Number, default: null },
   completedAt: { type: Date, default: Date.now },
 })
 

@@ -8,7 +8,7 @@ import { startMic } from "./mic.js";
 import { answerPlan } from "./shared/solvers.js";
 import { isEcho } from "./shared/echo.js";
 import { questionPlan, resultPlan } from "./shared/test.js";
-import { GREETING, FILLERS, NOT_HEARD, GO_AHEAD } from "./shared/lines.js";
+import { FILLERS } from "./shared/lines.js";
 import { createOrb } from "./orb.js";
 import { createScene } from "./scene.js";
 import { createHaptics } from "./haptics.js";
@@ -17,6 +17,20 @@ import { createLessonMemory } from "./lesson-memory.js";
 import { createTopicPicker } from "./topic-picker.js";
 import { createNotesStore, topicKey, lessonOf } from "./notes-store.js";
 import { createNotesPanel } from "./notes-panel.js";
+import { t, langOf, currentLang, subjectName, loadLang, detectLang, applyDom, setText, markLang, onChange } from "./i18n.js";
+
+// The site's language, before anything is shown: the page's words, the
+// teacher's fixed lines and the subject names follow it; the lessons are in
+// English (i18n.js). The page around this one passes it as ?lang=, and says
+// when it changes (learnigo:lang, below).
+let storedLang = null;
+try {
+  storedLang = localStorage.getItem("i18nextLng");
+} catch {
+  /* storage blocked: ?lang= or English */
+}
+await loadLang(detectLang({ search: location.search, stored: storedLang }));
+applyDom();
 
 const $ = (id) => document.getElementById(id);
 const els = {
@@ -42,13 +56,15 @@ const els = {
   topicStatus: $("pk-status"),
   notes: $("notes"),
 };
+// What the bar says in each mode (keys of i18n/en.json; typedOnly and a
+// blocked microphone change some of them).
 const STATUS = {
-  off: "Press Start, then allow the microphone",
-  idle: "Listening: ask me anything",
-  hearing: "I hear you…",
-  thinking: "Thinking…",
-  teaching: "Teaching: just talk to interrupt",
-  paused: "Paused: I’m listening",
+  off: "status.off",
+  idle: "status.idle",
+  hearing: "status.hearing",
+  thinking: "status.thinking",
+  teaching: "status.teaching",
+  paused: "status.paused",
 };
 const FILLER_KINDS = new Set(["solve", "explain", "faq", "quiz", "miss"]);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -99,6 +115,9 @@ const board = new Board(els.board, {
     if (mode === "teaching") interrupt();
     const focus = focusChips.get(text);
     if (focus) return openFocus(focus);
+    // A lesson's title offered to tap (the line for a question in another language): that lesson.
+    const lessonId = topicChips.get(text);
+    if (lessonId) return openTopic(lessonId, text);
     ask(text);
   },
 });
@@ -113,9 +132,10 @@ function feel(sfx) {
   if (SFX_FEEL[sfx]) haptics.fire(SFX_FEEL[sfx]);
 }
 els.haptic.setAttribute("aria-pressed", String(haptics.on));
-els.haptic.title = haptics.supported
-  ? "Haptics: a light touch when the teacher responds"
-  : "Haptics: this device shows a visual pulse instead";
+const hapticTitle = () => {
+  els.haptic.title = t(haptics.supported ? "controls.hapticsTitle" : "controls.hapticsVisual");
+};
+hapticTitle();
 els.haptic.addEventListener("click", () => {
   const on = haptics.toggle();
   els.haptic.setAttribute("aria-pressed", String(on));
@@ -174,14 +194,7 @@ window.teacher = {
 // While an answer is on its way (the question sent, or only the quick "let me
 // think" said so far) the board shows the teacher sketching an idea, with a
 // line about what she is doing. It appears only if the wait lasts a moment.
-const THINKING_LINES = [
-  "Thinking about your question…",
-  "Finding the best way to explain it…",
-  "Picking a good example…",
-  "Getting the board ready…",
-  "Drawing a picture for you…",
-  "Almost there…",
-];
+const THINKING_LINES = ["thinking.1", "thinking.2", "thinking.3", "thinking.4", "thinking.5", "thinking.6"];
 const thinkingLine = $("thinkingLine");
 const holoEl = document.querySelector(".holo");
 let thinkingOn = false;
@@ -198,13 +211,13 @@ function showThinking(on) {
   }
   thinkingShow = setTimeout(() => {
     let i = 0;
-    thinkingLine.textContent = THINKING_LINES[0];
+    setText(thinkingLine, THINKING_LINES[0]);
     holoEl.classList.add("is-thinking");
     thinkingTurn = setInterval(() => {
       if (i >= THINKING_LINES.length - 1) return clearInterval(thinkingTurn);
       thinkingLine.classList.add("fading");
       setTimeout(() => {
-        thinkingLine.textContent = THINKING_LINES[++i];
+        setText(thinkingLine, THINKING_LINES[++i]);
         thinkingLine.classList.remove("fading");
       }, 300);
     }, 2600);
@@ -226,11 +239,10 @@ function setMode(m) {
     else if (m === "thinking") haptics.fire("think");
     else if (m === "teaching" && prev !== "paused") haptics.fire("speak");
   }
-  els.status.textContent =
-    m === "idle" && mic?.muted ? "Mic off: type your question" : STATUS[m];
+  setText(els.status, m === "idle" && mic?.muted ? "status.micOff" : STATUS[m]);
   // The question bar shows it too, as its placeholder ("Ready: type a question");
   // on a phone the bar is too short for that, and simply invites a question.
-  els.input.placeholder = PHONE.matches ? "Ask a question…" : els.status.textContent;
+  els.input.placeholder = PHONE.matches ? t("ask.placeholderPhone") : els.status.textContent;
   if (!mic) return;
   // The bar for an interruption stays high a moment after the teacher stops,
   // while the room still echoes the last words.
@@ -274,12 +286,14 @@ function showSource(source) {
   els.source.hidden = !source?.url;
   if (!source?.url) return els.source.removeAttribute("href");
   els.source.href = source.url;
-  els.source.textContent = `${source.site || "Source"}${licence ? ` · ${licence}` : ""}`;
-  els.source.title = `Read “${source.title || source.site}” on ${source.site || "its site"}`;
+  els.source.textContent = `${source.site || t("source.default")}${licence ? ` · ${licence}` : ""}`;
+  els.source.title = t("source.read", { title: source.title || source.site, site: source.site || t("source.itsSite") });
 }
 
+const topicChips = new Map(); // a chip's label -> the lesson it opens (plan.open)
 function teach(plan) {
   if (plan.next?.length) followUps = plan.next;
+  for (const [label, id] of Object.entries(plan.open || {})) if (typeof id === "string") topicChips.set(label, id);
   // A menu view ("Key Concepts") borrows the board: what the lesson was doing
   // is kept, for "Lesson Board" to pick up again (backToLesson).
   if (plan.menu) {
@@ -308,7 +322,7 @@ function teach(plan) {
   // Only "let me think" so far: the sketch stays up until the answer arrives.
   showThinking(plan.kind === "ack");
   run.audio = plan.steps.map((s) =>
-    voice.load(s.say, run.ctrl.signal).catch(() => null),
+    voice.load(s.say, run.ctrl.signal, langOfStep(plan, s)).catch(() => null),
   );
   startStep(run, 0);
   // An answer that arrives while the page is hidden waits, silent, until it is back.
@@ -348,7 +362,7 @@ function stepArrived(plan, step) {
   plan.steps.push(step);
   const r = run;
   if (r?.plan !== plan) return;
-  r.audio.push(voice.load(step.say, r.ctrl.signal).catch(() => null));
+  r.audio.push(voice.load(step.say, r.ctrl.signal, langOfStep(plan, step)).catch(() => null));
   if (r.waiting === plan.steps.length - 1) {
     r.waiting = null;
     startStep(r, plan.steps.length - 1);
@@ -395,7 +409,7 @@ function redrawLesson(ops) {
 let heldUpTo = 0; // answers to questions up to this askSeq wait while the board is borrowed
 function borrowBoard() {
   heldUpTo = askSeq;
-  memory.leave(run, { awaiting, sticky: els.sticky.hidden ? "" : els.sticky.textContent, source: shownSource });
+  memory.leave(run, { awaiting, sticky: els.sticky.hidden ? "" : stickyKey, source: shownSource });
 }
 // "Lesson Board" after a menu view or an earlier board: the lesson's board
 // comes back, and the lesson carries on from the sentence it had reached. An
@@ -415,8 +429,7 @@ function backToLesson() {
   redrawLesson(was.ops);
   setView("board");
   showBoardNav();
-  els.sticky.hidden = !was.sticky;
-  if (was.sticky) els.sticky.textContent = was.sticky;
+  showStickyKey(was.sticky || null);
   showSource(was.source);
   awaiting = was.awaiting;
   const old = was.run;
@@ -440,7 +453,7 @@ function backToLesson() {
     if (test && old.finished && old.plan.kind === "answer") nextQuestion();
     return;
   }
-  r.audio = r.plan.steps.map((st, k) => (k >= was.i ? voice.load(st.say, r.ctrl.signal).catch(() => null) : null));
+  r.audio = r.plan.steps.map((st, k) => (k >= was.i ? voice.load(st.say, r.ctrl.signal, langOfStep(r.plan, st)).catch(() => null) : null));
   startStep(r, was.i, { redraw: false });
 }
 
@@ -454,11 +467,11 @@ function showBoardNav() {
   // Only on the lesson's board (not over Key Concepts or an activity), once there is more than one.
   boardNav.el.hidden = !(n > 1 && (view === "board" || view === "history"));
   if (boardNav.el.hidden) return;
-  boardNav.pos.textContent = `Board ${at + 1} of ${n}`;
+  setText(boardNav.pos, "board.pos", { n: at + 1, total: n });
   boardNav.prev.disabled = at <= 0;
   boardNav.next.disabled = view !== "history";
-  boardNav.next.title = memory.held ? "Your new answer is ready" : "A later board";
-  boardNav.next.setAttribute("aria-label", memory.held ? "Next board: your new answer is ready" : "Next board");
+  boardNav.next.title = t(memory.held ? "board.nextReadyTitle" : "board.nextTitle");
+  boardNav.next.setAttribute("aria-label", t(memory.held ? "board.nextReadyLabel" : "board.nextLabel"));
 }
 function stepBoards(by) {
   if (!ctx) return;
@@ -468,7 +481,7 @@ function stepBoards(by) {
   // The newest board is the lesson's own: it comes back and carries on.
   if (to === n - 1) {
     backToLesson();
-    els.status.textContent = `Board ${n} of ${n}`;
+    setText(els.status, "board.pos", { n, total: n });
   } else lookBack(to);
   // The button pressed may be disabled now (the first board, the newest): the other one keeps the focus.
   const focused = boardNav.el.contains(document.activeElement);
@@ -488,14 +501,12 @@ function lookBack(i) {
   redrawLesson(b.ops);
   // Its answer options are only to look at: the keys and taps answer the question of now.
   awaiting = null;
-  const label = STICKY[b.kind];
-  els.sticky.hidden = !label;
-  if (label) els.sticky.textContent = label;
+  showSticky(b.kind);
   showSource(b.source);
   setView("history");
   showBoardNav();
   setMode("idle");
-  els.status.textContent = `Board ${i + 1} of ${memory.count}${b.title ? `: ${b.title}` : ""}`;
+  setText(els.status, b.title ? "board.posTitled" : "board.pos", { n: i + 1, total: memory.count, title: b.title });
 }
 boardNav.prev.addEventListener("click", () => stepBoards(-1));
 boardNav.next.addEventListener("click", () => stepBoards(1));
@@ -507,8 +518,8 @@ function markNewAnswer(on) {
   row.classList.toggle("has-new", on);
   boardNav.next.classList.toggle("has-new", on);
   if (on) {
-    row.setAttribute("aria-label", "Lesson Board: your new answer is ready");
-    els.status.textContent = "Your answer is ready: press Lesson Board to see it.";
+    row.setAttribute("aria-label", t("menu.boardReady"));
+    setText(els.status, "board.answerReady");
   } else row.removeAttribute("aria-label");
   showBoardNav();
 }
@@ -562,23 +573,30 @@ async function startStep(r, i, { redraw = true } = {}) {
   sayFrom(r, 0);
 }
 
-// The browser's clearest English voice, for when the server has none: the
-// natural/neural ones first (Edge, newer Chrome, Safari), then the familiar
-// good ones, then any British or other English voice.
-let chosenVoice = null;
-function browserVoice() {
-  if (chosenVoice) return chosenVoice;
-  const all = speechSynthesis.getVoices().filter((v) => /^en[-_]/i.test(v.lang));
+// The language a sentence is in: the lessons are English; the teacher's fixed
+// lines are in the site's language when they have been translated (plan.lang,
+// or step.lang for one sentence).
+const langOfStep = (plan, step) => step?.lang || plan?.lang || "en";
+
+// The browser's clearest voice for a language, for when the server has none
+// (or none for that language): the natural/neural ones first (Edge, newer
+// Chrome, Safari), then the familiar good English ones, then any British or
+// other voice of the language. null when the browser has none for it.
+const chosenVoice = new Map();
+function browserVoice(lang = "en") {
+  if (chosenVoice.has(lang)) return chosenVoice.get(lang);
+  const all = speechSynthesis.getVoices().filter((v) => new RegExp(`^${lang}([-_]|$)`, "i").test(v.lang));
   const rank = (v) =>
     /natural|neural|premium|enhanced/i.test(v.name) ? 0
       : /google uk english female|google us english|samantha|serena|martha|daniel|karen|moira|aria|jenny|libby|sonia/i.test(v.name) ? 1
         : /^en[-_]gb/i.test(v.lang) ? 2
           : 3;
-  chosenVoice = all.sort((a, b) => rank(a) - rank(b))[0] || null;
-  return chosenVoice;
+  const best = all.sort((a, b) => rank(a) - rank(b))[0] || null;
+  if (speechSynthesis.getVoices().length) chosenVoice.set(lang, best); // not until the list has loaded
+  return best;
 }
 if ("speechSynthesis" in window)
-  speechSynthesis.addEventListener?.("voiceschanged", () => { chosenVoice = null; });
+  speechSynthesis.addEventListener?.("voiceschanged", () => chosenVoice.clear());
 
 // Says something short while the first sentence is still being made.
 async function filler(r) {
@@ -606,11 +624,16 @@ function sayFrom(r, offset) {
     }, 420); // a relaxed breath between sentences
   if (r.buffer) voice.play(r.buffer, offset, done);
   else {
-    const u = new SpeechSynthesisUtterance(r.plan.steps[r.i].say);
-    const v = browserVoice();
+    const step = r.plan.steps[r.i];
+    const lang = langOfStep(r.plan, step);
+    const u = new SpeechSynthesisUtterance(step.say);
+    const v = browserVoice(lang);
     if (v) u.voice = v;
-    u.lang = v?.lang || "en-GB";
+    u.lang = v?.lang || (lang === "en" ? "en-GB" : lang);
     u.rate = voice.speed * 0.92; // relaxed, like the server voice
+    // A line in another language with no voice for it in this browser is
+    // shown, not read in an English voice: it waits as long as it would take.
+    const mute = lang !== "en" && !v && speechSynthesis.getVoices().length > 0;
     // The lesson never waits on the browser's voice: if it fails, or never
     // says it has finished (some browsers have no voices), carry on after
     // about as long as the sentence would take to say.
@@ -622,11 +645,11 @@ function sayFrom(r, offset) {
       clearTimeout(guard);
       done();
     };
-    const words = r.plan.steps[r.i].say.split(/\s+/).length;
+    const words = step.say.split(/\s+/).length;
     const guard = setTimeout(next, (words / 2.3 / voice.speed + 2) * 1000);
     u.onend = next;
     u.onerror = next;
-    speechSynthesis.speak(u);
+    if (!mute) speechSynthesis.speak(u);
   }
 }
 
@@ -717,7 +740,7 @@ function resume() {
 
 function repeatStep() {
   const r = run;
-  if (!r || r.dead || r.i == null || !r.plan.steps[r.i]) return say(GO_AHEAD);
+  if (!r || r.dead || r.i == null || !r.plan.steps[r.i]) return sayLine("line.goAhead");
   voice.stop();
   r.paused = false;
   r.finished = false;
@@ -730,16 +753,20 @@ function repeatStep() {
   sayFrom(r, 0);
 }
 
-const say = (text) => teach({ kind: "say", steps: [{ say: text, draw: [] }] });
+// One of the teacher's fixed lines (i18n/en.json "line.*", "off.*"), in the
+// site's language when it has been translated, said in that language's voice.
+const sayLine = (key) => teach({ kind: "say", lang: langOf(key), steps: [{ say: t(key), draw: [] }] });
 
+// stop: the server's line when it sent one ("Okay, I'll wait…"), else a plain "Okay."
 function control(action, text) {
   history.push(`control:${action}`);
   const r = run;
+  const stopped = text ? "line.stopped" : "line.okay";
   if (test && action === "stop") {
     // stop the test: the score so far
     const result = resultPlan(test, test.results);
     test = null;
-    return result.total ? teach(result) : say(text || "Okay.");
+    return result.total ? teach(result) : sayLine(stopped);
   }
   if (test && action === "next" && awaiting) {
     // skip this question
@@ -758,12 +785,12 @@ function control(action, text) {
     }
     voice.stop();
     board.playing = true;
-    return say(text || "Okay.");
+    return sayLine(stopped);
   }
-  if (action === "resume") return r?.paused ? resume() : say(GO_AHEAD);
+  if (action === "resume") return r?.paused ? resume() : sayLine("line.goAhead");
   if (action === "repeat") return repeatStep();
   if (action === "next") {
-    if (!r || r.finished) return say(GO_AHEAD);
+    if (!r || r.finished) return sayLine("line.goAhead");
     voice.stop();
     r.paused = false;
     board.playing = true;
@@ -777,14 +804,9 @@ function control(action, text) {
           Math.max(0.7, voice.speed + (action === "slower" ? -0.15 : 0.15)),
         ) * 100,
       ) / 100;
-    if (!r || r.finished)
-      return say(
-        action === "slower"
-          ? "Okay, I will talk slower."
-          : "Okay, a bit faster.",
-      );
+    if (!r || r.finished) return sayLine(action === "slower" ? "line.slower" : "line.faster");
     r.audio = r.plan.steps.map((s, k) =>
-      k >= r.i ? voice.load(s.say, r.ctrl.signal).catch(() => null) : null,
+      k >= r.i ? voice.load(s.say, r.ctrl.signal, langOfStep(r.plan, s)).catch(() => null) : null,
     );
     voice.stop();
     r.paused = false;
@@ -855,6 +877,9 @@ async function ask(text, seq = ++askSeq, open = null) {
       headers: { "Content-Type": "application/json", ...signedIn() },
       body: JSON.stringify({
         text,
+        // The site's language: a question the lessons cannot answer gets a
+        // kind line in it, with topics to tap (lib/language.mjs).
+        lang: currentLang(),
         context: {
           ...context,
           awaiting,
@@ -873,7 +898,7 @@ async function ask(text, seq = ++askSeq, open = null) {
     if (!res.ok || !res.body) throw new Error(`ask ${res.status}`);
   } catch {
     if (waitingFor === seq) waitingFor = 0;
-    if (seq === askSeq && !waits()) say(NOT_HEARD);
+    if (seq === askSeq && !waits()) sayLine("line.notHeard");
     return;
   }
   let plan = null;
@@ -942,7 +967,7 @@ async function ask(text, seq = ++askSeq, open = null) {
   // A stream that ended early (the server failed, the network dropped) must
   // not leave the teacher thinking for ever or waiting for a next sentence.
   if (!plan) {
-    if (!waits()) say(NOT_HEARD);
+    if (!waits()) sayLine("line.notHeard");
     return;
   }
   if (plan.streaming) streamEnded(plan);
@@ -1007,7 +1032,7 @@ async function begin() {
   } catch {
     // The microphone is blocked: questions are typed, and the bar says why.
     typedOnly();
-    STATUS.idle = STATUS.hearing = "Microphone blocked: type a question";
+    STATUS.idle = STATUS.hearing = "status.micBlocked";
     setMode(mode);
   }
   FILLERS.forEach((f) => voice.load(f).catch(() => {}));
@@ -1023,22 +1048,19 @@ async function begin() {
     teach(personal);
     return true;
   }
+  // The hello in the site's language; the example questions are the lessons' own (English).
+  const hello = serverHearing ? "greet.say" : "greet.sayTyped";
   teach({
     kind: "greet",
-    title: "Hello!",
+    title: t("greet.title"),
+    lang: langOf(hello),
     steps: [
       {
-        say: serverHearing ? GREETING : GREETING_TYPED,
+        say: t(hello),
         draw: [
           { op: "clear" },
-          { op: "title", text: "Ask me anything" },
-          {
-            op: "text",
-            text: serverHearing
-              ? "Say or type a question. Talk any time to interrupt me."
-              : "Type a question, or a topic and pick it from the list.",
-            at: "Ask",
-          },
+          { op: "title", text: t("greet.board") },
+          { op: "text", text: t(serverHearing ? "greet.hint" : "greet.hintTyped"), at: "Ask" },
           { op: "chips", items: examples, at: "topic" },
         ],
       },
@@ -1046,9 +1068,6 @@ async function begin() {
   });
   return true;
 }
-
-const GREETING_TYPED =
-  "Hi, I'm your Learnigo teacher. I am a computer program, not a person. Type any question, or start typing a topic and pick it from the list. Type test me for some questions.";
 
 // ── The learner, when signed in on the site ─────────────────────────────
 // The site's AI Teacher page (client/src/pages/AITeacher.jsx) sends a short
@@ -1071,20 +1090,25 @@ function companionGreeting() {
     focusChips.set(label, f);
     return label;
   });
-  const tail = serverHearing ? "Tap one below, or ask me anything." : "Tap one below, or type any question.";
+  const tail = serverHearing ? "greet.tapOrAsk" : "greet.tapOrType";
   // Two short sentences: the hello is ready to say at once while the rest is made.
+  // The welcome names the learner's skills, in English like the lessons
+  // (companion.js); the invitation after it is in the site's language when
+  // translated, so it is a sentence of its own, in its own voice.
+  const own = langOf(tail) !== "en";
   return {
     kind: "greet",
     title: words.hello,
     steps: [
       { say: words.hello, draw: [{ op: "clear" }, { op: "title", text: words.hello }] },
       {
-        say: `${words.line} ${tail}`,
+        say: own ? words.line : `${words.line} ${t(tail)}`,
         draw: [
           { op: "text", text: words.line },
           { op: "chips", items: [...chips, ...examples].slice(0, 6) },
         ],
       },
+      ...(own ? [{ say: t(tail), lang: langOf(tail), draw: [] }] : []),
     ],
   };
 }
@@ -1136,6 +1160,11 @@ function personaliseHero() {
 
 window.addEventListener("message", (e) => {
   if (e.origin !== location.origin || e.source !== window.parent || window.parent === window) return;
+  // The site's language changed while the teacher is open: its words follow (relabel).
+  if (e.data?.type === "learnigo:lang") {
+    if (typeof e.data.lang === "string") loadLang(e.data.lang);
+    return;
+  }
   if (e.data?.type !== "learnigo:companion" || companion) return;
   companion = readCompanion(e.data.companion);
   // Already started: the usual hello was said, and nothing is said twice.
@@ -1156,10 +1185,17 @@ if (window.parent !== window) {
 // points and activity are kept for the menu's "Key Concepts" and
 // "Experiments / Activities"; a general answer's own sentences are its key points.
 const STICKY = {
-  explain: "Concept Explainer", faq: "Your Question", solve: "Worked Example", convert: "Worked Example",
-  chat: "Fact Finder", data: "Fact Finder", card: "Concept Explainer", test: "Practice", question: "Practice",
-  answer: "Practice", quiz: "Practice", miss: "Coming Soon",
+  explain: "sticky.concept", faq: "sticky.question", solve: "sticky.worked", convert: "sticky.worked",
+  chat: "sticky.facts", data: "sticky.facts", card: "sticky.concept", test: "sticky.practice", question: "sticky.practice",
+  answer: "sticky.practice", quiz: "sticky.practice", miss: "sticky.comingSoon",
 };
+let stickyKey = null; // the label on the board's sticky note now (a key of i18n/en.json)
+function showStickyKey(key) {
+  stickyKey = key || null;
+  els.sticky.hidden = !stickyKey;
+  if (stickyKey) setText(els.sticky, stickyKey);
+}
+const showSticky = (kind) => showStickyKey(STICKY[kind]);
 const SUBJECT_ICONS = [
   [/math/i, "➗"], [/physic|engineer|electric/i, "⚡"], [/chem/i, "🧪"], [/bio|body|health/i, "🌱"],
   [/space|astro/i, "🪐"], [/hist|ancient|war/i, "🏛️"], [/geo|world|earth/i, "🌍"], [/english|literat|languag|phonic|read/i, "📚"],
@@ -1169,12 +1205,10 @@ const SUBJECT_ICONS = [
 let lesson = null; // the /lesson card of the topic on the board
 let lessonFor = null;
 let keyPoints = []; // its takeaways, for "Key Concepts"
-const firstSentence = (t) => (String(t).match(/[^.!?]+[.!?]/) || [String(t)])[0].trim();
+const firstSentence = (text) => (String(text).match(/[^.!?]+[.!?]/) || [String(text)])[0].trim();
 
 function aroundTheBoard(plan) {
-  const label = STICKY[plan.kind];
-  els.sticky.hidden = !label;
-  if (label) els.sticky.textContent = label;
+  showSticky(plan.kind);
   if (["ack", "say", "talk", "greet", "unclear", "fragment", "control"].includes(plan.kind)) return;
   showSource(plan.source);
   const topic = plan.topic || plan.context?.topic;
@@ -1189,7 +1223,7 @@ function aroundTheBoard(plan) {
     lessonFor = null;
     lesson = { title: plan.title || "", related: [] };
     keyPoints = plan.steps.map((st) => firstSentence(st.say)).filter(Boolean).slice(0, 3);
-    showSubject(plan.source?.site || "AI Teacher", plan.title || "Your question", "");
+    showSubject(plan.source?.site || null, plan.title || null, "", "subject.yourQuestion");
     // It has no lesson of its own: no neighbours to offer, and notes filed under its title.
     picker.setRelated([]);
     notes.setTopic(topicKey(lesson), lesson.title);
@@ -1214,23 +1248,21 @@ function signedIn() {
   try { token ||= localStorage.getItem("parent_jwt") || localStorage.getItem("teacher_jwt") || localStorage.getItem("admin_jwt"); } catch { /* storage off */ }
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
-const OFF_LINES = {
-  sign_in: "Please sign in to use the AI Teacher. For children under 13, a grown-up switches it on first.",
-  no_grown_up: "A grown-up needs to switch on the AI Teacher for you. Ask them to link their Learnigo parent account to yours.",
-  grown_up: "The AI Teacher is switched off. A grown-up can switch it on for you in their Learnigo parent page.",
-};
+const OFF_LINES = { sign_in: "off.signIn", no_grown_up: "off.noGrownUp", grown_up: "off.grownUp" };
 let offReason = null;
 // A question the API refused: a kind line, never a half-started lesson.
 function switchedOff(reason = offReason || "grown_up") {
   showOff(reason);
-  if (voice) say(OFF_LINES[reason] || OFF_LINES.grown_up);
+  if (voice) sayLine(OFF_LINES[reason] || OFF_LINES.grown_up);
   else setMode("off");
 }
 function showOff(reason) {
   offReason = reason;
   const note = $("hero-off");
   if (note) {
-    note.textContent = OFF_LINES[reason] || OFF_LINES.grown_up;
+    // Its words follow the language if it changes (applyDom).
+    note.dataset.i18n = OFF_LINES[reason] || OFF_LINES.grown_up;
+    setText(note, note.dataset.i18n);
     note.hidden = false;
   }
   els.start.hidden = true;
@@ -1285,9 +1317,23 @@ async function loadLesson(id) {
   }
 }
 
-function showSubject(area, group, words) {
-  els.subjectArea.textContent = area || "AI Teacher";
-  els.subjectGroup.textContent = group || "Pick a topic";
+// The subject card: the lesson's subject (the site's name for it when it has
+// one, i18n.js), its group or title (the lesson's own, English), or the
+// page's words when there is no lesson. Kept, to be put in other words when
+// the language changes.
+let shownSubject = [null, null, ""];
+// noGroup: the words when there is no group or title ("Pick a topic").
+function showSubject(area, group, words, noGroup = "subject.pick") {
+  shownSubject = [area, group, words, noGroup];
+  if (area) {
+    const name = subjectName(area);
+    els.subjectArea.textContent = name;
+    markLang(els.subjectArea, name === area ? "en" : currentLang());
+  } else setText(els.subjectArea, "page.tag");
+  if (group) {
+    els.subjectGroup.textContent = group;
+    markLang(els.subjectGroup, "en");
+  } else setText(els.subjectGroup, noGroup);
   els.subjectGroup.title = group || ""; // the whole name, when a long one wraps or is cut
   els.subjectIcon.textContent = (SUBJECT_ICONS.find(([re]) => re.test(words || "")) || [null, "✨"])[1];
 }
@@ -1317,7 +1363,8 @@ function openTopic(id, title) {
 // A short lesson made here from the card: drawn on the board and said aloud.
 // It is a menu view (menu: "concepts" or "try"): it borrows the board, and
 // "Lesson Board" gives it back to the lesson (teach, backToLesson).
-function boardFrom(menu, title, rows) {
+// lang: what the rows are in (the lesson's own words are English).
+function boardFrom(menu, title, rows, lang = "en") {
   if (!rows.length) return false;
   start().then((started) => {
     if (!started) return;
@@ -1326,6 +1373,7 @@ function boardFrom(menu, title, rows) {
       kind: "say",
       menu,
       title,
+      lang,
       steps: [{ say: rows.join(" "), draw: [{ op: "clear" }, { op: "title", text: title }, { op: "bullets", items: rows }] }],
     });
     showBoard();
@@ -1365,23 +1413,24 @@ function setView(v) {
   lightMenu();
   showBoardNav();
 }
-// With nothing on the board yet, the board says how to start.
-const PICK_FIRST = "Type a question or pick a topic first.";
+// With nothing on the board yet, the board says how to start (in the site's
+// language); a lesson's key points and activity are its own words (English).
+const uiRows = (...keys) => [keys.map((k) => t(k)), keys.every((k) => langOf(k) !== "en") ? currentLang() : "en"];
 const MENU = {
   board: () => {
     if (ctx) backToLesson();
     showBoard();
   },
   concepts: () => {
-    if (lesson?.title && keyPoints.length) boardFrom("concepts", `Key concepts: ${lesson.title}`, keyPoints);
-    else boardFrom("concepts", "Key concepts", [PICK_FIRST, "Its key ideas will show here."]);
+    if (lesson?.title && keyPoints.length) boardFrom("concepts", t("menu.conceptsOf", { title: lesson.title }), keyPoints);
+    else boardFrom("concepts", t("menu.conceptsTitle"), ...uiRows("menu.pickFirst", "menu.conceptsHere"));
   },
   notes: () => notes.toggle(),
   try: () => {
-    const activity = lesson?.tryIt || (lesson?.practice ? `Try this: ${lesson.practice}` : "");
-    if (activity) boardFrom("try", "Try it yourself", [activity]);
-    else if (lesson?.title) boardFrom("try", "Try it yourself", ["No activity for this one yet.", "Say or type “test me” to practise it."]);
-    else boardFrom("try", "Try it yourself", [PICK_FIRST, "Something to try with it will show here."]);
+    const activity = lesson?.tryIt || (lesson?.practice ? t("menu.tryThis", { practice: lesson.practice }) : "");
+    if (activity) boardFrom("try", t("menu.tryTitle"), [activity]);
+    else if (lesson?.title) boardFrom("try", t("menu.tryTitle"), ...uiRows("menu.noActivity", "menu.sayTestMe"));
+    else boardFrom("try", t("menu.tryTitle"), ...uiRows("menu.pickFirst", "menu.tryHere"));
   },
   games: () => {
     (window.top || window).location.href = "/games";
@@ -1422,19 +1471,41 @@ function typedOnly() {
   serverHearing = false;
   els.mic.hidden = true;
   Object.assign(STATUS, {
-    off: "Press Start to begin",
-    idle: "Ready: type a question",
-    hearing: "Ready: type a question",
-    teaching: "Teaching: press Stop to interrupt",
-    paused: "Paused",
+    off: "status.start",
+    idle: "status.typedIdle",
+    hearing: "status.typedIdle",
+    teaching: "status.typedTeaching",
+    paused: "status.typedPaused",
   });
-  // The start screen, while it is still there.
-  const sub = $("hero-sub");
-  const tip = $("hero-tip");
-  if (sub) sub.textContent = "Type any question or topic. It draws, explains and tests you.";
-  if (tip) tip.textContent = "Pick a topic as you type, or tap an example";
+  // The start screen, while it is still there (its words follow the language: applyDom).
+  for (const [id, key] of [["hero-sub", "hero.subTyped"], ["hero-tip", "hero.tipTyped"]]) {
+    const node = $(id);
+    if (!node) continue;
+    node.dataset.i18n = key;
+    setText(node, key);
+  }
   setMode(mode);
 }
+
+// The site's language changed while the teacher is open (learnigo:lang): the
+// page's words, the bar, the subject card and the notes card are put in the
+// new words now; the picker's lists when they are next drawn. What the
+// teacher already said stays said.
+onChange(() => {
+  applyDom();
+  hapticTitle();
+  setMode(mode);
+  showSubject(...shownSubject);
+  if (stickyKey) setText(els.sticky, stickyKey);
+  if (shownSource) showSource(shownSource);
+  showBoardNav();
+  micLabel();
+  notes.relabel();
+});
+function micLabel() {
+  setText(els.mic.querySelector(".lbl"), mic?.muted ? "controls.micOff" : "controls.micOn");
+}
+micLabel();
 
 // Topic suggestions in the question box: as the student types, the lessons
 // whose titles match (GET /topics, titles only, cheap) appear under it; arrow
@@ -1462,16 +1533,23 @@ function showSuggest(topics, typed) {
     title
       .split(/(\s+)/)
       .map((w) => {
-        const n = Math.max(0, ...words.filter((t) => w.toLowerCase().startsWith(t)).map((t) => t.length));
+        const n = Math.max(0, ...words.filter((x) => w.toLowerCase().startsWith(x)).map((x) => x.length));
         return n ? `<b>${escapeHtml(w.slice(0, n))}</b>${escapeHtml(w.slice(n))}` : escapeHtml(w);
       })
       .join("");
   suggest.items = topics;
+  // The lessons' titles are English; their subjects have the site's names where it has them.
+  const en = currentLang() === "en" ? "" : ' lang="en"';
+  const areaOf = (topic) => {
+    const area = topic.area.split(":")[0].trim();
+    const name = subjectName(area);
+    return `<span class="sg-area"${name === area ? en : ""}>${escapeHtml(name)}</span>`;
+  };
   suggest.el.innerHTML = topics
     .map(
-      (t, i) =>
-        `<li id="suggest-${i}" role="option" aria-selected="false"><span class="sg-title">${bold(t.title)}</span>` +
-        (t.area ? `<span class="sg-area">${escapeHtml(t.area.split(":")[0])}</span>` : "") +
+      (topic, i) =>
+        `<li id="suggest-${i}" role="option" aria-selected="false"><span class="sg-title"${en}>${bold(topic.title)}</span>` +
+        (topic.area ? areaOf(topic) : "") +
         "</li>",
     )
     .join("");
@@ -1490,11 +1568,11 @@ async function fetchSuggest(typed) {
   }
 }
 async function pickSuggest(i) {
-  const t = suggest.items[i];
-  if (!t) return;
+  const topic = suggest.items[i];
+  if (!topic) return;
   hideSuggest();
   els.input.value = "";
-  openTopic(t.id, t.title);
+  openTopic(topic.id, topic.title);
 }
 els.input.addEventListener("input", () => {
   clearTimeout(suggest.timer);
@@ -1542,7 +1620,7 @@ els.mic.addEventListener("click", () => {
   if (!mic) return;
   mic.mute(!mic.muted);
   els.mic.setAttribute("aria-pressed", String(!mic.muted));
-  els.mic.querySelector(".lbl").textContent = mic.muted ? "Mic off" : "Mic on";
+  micLabel();
   setMode(mode);
 });
 // Stop also drops an answer still on its way, or one waiting for "Lesson Board".
@@ -1551,7 +1629,7 @@ const stopAll = () => {
   askSeq++;
   waitingFor = 0;
   if (memory.hold(null)) markNewAnswer(false);
-  control("stop", "Okay.");
+  control("stop"); // "Okay."
 };
 els.stop.addEventListener("click", stopAll);
 document.addEventListener("keydown", (e) => {
@@ -1605,4 +1683,5 @@ async function health() {
 }
 health();
 setMode("off");
+showSubject(...shownSubject);
 lightMenu();
