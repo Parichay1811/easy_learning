@@ -59,6 +59,7 @@ Family Plus option (decision in [README § 4](README.md#4-selling-it-plans-built
 
 ## P2. Home: the story first
 
+- *Simpler dashboard (Dec 2026):* five menu entries (Home, Learning, School, Messages, Family; the rest under "More", old `?tab=` links still work); Home is one sentence, three numbers and one next step (`homeSummary.js`), charts behind "See more details"; it shows which school added the parent (`schools` in `GET /children`).
 - [x] **PAR-010** Story card `P1` `Family` · needs FND-044, DSN-021
   - One sentence for the chosen range plus insight chips: 🎉 celebrate, 💡 info, 🎯 practise next, ⚠️ needs attention. Each chip opens the chart that proves it.
   - *Done: StoryCard from the shared overview story and insights; every chip opens the chart behind it.*

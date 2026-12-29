@@ -22,6 +22,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import * as FramerMotion from "framer-motion";
 import { useCalmMotion } from "../../utils/useCalmMotion";
+import { useLightDecor } from "../../utils/useLiteMode";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { FcGoogle } from "react-icons/fc";
@@ -65,6 +66,7 @@ export default function EntryShell({ role = "student", emblem: Emblem, title, ba
   const navigate = useNavigate();
   const location = useLocation();
   const reduce = useCalmMotion();
+  const light = useLightDecor();
   // How the visitor got here: the picture flew in ("morph"), through the classic
   // door of light ("door"), or straight to this address ("plain").
   const [arrival] = useState(() => {
@@ -82,7 +84,8 @@ export default function EntryShell({ role = "student", emblem: Emblem, title, ba
   const theme = ROLE_THEME[role] || ROLE_THEME.student;
   const picture = hasRolePicture(role);
 
-  useDepth(pageRef, !reduce);
+  // Not on a phone: its tilt sensor never rests, and each reading restyled the whole page.
+  useDepth(pageRef, !reduce && !light);
 
   // Straight to this address: the splash is up; play the entrance once it has gone.
   useEffect(() => {

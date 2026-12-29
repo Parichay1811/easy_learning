@@ -1,5 +1,5 @@
-// The "Play now" round (no account): five easy English questions bundled with the
-// site, so the round needs nothing from the server. Copied from the question bank
+// The "Play now" round (no account): easy questions in English, maths and science bundled
+// with the site (five a round, two rounds a subject; the rest are in moreQuestions.js), so the round needs nothing from the server. Copied from the question bank
 // (server/data/english_read.json and english_listen.json, the same ids), keeping
 // only what the question card uses. Level 0-1, for ages about 6 to 8.
 //
@@ -7,6 +7,8 @@
 // are not translated: an English reading or listening task is the exercise).
 // Two lines of praise were made to fit the card (the bank's "You found it in the
 // sentence." for a single word).
+
+import { MORE_QUESTIONS } from "./moreQuestions.js";
 
 const SECOND_TRY = "Let's do this one together - watch how it works.";
 
@@ -112,3 +114,20 @@ export const SAMPLE_QUESTIONS = Object.freeze([
     narration: { text: "There's a question for you on the card. Read it carefully, then tap the answer.", status: "authored" },
   },
 ].map((q) => Object.freeze({ ...q, subject: "english", lang: "en", audio_lang: "en" })));
+
+/** The subjects a "Play now" game can be about, in the site's usual order. */
+export const PLAY_SUBJECTS = Object.freeze(["english", "maths", "science"]);
+
+const own = (subject, list) => list.map((q) => Object.freeze({ ...q, subject, lang: "en", audio_lang: "en" }));
+const BY_SUBJECT = {
+  english: [...SAMPLE_QUESTIONS, ...own("english", MORE_QUESTIONS.english)],
+  maths: own("maths", MORE_QUESTIONS.maths),
+  science: own("science", MORE_QUESTIONS.science),
+};
+
+/** One round's five questions in a subject; `turn` 0, 1, 2… gives the next five, round and round. */
+export function questionsFor(subject = "english", turn = 0) {
+  const all = BY_SUBJECT[subject] || BY_SUBJECT.english;
+  const from = (turn % Math.floor(all.length / 5)) * 5;
+  return all.slice(from, from + 5);
+}

@@ -237,7 +237,7 @@ function PlayerCard({ me, jar, w, t, onEdit, say }) {
     try { await navigator.clipboard.writeText(me.code); setCopied(true); sfx.select(); setTimeout(() => setCopied(false), 1800); } catch { say(me.code); }
   };
   const share = async () => {
-    const text = t("together.card.shareText", { defaultValue: "Be my friend on Learnigo! My friend code is {{code}}.", code: me.code });
+    const text = t("together.card.shareText", { defaultValue: "Be my friend on Learnigo! My code is {{code}}.", code: me.code });
     try { if (navigator.share) await navigator.share({ text }); else await copy(); } catch { /* closed the share sheet */ }
   };
   return (
@@ -253,7 +253,7 @@ function PlayerCard({ me, jar, w, t, onEdit, say }) {
       {me.can.friends ? (
         <div className={s.code}>
           <span className={s.codeLabel}>{t("together.card.code", "My code")}</span>
-          <span className={s.codeHint}>{t("together.card.codeHint", "Share this code with your friend to play together")}</span>
+          <span className={s.codeHint}>({t("together.card.codeHint", "Share this code with your friend to play together")})</span>
           <span className={s.codeValue} aria-label={me.code.split("").join(" ")}>{me.code.split("").map((ch, i) => <span key={i} className={s.codeCh}>{ch}</span>)}</span>
           <span className={s.codeActions}>
             <button type="button" className={s.chip} onClick={copy} data-sound="none">{copied ? <FaCheck aria-hidden="true" /> : <FaCopy aria-hidden="true" />} {copied ? t("together.card.copied", "Copied") : t("together.card.copy", "Copy")}</button>

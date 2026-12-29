@@ -18,7 +18,7 @@ import { passDoor } from "../components/Entry/door";
 import { useDepth, tiltHandlers } from "../components/Entry/useDepth";
 import { afterSplash } from "../components/Entry/splashSignal";
 import { sfx, haptic } from "../utils/sounds";
-import { saveData } from "../utils/useLiteMode";
+import { saveData, useLightDecor } from "../utils/useLiteMode";
 import { PlayPage } from "../play/pages";
 import styles from "./RoleSelect.module.css";
 
@@ -62,6 +62,7 @@ const RoleSelect = () => {
   const location = useLocation();
   const { t } = useTranslation();
   const reduce = useCalmMotion();
+  const light = useLightDecor();
   const [first] = useState(() => !shownBefore);
   const [ready, setReady] = useState(() => shownBefore);
   const [chosen, setChosen] = useState(null);
@@ -83,7 +84,8 @@ const RoleSelect = () => {
     return () => clearTimeout(id);
   }, []);
 
-  useDepth(pageRef, !reduce);
+  // Not on a phone: its tilt sensor never rests, and each reading restyled the whole page.
+  useDepth(pageRef, !reduce && !light);
 
   useEffect(() => {
     if (shownBefore) return undefined;

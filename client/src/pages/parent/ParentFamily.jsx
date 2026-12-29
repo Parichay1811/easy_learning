@@ -1,27 +1,30 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { FaPlus, FaEnvelope, FaUserPlus, FaUserMinus } from "react-icons/fa";
-import { Button, EmptyState, Sheet, SubTabs, SubPanel, PanelHead, usePane, fmtDate, fmtDuration } from "../../components/dashboard";
+import { FaPlus, FaEnvelope, FaUserPlus, FaUserMinus, FaHeart, FaMedal, FaUserFriends, FaClock, FaShieldAlt } from "react-icons/fa";
+import { Button, EmptyState, Sheet, SubTabs, SubPanel, usePane, fmtDate, fmtDuration } from "../../components/dashboard";
 import { useLoad, avatarOf, STICKERS, sendChildRequest, childRequestFor } from "./parentApi";
 import { useLinks, RequestInbox } from "../../components/links";
 import AddChildSheet from "./AddChildSheet";
 import LoginCard from "./LoginCard";
 import AccountDeletion from "../../components/comms/AccountDeletion";
+import { BackLink, CardTitle, MoreList, SchoolLines, WaitingSchools } from "./parentBits";
 import s from "./parent.module.css";
 
 const STATUS = { verified: ["pillGood", "✓", "Linked"], pending: ["pillWait", "⏳", "Waiting to accept"], revoked: ["pillOff", "✕", "Removed"] };
 
 // Family (PAR-001, PAR-003, PAR-060..062), one sub-tab per task so each fits a screen:
-// Children (cards, add a child) · Requests (by email, invitations) · Grown-ups (co-guardians)
-// · Goal · Cheers · Badges. The last four are for the child picked in the top bar.
+// Children (cards, add a child) · Goal · Grown-ups (co-guardians) · More: Requests (by email,
+// invitations), Cheers, Badges, and the pages Friends and switches, Screen time and Privacy.
+// Everything but Children and Requests is for the child picked in the top bar.
 // Deep links: ?tab=family&add=1 opens "Add a child"; &edit=goal opens the Goal tab.
-const PANES = ["children", "requests", "grownups", "goal", "cheers", "badges"];
-export default function ParentFamily({ api, kids, child, invites, onChanged, onSelect, onSetup, go }) {
+const PANES = ["children", "more", "requests", "goal", "grownups", "cheers", "badges"];
+const IN_MORE = ["requests", "cheers", "badges"];
+export default function ParentFamily({ api, kids, child, schools, invites, onChanged, onSelect, onSetup, go }) {
   const { t } = useTranslation();
   const T = (k, d, o) => t(`parent.fam.${k}`, { defaultValue: d, ...o });
   const [params, setParams] = useSearchParams();
-  const [pane0, setPane] = usePane(child ? PANES : PANES.slice(0, 2));
+  const [pane0, setPane] = usePane(child ? PANES : PANES.slice(0, 3));
   // Home's "Change goal" links here with &edit=goal: open the goal tab (and keep Back working).
   const wantsGoal = params.get("edit") === "goal" && Boolean(child);
   const pane = wantsGoal ? "goal" : pane0;
@@ -96,19 +99,28 @@ export default function ParentFamily({ api, kids, child, invites, onChanged, onS
       <div className={s.pageHead}>
         <div>
           <h1>{T("title", "Family")}</h1>
-          <p className={s.famSub}>{T("sub", "Your children, the people who follow them, goals and cheers.")}</p>
         </div>
       </div>
-      <SubTabs label={T("tabs", "Family")} value={pane} onChange={setPane} actions={action}
+      <SubTabs label={T("tabs", "Family")} value={IN_MORE.includes(pane) ? "more" : pane} onChange={setPane} actions={action}
         tabs={[
           { id: "children", label: T("tab.children", "Children") },
-          { id: "requests", label: T("tab.requests", "Requests"), badge: waiting || undefined },
-          child && { id: "grownups", label: T("tab.grownups", "Grown-ups") },
           child && { id: "goal", label: T("tab.goal", "Goal") },
-          child && { id: "cheers", label: T("tab.cheers", "Cheers") },
-          child && { id: "badges", label: T("tab.badges", "Badges") },
+          child && { id: "grownups", label: T("tab.grownups", "Grown-ups") },
+          { id: "more", label: t("parent.more.tab", { defaultValue: "More" }), badge: waiting || undefined },
         ]} />
+      {IN_MORE.includes(pane) && <BackLink onClick={() => setPane("more")}>{t("parent.more.tab", { defaultValue: "More" })}</BackLink>}
       {notice && <p className={s.notice} role="status">{notice}</p>}
+
+      <SubPanel id="more" value={pane}>
+        <MoreList items={[
+          { key: "requests", icon: FaEnvelope, title: T("tab.requests", "Requests"), text: t("parent.more.requests", { defaultValue: "Who asked to connect, and who you asked" }), badge: waiting, onClick: () => setPane("requests") },
+          child && { key: "cheers", icon: FaHeart, title: T("tab.cheers", "Cheers"), text: t("parent.more.cheers", { defaultValue: "Send {{name}} a sticker and a kind word", name: first }), onClick: () => setPane("cheers") },
+          child && { key: "activity", icon: FaClock, title: t("parent.act.tab.time", { defaultValue: "Screen time" }), text: t("parent.more.activity", { defaultValue: "Time used, daily limit and quiet hours" }), onClick: () => go("activity") },
+          child && { key: "together", icon: FaUserFriends, title: t("parent.more.togetherT", { defaultValue: "Friends and permissions" }), text: t("parent.more.together", { defaultValue: "Friends, teams, and what {{name}} can use", name: first }), onClick: () => go("together") },
+          child && { key: "badges", icon: FaMedal, title: T("tab.badges", "Badges"), text: t("parent.more.badges", { defaultValue: "Badges and big moments" }), onClick: () => setPane("badges") },
+          child && { key: "privacy", icon: FaShieldAlt, title: t("parent.nav.privacy", { defaultValue: "Privacy" }), text: t("parent.more.privacy", { defaultValue: "Your child's data: see, download or delete" }), onClick: () => go("privacy") },
+        ]} />
+      </SubPanel>
 
       <SubPanel id="children" value={pane}>
         {waiting > 0 && (
@@ -118,6 +130,7 @@ export default function ParentFamily({ api, kids, child, invites, onChanged, onS
             <Button size="sm" variant="soft" onClick={() => setPane("requests")}>{T("seeRequests", "See requests")}</Button>
           </div>
         )}
+        <WaitingSchools schools={schools} />
         {kids.length === 0 ? (
           <div className={s.card}>
             <EmptyState icon="👨‍👩‍👧" title={T("emptyT", "Add your first child")} text={T("emptyD", "Create an account for a young child in a minute, or link a child who already learns on Learnigo.")} actionLabel={T("add", "Add a child")} onAction={() => openAdd()} />
@@ -126,7 +139,7 @@ export default function ParentFamily({ api, kids, child, invites, onChanged, onS
           <div className={s.kids}>
             {kids.map((c) => {
               const req = childRequestFor(links.data?.outgoing, c);
-              return <KidCard key={c._id} api={api} c={c} T={T} selected={child?._id === c._id} request={req}
+              return <KidCard key={c._id} api={api} c={c} T={T} selected={child?._id === c._id} request={req} schools={schools}
                 onOpen={() => { onSelect(c._id); go("home", { child: c._id }); }} onCode={() => setCodeFor(c)} onRemove={() => remove(c)}
                 onCard={() => newCard(c)} onSetup={() => onSetup(c)} onResend={() => resend(c)} onCancelRequest={() => cancelRequest(c, req)} />;
             })}
@@ -170,20 +183,14 @@ export default function ParentFamily({ api, kids, child, invites, onChanged, onS
           </SubPanel>
 
           <SubPanel id="goal" value={pane}>
-            <PanelHead className={s.famHead} title={T("forChild", "For {{name}}", { name: child.name })}
-              text={T("goalHelp", "A small weekly goal helps a habit grow. {{name}} sees it on their home screen.", { name: first })} />
             <div className={s.famNarrow}><GoalEditor key={`g${child._id}`} api={api} child={child} onChanged={onChanged} focus={wantsGoal} /></div>
           </SubPanel>
 
           <SubPanel id="cheers" value={pane}>
-            <PanelHead className={s.famHead} title={T("forChild", "For {{name}}", { name: child.name })}
-              text={T("cheersHelp", "A sticker and a kind word. {{name}} sees it next time they open Learnigo.", { name: first })} />
             <div className={s.famNarrow}><Cheers key={`c${child._id}`} api={api} child={child} /></div>
           </SubPanel>
 
           <SubPanel id="badges" value={pane}>
-            <PanelHead className={s.famHead} title={T("forChild", "For {{name}}", { name: child.name })}
-              text={T("badgesHelp", "Badges and milestones {{name}} has reached so far.", { name: first })} />
             <Achievements key={`a${child._id}`} api={api} child={child} />
           </SubPanel>
         </>
@@ -203,7 +210,7 @@ export default function ParentFamily({ api, kids, child, invites, onChanged, onS
   );
 }
 
-function KidCard({ api, c, T, selected, request, onOpen, onCode, onRemove, onCard, onSetup, onResend, onCancelRequest }) {
+function KidCard({ api, c, T, selected, request, schools, onOpen, onCode, onRemove, onCard, onSetup, onResend, onCancelRequest }) {
   const verified = c.linkStatus === "verified";
   const g = useLoad(api.get, verified ? `/children/${c._id}/goal` : null);
   const [cls, icon, word] = STATUS[c.linkStatus] || STATUS.pending;
@@ -220,6 +227,7 @@ function KidCard({ api, c, T, selected, request, onOpen, onCode, onRemove, onCar
           {c.managedLearnerId && <span className={s.pill} style={{ marginLeft: 6 }}>{T("managed", "Child account")}</span>}
         </div>
       </div>
+      {verified && <SchoolLines schools={schools} childId={c._id} />}
       {verified && (
         <div className={s.kidStats}>
           <span><strong>{p ? fmtDuration(p.minutes) : "—"}</strong> {T("thisWeek", "this week")}</span>
@@ -227,6 +235,7 @@ function KidCard({ api, c, T, selected, request, onOpen, onCode, onRemove, onCar
           <span>{T("age", "Age {{n}}", { n: c.age })}{c.grade ? ` · ${c.grade}` : ""}</span>
         </div>
       )}
+      {c.linkStatus === "revoked" && c.revokedBy === "school" && <p className={`${s.muted} ${s.small}`} style={{ margin: 0 }}>{T("schoolRemoved", "The school took you off {{name}}'s list. Please ask the school if this is a mistake.", { name: c.name.split(" ")[0] })}</p>}
       {!verified && c.linkStatus !== "revoked" && (
         <p className={`${s.muted} ${s.small}`} style={{ margin: 0 }}>
           {waiting
@@ -294,7 +303,7 @@ function GoalEditor({ api, child, onChanged, focus }) {
   };
   return (
     <form ref={ref} className={s.card} onSubmit={save} aria-labelledby="goal-ed-h">
-      <div className={s.cardHead}><h2 id="goal-ed-h">{T("title", "Weekly goal and reward")}</h2></div>
+      <div className={s.cardHead}><CardTitle id="goal-ed-h" info={t("parent.fam.goalHelp", { defaultValue: "A small weekly goal helps a habit grow. {{name}} sees it on their home screen.", name: child.name.split(" ")[0] })}>{T("titleFor", "Weekly goal for {{name}}", { name: child.name.split(" ")[0] })}</CardTitle></div>
       <div className={`${s.formGrid} ${s.goalGrid}`}>
         <label className={s.field}>{T("minutes", "Minutes a day")}
           <select className={s.select} value={form.minutesPerDay} onChange={(e) => setForm({ ...form, minutesPerDay: e.target.value })}>
@@ -365,7 +374,7 @@ function Cheers({ api, child }) {
 
   return (
     <form className={s.card} onSubmit={send} aria-labelledby="cheer-h">
-      <div className={s.cardHead}><h2 id="cheer-h">{T("title", "Send a cheer")}</h2></div>
+      <div className={s.cardHead}><CardTitle id="cheer-h" info={t("parent.fam.cheersHelp", { defaultValue: "A sticker and a kind word. {{name}} sees it next time they open Learnigo.", name: child.name.split(" ")[0] })}>{T("titleFor", "Send {{name}} a cheer", { name: child.name.split(" ")[0] })}</CardTitle></div>
       <div className={s.stickers} role="group" aria-label={T("sticker", "Sticker")}>
         {Object.entries(STICKERS).map(([k, e]) => <button key={k} type="button" className={s.choice} aria-pressed={sticker === k} aria-label={k} onClick={() => setSticker(k)}>{e}</button>)}
       </div>
@@ -427,8 +436,7 @@ function Guardians({ api, child, g, inviting, onCloseInvite }) {
 
   return (
     <section className={s.card} aria-labelledby="guard-h">
-      <div className={s.cardHead}><h2 id="guard-h">{T("title", "Who follows {{name}}", { name: first })}</h2></div>
-      <p className={`${s.muted} ${s.small}`} style={{ margin: "0 0 4px" }}>{T("help", "Grown-ups who can see {{name}}'s learning. Invite a partner, grandparent or carer to follow along too.", { name: first })}</p>
+      <div className={s.cardHead}><CardTitle id="guard-h" info={T("help", "Grown-ups who can see {{name}}'s learning. Invite a partner, grandparent or carer to follow along too.", { name: first })}>{T("title", "Who follows {{name}}", { name: first })}</CardTitle></div>
       <ul className={s.list} aria-busy={g.loading || undefined}>
         {(g.data?.guardians || []).map((row) => (
           <li key={row.id}>
@@ -480,7 +488,7 @@ function Achievements({ api, child }) {
   return (
     <div className={s.achGrid}>
       <section className={s.card} aria-labelledby="ach-h">
-        <div className={s.cardHead}><h2 id="ach-h">{T("title", "Badges")}</h2><span className={s.pill}>{earned.length} / {list.length || "—"}</span></div>
+        <div className={s.cardHead}><h2 id="ach-h">{T("titleFor", "{{name}}'s badges", { name: child.name.split(" ")[0] })}</h2><span className={s.pill}>{earned.length} / {list.length || "—"}</span></div>
         <ul className={`${s.badges} ${s.badgesFit}`}>
           {earned.map((b) => (
             <li key={b.id} className={s.badge}>

@@ -19,6 +19,11 @@
  *   - correct after a wrong touch             → INCORRECT (note: self-corrected),
  *                                               but the child *feels* the gentle
  *                                               "almost" cue, never a failure
+ * A memory question (`recall` on the trial: What's Missing?, Vanishing Target)
+ * is never demonstrated or highlighted from the start, whatever the prompt
+ * stage: pointing at the answer leaves nothing to remember. Its help comes after
+ * a wrong try or a long wait (recallHelp.js).
+ *
  * A slow but correct answer is never an error, and there is no clock: when the
  * level's response window passes, the question is asked once more ("Take your
  * time") and the choices stay. The game never answers for the child. Only a turn
@@ -47,9 +52,13 @@ import { resolveDifficulty } from '../core/adaptive'
 import { speakPhoneme } from '../core/tts'
 import { tPlay } from '../core/arText'
 import { atLeastAsHard } from '../content'
+import { RecallHelp } from './recallHelp.js'
 
 /** The soonest a question is asked again while the child is thinking. */
 const REMIND_MIN_MS = 9000
+
+/** What's Missing?: how long the bag stays open with its gap before it closes and the choices appear. */
+const GAP_LOOK_MS = 2600
 
 /**
  * @param {object} game catalogue entry; `game.config` holds:
@@ -82,6 +91,8 @@ export function tapEngine(game) {
   const trail = new Trail(16)
   let targets = []
   let revealItems = null
+  let sceneGap = false // the bag is open with one thing gone; the choices are not up yet
+  let help = null // RecallHelp for a memory question, null for the rest
   let demoPhase = 0
   let flashUntil = 0
   let feedbackTarget = null
@@ -169,6 +180,8 @@ export function tapEngine(game) {
 
     selector = new DwellSelector({ dwellMs: spec.dwellMs })
     revealItems = trial.reveal ? trial.reveal.items || [trial.reveal.item] : null
+    sceneGap = false
+    help = trial.recall ? new RecallHelp({ hasScene: Boolean(trial.scene) }) : null
     demoPhase = 0
     feedbackTarget = null
     feedbackKind = null
@@ -210,8 +223,24 @@ export function tapEngine(game) {
     }
   }
 
+  /** The line under a memory question once some help is out. */
+  function helpSub(trial) {
+    return trial.scene && help?.sceneOpen
+      ? tPlay('missing.lookAgain', 'Look in the bag again. What is not there?')
+      : trial.promptText
+  }
+
+  /** The bag closes and the choices come up: from here it is memory. */
+  function closeBag(trial) {
+    sceneGap = false
+    revealItems = null
+    api.setPrompt({ main: trial.promptText, sub: tPlay('missing.touch', 'Touch the one that fell out') })
+    machine.clock.after(cfg.promptHoldMs, () => machine.setPhase('respond'))
+  }
+
   function onPhase(phase, trial) {
     if (!trial) return
+    if (phase === 'respond') help?.start(machine.clock.now())
     if (phase === 'respond') askAgainAt = trial.remindMs ? machine.clock.now() + trial.remindMs : Infinity
     if (phase === 'prompt') {
       if (trial.hasReveal) {
@@ -221,8 +250,21 @@ export function tapEngine(game) {
           main: trial.revealPrompt || 'Look carefully…',
         })
         machine.clock.after(trial.showMs, () => {
-          revealItems = null
           api.sfx.whoosh()
+          if (trial.scene) {
+            // First the bag with its gap and nothing to choose from, then the choices
+            // beside a closed bag. With both up at once the answer was simply the one
+            // choice that was not in the picture.
+            sceneGap = true
+            api.say(trial.promptText, {
+              main: trial.promptText,
+              sub: tPlay('missing.stillIn', 'Look what is still in the bag'),
+              speak: trial.speakText,
+            })
+            machine.clock.after(GAP_LOOK_MS, () => closeBag(trial))
+            return
+          }
+          revealItems = null
           api.say(trial.promptText, { main: trial.promptText, sub: trial.promptSub, speak: trial.speakText })
           machine.clock.after(cfg.promptHoldMs, () => machine.setPhase('respond'))
         })
@@ -334,6 +376,12 @@ export function tapEngine(game) {
         if (!gate.any) askAgain(machine.trial)
       }
 
+      // A long wait on a memory question brings its help out a step at a time.
+      if (help && !res.selected && !gate.any && help.tick(now) && help.sceneOpened) {
+        const look = helpSub(machine.trial)
+        void api.say(look, { main: machine.trial.promptText, sub: look })
+      }
+
       if (res.selected) {
         const chosen = res.selected
         const wrongHand = handMismatch(machine.trial, res.pointer)
@@ -366,6 +414,7 @@ export function tapEngine(game) {
             target: chosen,
             contactError: err,
             crossedMidline: cross,
+            prompted: help ? help.given : undefined,
             note: firstTime ? null : 'self-corrected',
             at: { x: chosen.x, y: chosen.y },
           })
@@ -385,6 +434,7 @@ export function tapEngine(game) {
             target: feedbackTarget,
             contactError: err,
             crossedMidline: cross,
+            prompted: help ? help.given : undefined,
             note: wrongHand ? 'wrong-hand' : null,
             at: { x: chosen.x, y: chosen.y },
           })
@@ -403,8 +453,10 @@ export function tapEngine(game) {
           api.sfx.neutral()
           api.haptic('neutral')
           const line = RETRY_LINES[machine.attempts % RETRY_LINES.length]
-          api.setPrompt({ main: line, sub: machine.trial.promptText })
-          void api.say(line, { main: line, sub: machine.trial.promptText })
+          help?.wrongTry(now)
+          const sub = helpSub(machine.trial)
+          api.setPrompt({ main: line, sub })
+          void api.say(line, { main: line, sub })
           // Re-arm after a beat so the same accidental hover cannot fire twice.
           askAgainAt = Math.max(askAgainAt, now + (machine.trial.remindMs || Infinity))
           machine.clock.after(500, () => selector?.unlock(chosen.id))
@@ -421,8 +473,17 @@ export function tapEngine(game) {
       const stage = machine.prompt || {}
 
       // A scene the question is about (What's Missing's school bag): drawn in
-      // full while the child looks, then with a gap where the missing thing was.
-      if (trial.scene) drawScene(view, trial.scene, { gap: !revealItems && machine.phase !== 'feedback', p, s })
+      // full while the child looks, with a gap where the missing thing was, then
+      // closed until the child has needed help.
+      if (trial.scene) {
+        const over = machine.phase === 'feedback'
+        drawScene(view, trial.scene, {
+          gap: !over && (sceneGap || !revealItems),
+          closed: !over && !revealItems && !help?.sceneOpen,
+          p,
+          s,
+        })
+      }
 
       // Memory reveal: only the stimulus, centred and large. (A scene shows
       // its own items, above.)
@@ -446,8 +507,10 @@ export function tapEngine(game) {
         })
       } else if (!revealItems) {
         const responding = machine.phase === 'respond'
+        const mayShowAnswer = !help || help.mayShowAnswer
         const highlightAnswer =
           machine.phase !== 'feedback' &&
+          mayShowAnswer &&
           (stage.highlightTarget === true ||
             (stage.highlightTarget === 'brief' && machine.phaseElapsed < 1400))
 
@@ -471,7 +534,7 @@ export function tapEngine(game) {
         }
 
         // Prompt stage A: an animated hand travels to the answer.
-        if (stage.showAnimatedHand && machine.phase !== 'feedback' && !s.reducedMotion) {
+        if (stage.showAnimatedHand && mayShowAnswer && machine.phase !== 'feedback' && !s.reducedMotion) {
           const answer = targets.find((t) => t.id === trial.targetId)
           if (answer) {
             drawDemoHand(view, { x: answer.x, y: 0.94 }, { x: answer.x, y: answer.y + 0.05 }, demoPhase)
@@ -531,10 +594,10 @@ const HELD_HINT = 'Take your hand away, then touch it.'
 /**
  * The thing a question is about, drawn behind the choices. Only the school bag
  * so far: its items in a bag-shaped panel near the top, every one while the
- * child looks, and afterwards the same bag with a "?" in the gap — so "which one
- * is missing?" is asked about a bag the child can see.
+ * child looks, then the same bag with a "?" in the gap. `closed` covers what is
+ * still in it, so the choices underneath cannot simply be checked against it.
  */
-function drawScene(view, scene, { gap, p, s }) {
+function drawScene(view, scene, { gap, closed, p, s }) {
   if (scene.kind !== 'bag') return
   const ctx = view.ctx
   const items = scene.items || []
@@ -606,6 +669,19 @@ function drawScene(view, scene, { gap, p, s }) {
       ctx.textBaseline = 'middle'
       ctx.fillStyle = hexA(PALETTE.yellow, 0.95)
       ctx.fillText('?', cx, cy)
+      ctx.restore()
+      return
+    }
+    if (closed) {
+      // Something is still in this place; what it was is for the child to remember.
+      ctx.save()
+      ctx.fillStyle = 'rgba(255,222,180,0.32)'
+      ctx.strokeStyle = 'rgba(255,222,180,0.6)'
+      ctx.lineWidth = Math.max(2, view.short * 0.005)
+      ctx.beginPath()
+      ctx.arc(cx, cy, r * 0.9, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.stroke()
       ctx.restore()
       return
     }

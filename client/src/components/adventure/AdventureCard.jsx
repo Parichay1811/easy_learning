@@ -8,7 +8,7 @@ import { narrate } from "../../utils/narrator";
 import { getSpeechLang } from "../../utils/speechLang";
 import { sfx } from "../../utils/sounds";
 import { safeHref } from "../journey/words";
-import { pickTomorrow } from "./adventureApi";
+import { chooseWarmup, pickTomorrow } from "./adventureApi";
 import { useGuide } from "../guide/useGuide";
 import { line, lineLang, word } from "./words";
 import WeekDots from "./WeekDots";
@@ -40,11 +40,12 @@ function ListenButton({ onClick, label }) {
 }
 
 /** One stop, as a row: its number (or a tick) and icon, its name and line, Listen; a choice adds two options. */
-function Stop({ stop, n, isNext, doneLine }) {
+function Stop({ stop, n, isNext, doneLine, onSubject, busy }) {
   const { t } = useTranslation();
   const guide = useGuide();
   // The guide points at the next stop (the words a pointing hand says, at most eight).
   const guideProps = isNext ? guide("home.adventure", "Tap the orange stop to start.", { order: 1 }) : {};
+  if (isNext && onSubject) guideProps["data-guide-above"] = ""; // not over the subject buttons
   const say = useSay();
   const Icon = STOP_ICON[stop.id] || FaPlay;
   const text = stop.done ? line(t, doneLine) : line(t, stop.line);
@@ -92,6 +93,16 @@ function Stop({ stop, n, isNext, doneLine }) {
         </Link>
         {listen}
       </div>
+      {/* The warm-up is the learner's own choice: a subject, kept for the next days too. */}
+      {onSubject && !stop.done && stop.subjects?.length > 1 && (
+        <div className={s.subjects} role="group" aria-label={word(t, "adventure.warmupSubject")}>
+          {stop.subjects.map((x) => (
+            <button key={x} type="button" className={s.subject} data-subject={x} aria-pressed={stop.subject === x} disabled={busy} onClick={() => onSubject(x)} data-sound="none">
+              {t(`subjectPage.${x}.label`, { defaultValue: x })}
+            </button>
+          ))}
+        </div>
+      )}
     </li>
   );
 }
@@ -149,6 +160,14 @@ export default function AdventureCard({ adventure, onChange }) {
   const { t } = useTranslation();
   const say = useSay();
   const said = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const setSubject = async (subject) => {
+    sfx.select();
+    setBusy(true);
+    const next = await chooseWarmup(adventure.id, subject);
+    setBusy(false);
+    if (next) onChange(next);
+  };
   // The end card is said once a visit (the greeting above says the rest).
   useEffect(() => {
     if (!adventure.done || adventure.end?.picked || said.current) return undefined;
@@ -164,7 +183,8 @@ export default function AdventureCard({ adventure, onChange }) {
       ) : (
         <ol className={s.stops} aria-label={word(t, "adventure.stopsLabel")}>
           {adventure.stops.map((stop, i) => (
-            <Stop key={stop.id} stop={stop} n={i + 1} isNext={adventure.next === stop.id} doneLine={adventure.doneLine} />
+            <Stop key={stop.id} stop={stop} n={i + 1} isNext={adventure.next === stop.id} doneLine={adventure.doneLine}
+              onSubject={stop.id === "warmup" && onChange ? setSubject : undefined} busy={busy} />
           ))}
         </ol>
       )}

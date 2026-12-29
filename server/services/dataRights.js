@@ -37,6 +37,7 @@ function mainCollections() {
     achievements: require('../models/StudentAchievement'),
     arSessions: require('../models/ARSession'),
     linkCodes: require('../models/LinkCode'),
+    teacherMessages: require('../models/comms/ClassNote'), // what their teachers wrote to them
     // Adaptive learning (services/learning): levels, settings, goals, per-skill mastery, the decision log.
     learningProfile: require('../models/learning/LearnerProfile'),
     skillMastery: require('../models/learning/SkillMastery'),
@@ -199,7 +200,7 @@ async function schoolErase(e, pseud) {
   const ids = schoolRows.map((s) => s._id)
   if (ids.length) {
     const strIds = ids.map(String)
-    await Parent.updateMany({ studentIds: { $in: ids } }, { $pull: { studentIds: { $in: ids } } })
+    await Parent.updateMany({ studentIds: { $in: ids } }, { $pull: { studentIds: { $in: ids }, links: { studentId: { $in: ids } } } })
     await Batch.updateMany({ studentIds: { $in: ids } }, { $pull: { studentIds: { $in: ids } } })
     await Tutor.updateMany({ studentIds: { $in: ids } }, { $pull: { studentIds: { $in: ids } } })
     await TestAssignment.updateMany({ $or: [{ studentIds: { $in: strIds } }, { excludedStudentIds: { $in: strIds } }] }, { $pull: { studentIds: { $in: strIds }, excludedStudentIds: { $in: strIds } } })

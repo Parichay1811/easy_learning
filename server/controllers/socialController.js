@@ -80,12 +80,14 @@ const summary = handle(async (req, res) => {
 // requests waiting for my answer, and rounds a friend started that I have not played.
 const inbox = handle(async (req, res) => {
   const me = emailOf(req)
-  const [fl, ml] = await Promise.all([friends.list(me), matches.list(me)])
+  const notes = require('./classNotesController')
+  const [fl, ml, tn] = await Promise.all([friends.list(me), matches.list(me), notes.mine(me, 10)])
   res.json({
     success: true,
     requests: fl.incoming.slice(0, 5).map((f) => ({ id: f.id, name: f.name || null, nick: f.nick, avatar: f.avatar })),
     rounds: ml.yourTurn.filter((m) => !m.byMe && m.kind !== 'mystery').slice(0, 5)
       .map((m) => ({ id: m.id, kind: m.kind, subject: m.subject, module: m.module, with: m.with, createdAt: m.createdAt })),
+    teacher: tn.filter((n) => !n.readAt).slice(0, 5).map(notes.learnerView),
   })
 })
 

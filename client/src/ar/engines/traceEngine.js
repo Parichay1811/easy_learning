@@ -16,23 +16,20 @@
  */
 import { OUTCOME } from '../core/telemetry'
 import { PathTracer } from '../core/interactions'
-import { PenGrip } from '../core/pen.js'
+import { PenGrip, PenHelp, WritingHand } from '../core/pen.js'
 import { tPlay } from '../core/arText'
-import { clamp } from '../core/geometry'
+import { aspectDist, clamp } from '../core/geometry'
 import { getSettings, accommodate } from '../core/settings'
 import {
   drawPath, drawInk, drawHandCursor, drawSkeleton, drawTarget, PALETTE, hexA, roundRect,
 } from '../core/draw'
-import { HAND_BONES } from '../core/vision'
+import { HAND, HAND_BONES } from '../core/vision'
 import { TrialMachine, pointersFor, handsFor, pulse, Trail } from './base'
 import { resolveDifficulty } from '../core/adaptive'
 import { glyphStrokes, resample, smooth } from '../content/strokes'
 
-/**
- * Pinch & Write: a hand in the picture that has not made the pen work in this long
- * (a pinch the camera cannot read, or a hand that cannot pinch) writes with one finger.
- */
-const PEN_HELP_MS = 9000
+/** A hand that comes back further off than this (short-side units) starts a new line. */
+const INK_JUMP = 0.12
 
 export function traceEngine(game) {
   const cfg = {
@@ -53,11 +50,12 @@ export function traceEngine(game) {
   let tracer = null
   let strokes = [] // model strokes (stage space)
   let strokeIndex = 0
-  let ink = [[]] // what the child has drawn
+  let ink = [[]] // what the child has drawn: one list of points per time the pen was down
   let penIsDown = false
   const pen = new PenGrip()
-  let penUsed = false // the pinch has worked at least once this round
-  let penWaitMs = 0 // time with a hand in the picture and no pinch yet
+  const writing = new WritingHand()
+  const penHelp = new PenHelp()
+  let writer = null // the hand that writes, of the hands in the picture
   let fingerPen = false // the pinch did not work: one finger writes instead
   let glyphLabel = ''
   let tolerance = 0.08
@@ -152,6 +150,11 @@ export function traceEngine(game) {
       : tPlay('pen.pinchSub', 'Go to the green dot, then press your finger and thumb together')
   }
 
+  /** What is drawn next does not join on to what is there. */
+  function liftInk() {
+    if (ink[ink.length - 1].length) ink.push([])
+  }
+
   /** Finishes the current stroke and either advances or closes the trial. */
   function completeStroke() {
     const report = tracer.report()
@@ -161,7 +164,7 @@ export function traceEngine(game) {
 
     if (strokeIndex < strokes.length - 1) {
       strokeIndex++
-      ink.push([])
+      liftInk()
       tracer = new PathTracer(strokes[strokeIndex], { tolerance, requireOrder: true })
       setDots()
       api.setPrompt({
@@ -240,31 +243,40 @@ export function traceEngine(game) {
       const { frame, dt, now, stageW, stageH } = f
       const s = getSettings()
       const hands = handsFor(frame, s)
-      const pointers = pointersFor(frame, s)
-      const p = pointers[0] || null
+      const usesPen = cfg.penDown && !fingerPen
+      // The hand that writes, not simply the first one listed: the other hand is
+      // often in the picture as well, and used to take the pen away.
+      writer = writing.pick(hands, { stageW, stageH, now }, {
+        pinch: usesPen,
+        held: usesPen && pen.isDown,
+        at: tracer?.path[tracer.cursor],
+        within: tolerance * 1.5,
+      })
+      const p = writer
+        ? { ...writer.tip, side: writer.side, hand: writer, source: 'finger' }
+        : hands.length ? null : pointersFor(frame, s)[0] || null
       trail.push(p)
-      machine.reach.step(hands[0] || null, now)
+      machine.reach.step(writer, now)
 
       if (machine.phase !== 'respond' || !tracer) return
 
       // Pen-down mode: a pinch is the pen. Otherwise the fingertip always draws.
-      if (cfg.penDown && !fingerPen) {
-        const down = pen.step(hands[0] || null, { stageW, stageH, now })
-        if (down) penUsed = true
-        else if (hands[0] && !penUsed) {
-          penWaitMs += dt * 1000
-          if (penWaitMs > PEN_HELP_MS) {
-            // Nobody stays stuck on a pinch the camera cannot see.
-            fingerPen = true
-            penIsDown = true
-            const main = tPlay('pen.finger', 'You can write with one finger')
-            api.setPrompt({ main, sub: penSub() })
-            void api.say(main, { main, sub: penSub() })
-          }
-        }
-        if (!fingerPen && down !== penIsDown) {
+      if (usesPen) {
+        const down = pen.step(writer, { stageW, stageH, now })
+        if (penHelp.step({ down, inView: Boolean(writer), dtMs: dt * 1000 })) {
+          // Nobody stays stuck on a pinch the camera cannot see.
+          fingerPen = true
+          penIsDown = true
+          liftInk()
+          const main = tPlay('pen.finger', 'You can write with one finger')
+          api.setPrompt({ main, sub: penSub() })
+          void api.say(main, { main, sub: penSub() })
+        } else if (down !== penIsDown) {
           penIsDown = down
-          if (down) api.haptic('hover')
+          if (down) {
+            api.haptic('tap')
+            api.sfx.tick()
+          } else liftInk()
         }
       }
 
@@ -272,8 +284,14 @@ export function traceEngine(game) {
       const res = tracer.step(active, { dt, now, stageW, stageH })
 
       if (active && penIsDown) {
-        const strokeInk = ink[strokeIndex] || (ink[strokeIndex] = [])
-        const last = strokeInk[strokeInk.length - 1]
+        let strokeInk = ink[ink.length - 1]
+        let last = strokeInk[strokeInk.length - 1]
+        // Out of sight for a moment, then back somewhere else: no line across the gap.
+        if (last && aspectDist(last, active, stageW, stageH) > INK_JUMP) {
+          liftInk()
+          strokeInk = ink[ink.length - 1]
+          last = null
+        }
         // Only add a point when the hand actually moved, so a resting finger
         // does not pile up thousands of identical samples.
         if (!last || Math.hypot(last.x - active.x, last.y - active.y) > 0.004) {
@@ -340,21 +358,7 @@ export function traceEngine(game) {
       // Coverage bar — visible persistence feedback.
       if (tracer) drawCoverageBar(view, tracer.coverage, tracer.accuracy)
 
-      if (cfg.penDown) {
-        const ctx = view.ctx
-        const r = view.short * 0.03
-        ctx.save()
-        ctx.beginPath()
-        ctx.arc(view.w - r * 1.6, view.h - r * 1.6, r, 0, Math.PI * 2)
-        ctx.fillStyle = penIsDown ? hexA(PALETTE.green, 0.85) : 'rgba(255,255,255,0.16)'
-        ctx.fill()
-        ctx.fillStyle = penIsDown ? '#04140b' : 'rgba(255,255,255,0.7)'
-        ctx.font = `700 ${r * 0.62}px Fredoka, system-ui, sans-serif`
-        ctx.textAlign = 'center'
-        ctx.textBaseline = 'middle'
-        ctx.fillText(penIsDown ? '✏' : '✋', view.w - r * 1.6, view.h - r * 1.6)
-        ctx.restore()
-      }
+      if (cfg.penDown && responding && !fingerPen) drawPenChip(view, penIsDown)
 
       if (s.showSkeleton) {
         for (const h of frame.hands) {
@@ -364,8 +368,11 @@ export function traceEngine(game) {
         }
       }
       for (const h of frame.hands) {
+        const isWriter = h === writer
+        if (cfg.penDown && isWriter && responding && !fingerPen) drawGrip(view, h, penIsDown)
         // The cursor closes when the pen is down, as this game sees it.
-        drawHandCursor(view, cfg.penDown && h === frame.hands[0] ? { ...h, pinching: penIsDown } : h, { trail: h === frame.hands[0] ? trail.points : null, reducedMotion: s.reducedMotion })
+        drawHandCursor(view, cfg.penDown ? { ...h, pinching: isWriter && penIsDown } : h, { trail: isWriter ? trail.points : null, reducedMotion: s.reducedMotion })
+        if (cfg.penDown && isWriter && responding && penIsDown) drawPencil(view, h.tip)
       }
     },
 
@@ -437,6 +444,77 @@ function makeMaze(box, steps, rng) {
     pts.push([box.x + cell.w * (c + 0.5), box.y + cell.h * (r + 0.5)])
   }
   return smooth(resample(pts, 0.018), 2)
+}
+
+/** Is the pen on the paper? In words and in colour, bottom right. */
+function drawPenChip(view, down) {
+  const ctx = view.ctx
+  const fs = Math.max(14, view.short * 0.034)
+  const text = down
+    ? `✏️ ${tPlay('pen.down', 'Writing')}`
+    : `🤏 ${tPlay('pen.up', 'Pinch to write')}`
+  ctx.save()
+  ctx.font = `700 ${fs}px Fredoka, system-ui, sans-serif`
+  const h = fs * 1.9
+  const w = ctx.measureText(text).width + fs * 1.6
+  const x = view.w - w - fs * 0.6
+  const y = view.h - h - fs * 0.6
+  ctx.fillStyle = down ? hexA(PALETTE.green, 0.95) : 'rgba(10,16,40,0.78)'
+  roundRect(ctx, x, y, w, h, h / 2)
+  ctx.fill()
+  ctx.fillStyle = down ? '#04140b' : '#fff'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(text, x + w / 2, y + h / 2)
+  ctx.restore()
+}
+
+/** The thumb and the finger the pen is held with, and how far they still have to go. */
+function drawGrip(view, hand, down) {
+  const a = hand.lm?.[HAND.THUMB_TIP]
+  const b = hand.lm?.[HAND.INDEX_TIP]
+  if (!a || !b || down) return
+  const { ctx } = view
+  ctx.save()
+  ctx.strokeStyle = 'rgba(255,255,255,0.9)'
+  ctx.lineWidth = Math.max(2, view.short * 0.006)
+  ctx.setLineDash([view.short * 0.012, view.short * 0.012])
+  ctx.beginPath()
+  ctx.moveTo(view.px(a.x), view.py(a.y))
+  ctx.lineTo(view.px(b.x), view.py(b.y))
+  ctx.stroke()
+  ctx.setLineDash([])
+  ctx.fillStyle = '#fff'
+  ctx.beginPath()
+  ctx.arc(view.px(a.x), view.py(a.y), view.pr(0.018), 0, Math.PI * 2)
+  ctx.fill()
+  ctx.restore()
+}
+
+/** A pencil whose point sits on the fingertip while the pen is down. */
+function drawPencil(view, tip) {
+  const { ctx } = view
+  const w = view.pr(0.026)
+  const long = view.pr(0.13)
+  ctx.save()
+  ctx.translate(view.px(tip.x), view.py(tip.y))
+  ctx.rotate(Math.PI / 5)
+  ctx.lineWidth = Math.max(1.5, w * 0.12)
+  ctx.strokeStyle = 'rgba(20,20,40,0.85)'
+  const part = (color, points) => {
+    ctx.beginPath()
+    points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)))
+    ctx.closePath()
+    ctx.fillStyle = color
+    ctx.fill()
+    ctx.stroke()
+  }
+  const h = w / 2
+  part(PALETTE.yellow, [[-h, -w * 1.3], [h, -w * 1.3], [h, -long], [-h, -long]])
+  part('#ff8fa3', [[-h, -long], [h, -long], [h, -long - w * 0.7], [-h, -long - w * 0.7]])
+  part('#f3d3a2', [[0, 0], [h, -w * 1.3], [-h, -w * 1.3]])
+  part('#14142b', [[0, 0], [h * 0.4, -w * 0.5], [-h * 0.4, -w * 0.5]])
+  ctx.restore()
 }
 
 function drawCoverageBar(view, coverage, accuracy) {

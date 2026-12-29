@@ -5,5 +5,6 @@ const parentAuth = require('../middleware/parentAuth')
 const { childTests } = require('../controllers/parentTestController')
 
 router.get('/children/:id/tests', parentAuth, childTests)
+router.get('/children/:id/teacher-notes', parentAuth, require('../controllers/classNotesController').forParent)
 
 module.exports = router

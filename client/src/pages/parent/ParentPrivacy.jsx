@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, Skeleton, EmptyState, fmtDate, fmtNumber, SubTabs, SubPanel, usePane, Sheet } from "../../components/dashboard";
 import { useLoad } from "./parentApi";
+import { CardTitle } from "./parentBits";
 import s from "./parent.module.css";
 
 const ACTION = {
@@ -55,7 +56,7 @@ export default function ParentPrivacy({ api, child, onChanged }) {
 
   return (
     <>
-      <div className={s.pageHead}><div><h1>{T("title", "Privacy centre")}</h1><p>{T("sub", "What we keep about {{name}}, who can see it, and your rights.", { name: first })}</p></div></div>
+      <div className={s.pageHead}><div><h1>{T("title", "Privacy centre")}</h1></div></div>
       {msg && <p className={msg.ok ? s.notice : s.warn} role="status">{msg.text}</p>}
       <SubTabs label={T("tabs", "Privacy centre")} value={pane} onChange={setPane}
         tabs={[
@@ -80,7 +81,7 @@ export default function ParentPrivacy({ api, child, onChanged }) {
 
       <SubPanel id="access" value={pane}>
         <section className={s.card} aria-labelledby="pv-who">
-          <div className={s.cardHead}><h2 id="pv-who">{T("who", "Who can see {{name}}'s learning", { name: first })}</h2></div>
+          <div className={s.cardHead}><CardTitle id="pv-who" info={T("whoNote", "Schools and teachers see learning done for them. Parents see everything their own child does. Nobody else can.")}>{T("who", "Who can see {{name}}'s learning", { name: first })}</CardTitle></div>
           <ul className={s.list}>
             {d.whoCanSee.map((w, i) => (
               <li key={i}>
@@ -91,7 +92,6 @@ export default function ParentPrivacy({ api, child, onChanged }) {
               </li>
             ))}
           </ul>
-          <p className={`${s.muted} ${s.small}`}>{T("whoNote", "Schools and teachers see learning done for them. Parents see everything their own child does. Nobody else can.")}</p>
           {d.schoolLinked && <p className={`${s.muted} ${s.small}`}>{T("schoolNote", "To end a school's access, contact the school: they created or confirmed this link.")}</p>}
         </section>
       </SubPanel>
@@ -113,8 +113,7 @@ export default function ParentPrivacy({ api, child, onChanged }) {
       <SubPanel id="rights" value={pane}>
         <div className={s.grid2}>
           <section className={s.card} aria-labelledby="pv-export">
-            <div className={s.cardHead}><h2 id="pv-export">{T("exportT", "Download all data")}</h2></div>
-            <p className={s.muted} style={{ marginTop: 0 }}>{T("exportD", "A complete copy of everything we hold about {{name}}, as a JSON file you can keep or give to another service.", { name: first })}</p>
+            <div className={s.cardHead}><CardTitle id="pv-export" info={T("exportD", "A complete copy of everything we hold about {{name}}, as a JSON file you can keep or give to another service.", { name: first })}>{T("exportT", "Download all data")}</CardTitle></div>
             <Button onClick={exportAll} disabled={busy}>{busy ? T("preparing", "Preparing…") : T("export", "Download data")}</Button>
           </section>
 

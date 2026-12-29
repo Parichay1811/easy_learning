@@ -26,6 +26,12 @@ const session = (token, body) => app.call('POST', '/api/dashboard/log-session', 
 const round = (token, body) => app.call('POST', '/api/dashboard/log-round', { token, headers: { 'x-timezone': 'UTC' }, body: { module: 'read', subject: 'maths', mode: 'practice', ...body } })
 const stats = async (token) => (await app.call('GET', '/api/dashboard/stats', { token })).body.data
 
+test('a discovery and a mini challenge are saved like any round', async () => {
+  const t = app.tokens.student('count.modes@kids.test', 'Modes')
+  for (const mode of ['discovery', 'challenge']) assert.equal((await round(t, { mode, stars: 2, totalStars: 2, questions: 3, durationMinutes: 1 })).status, 200, mode)
+  assert.equal((await stats(t)).totalSessions, 2)
+})
+
 test('a round of answers counts its XP once, its real minutes, and one session', async () => {
   const t = S.count1
   // Ten answers, 8 right (10 XP each), about 30 s each.

@@ -7,6 +7,12 @@ const s = require('../controllers/studentTestController')
 
 router.use(anyAuth, requireRole('student'))
 
+// Messages from their teachers (controllers/classNotesController.js)
+const notes = require('../controllers/classNotesController')
+router.get('/teacher-notes', notes.listMine)
+router.post('/teacher-notes/:id/read', notes.markRead)
+router.post('/teacher-notes/:id/reply', notes.reply)
+
 router.get('/tests', s.todo)
 router.get('/tests/:testId', s.intro)
 router.post('/tests/:testId/start', s.start)

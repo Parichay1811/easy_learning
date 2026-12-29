@@ -30,10 +30,10 @@ function Board({ a, t }) {
   );
 }
 
-export default function QuestionReview({ api, child, subject, module, onClear }) {
+export default function QuestionReview({ api, child, subject, module, show, onClear }) {
   const { t } = useTranslation();
   const T = (k, d, o) => t(`parent.q.${k}`, { defaultValue: d, ...o });
-  const [filter, setFilter] = useState("all");
+  const [filter, setFilter] = useState(FILTERS.includes(show) ? show : "all"); // `show`: the filter a link opens with
   const [state, setState] = useState({ list: [], loading: true, error: null, next: null, slowAfter: null });
 
   const fetchPage = useCallback(async (before) => {

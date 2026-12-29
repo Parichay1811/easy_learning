@@ -4,6 +4,7 @@ import { Button, PlanLockCard, fmtDate } from "../../components/dashboard";
 import { WeekSummary } from "../../components/learning/evidence";
 import { useLoad } from "./parentApi";
 import YearInReview from "./YearInReview";
+import { CardTitle } from "./parentBits";
 import s from "./parent.module.css";
 
 const iso = (d) => d.toISOString().slice(0, 10);
@@ -54,7 +55,7 @@ export default function ParentReports({ api, child, go }) {
 
   return (
     <>
-      <div className={s.pageHead}><div><h1>{T("title", "Reports")}</h1><p>{T("sub", "A report to keep, print or share, and {{name}}'s year in Learnigo.", { name: first })}</p></div></div>
+      <div className={s.pageHead}><div><h1>{T("title", "Reports")}</h1></div></div>
 
       {/* Reports for the last 90 days are free; the year's story and older history are Family Plus. */}
       {locked && (
@@ -67,7 +68,7 @@ export default function ParentReports({ api, child, go }) {
         <section aria-labelledby="week-h" className={s.stack}>
           <div className={s.spread}>
             <h2 id="week-h" className={s.h2}>{t("evidence.week.title", "This week")}</h2>
-            <Button variant="ghost" size="sm" to={`/parent-dashboard?tab=learning&child=${child._id}`}>{t("evidence.week.all", "See all the evidence")}</Button>
+            <Button variant="ghost" size="sm" to={`/parent-dashboard?tab=learning&pane=growth&child=${child._id}`}>{T("growth", "See how {{name}} is growing", { name: first })}</Button>
           </div>
           <WeekSummary key={child._id} evidence={lrn.data.evidence} goals={lrn.data.profile?.goals} next={lrn.data.next} skills={lrn.data.skills} name={first} maxInsights={3} maxDecisions={2} />
         </section>
@@ -107,8 +108,7 @@ export default function ParentReports({ api, child, go }) {
       </section>
 
       <section className={s.card} aria-labelledby="yr-h" style={{ background: "linear-gradient(135deg, var(--d-accent-soft), var(--d-card))" }}>
-        <div className={s.cardHead}><h2 id="yr-h">✨ {T("year", "{{name}}'s year in Learnigo", { name: first })}</h2></div>
-        <p className={s.muted} style={{ marginTop: 0 }}>{T("yearD", "A short animated story to watch together: time learned, favourite subject, best month, milestones and a certificate to print.")}</p>
+        <div className={s.cardHead}><CardTitle id="yr-h" info={T("yearD", "A short animated story to watch together: time learned, favourite subject, best month, milestones and a certificate to print.")}>✨ {T("year", "{{name}}'s year in Learnigo", { name: first })}</CardTitle></div>
         <Button onClick={openYear}>{T("watch", "Watch the story")}</Button>
       </section>
       </div>

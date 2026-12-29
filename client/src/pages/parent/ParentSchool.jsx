@@ -1,8 +1,10 @@
 import { useTranslation } from "react-i18next";
 import { FaSchool } from "react-icons/fa";
-import { Button, ChartCard, EmptyState, Skeleton, SubTabs, SubPanel, usePane } from "../../components/dashboard";
+import { Button, ChartCard, fmtDate, EmptyState, Skeleton, SubTabs, SubPanel, usePane } from "../../components/dashboard";
 import { AnnouncementsPanel } from "../../components/comms";
 import { useLoad } from "./parentApi";
+import { CardTitle } from "./parentBits";
+import TeacherMessages from "./TeacherMessages";
 import s from "./parent.module.css";
 
 // PAR-050..053: tests and practice from the child's teachers, released results with the
@@ -15,7 +17,7 @@ export default function ParentSchool({ api, child }) {
   const tests = useLoad(api.get, `/children/${child._id}/tests`);
   const school = useLoad(api.get, `/children/${child._id}/school`);
   const d = tests.data;
-  const [pane, setPane] = usePane(["work", "notices"]);
+  const [pane, setPane] = usePane(["work", "teachers", "notices"]);
   const todo = d ? d.assigned.length + d.upcoming.length : 0;
   const status = (r) => ({
     not_started: T("notStarted", "Not started yet"), in_progress: T("inProgress", "Started"), waiting_for_result: T("waiting", "Handed in, waiting for the result"),
@@ -27,6 +29,7 @@ export default function ParentSchool({ api, child }) {
       <SubTabs label={T("tabs", "School")} value={pane} onChange={setPane}
         tabs={[
           { id: "work", label: T("tab.work", "Tests and results"), short: T("tab.workShort", "Tests"), badge: todo || undefined },
+          { id: "teachers", label: T("tab.teachers", "From teachers") },
           { id: "notices", label: T("tab.notices", "Notices") },
         ]} />
       <SubPanel id="work" value={pane}>
@@ -82,6 +85,7 @@ export default function ParentSchool({ api, child }) {
           )}
         </ChartCard>
       </SubPanel>
+      <SubPanel id="teachers" value={pane}><TeacherMessages key={child._id} api={api} child={child} /></SubPanel>
       <SubPanel id="notices" value={pane}>
         <AnnouncementsPanel role="parent" compact title={T("notices", "Notices from school")} />
       </SubPanel>
@@ -95,7 +99,11 @@ function SchoolCard({ schools, child, T }) {
   if (!schools) return null;
   const first = child.name.split(" ")[0];
   if (!schools.length) {
-    return <p className={`${s.muted} ${s.small}`} style={{ margin: 0 }}>{T("noSchool", "{{name}} is not on a school's list on Learnigo yet. When the school adds you as their parent, the school and its notices show up here.", { name: first })}</p>;
+    return (
+      <div className={s.muted}>
+        <CardTitle as="p" info={T("noSchool", "{{name}} is not on a school's list on Learnigo yet. When the school adds you as their parent, the school and its notices show up here.", { name: first })}>{T("noSchoolShort", "No school has added {{name}} yet.", { name: first })}</CardTitle>
+      </div>
+    );
   }
   return (
     <section className={`${s.card} ${s.schoolCard}`} aria-label={T("cardLabel", "{{name}}'s school", { name: first })}>
@@ -107,6 +115,7 @@ function SchoolCard({ schools, child, T }) {
             <span className={s.schoolWho}>
               <strong>{sc.name}</strong>
               {(sc.grade || sc.groups.length > 0) && <span className={s.schoolMeta}>{[sc.grade, ...sc.groups.map((g) => g.name)].filter(Boolean).join(" · ")}</span>}
+              {sc.addedYou && <span className={s.schoolMeta}>{T("addedYou", "Added you on {{date}}", { date: fmtDate(String(sc.addedYou).slice(0, 10), { style: "short" }) })}</span>}
               {teachers.length > 0 && <span className={s.schoolMeta}>{T("teachers", "Teachers: {{names}}", { names: teachers.join(", ") })}</span>}
             </span>
           </div>

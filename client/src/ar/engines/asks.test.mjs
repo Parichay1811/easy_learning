@@ -156,6 +156,7 @@ test('Vanishing Target: real choices, and only one of them was on screen before'
   for (let k = 0; k < 300; k++) {
     const trial = ask(makeTrial, LEVELS[k % LEVELS.length], { rng, minChoices: 3, minDistractors: 'related' })
     basicChecks(trial, 'Vanishing')
+    assert.equal(trial.recall, true)
     assert.ok(trial.options.length >= 3)
     const seen = new Set(trial.reveal.items.map((i) => i.id))
     const seenOnScreen = trial.options.filter((o) => seen.has(o.id))
@@ -164,12 +165,13 @@ test('Vanishing Target: real choices, and only one of them was on screen before'
 })
 
 // ── What's Missing? ─────────────────────────────────────────────────────────
-test("What's Missing: the bag stays in view with a gap, and every wrong choice can be seen in it", () => {
+test("What's Missing: it has to be remembered, and every wrong choice is still in the bag", () => {
   const rng = makeRng(6)
   const makeTrial = askWhatsMissing({ sets: ['school'] })
   for (let k = 0; k < 300; k++) {
     const trial = ask(makeTrial, LEVELS[k % LEVELS.length], { rng })
     basicChecks(trial, "What's Missing")
+    assert.equal(trial.recall, true, 'or the prompt stages would point at the answer')
     const { scene } = trial
     assert.equal(scene.kind, 'bag')
     assert.equal(scene.items[scene.hole].id, trial.targetId, 'the gap is where the missing thing was')

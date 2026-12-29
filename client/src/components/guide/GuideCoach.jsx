@@ -54,7 +54,9 @@ export default function GuideCoach() {
     if (!el || !el.isConnected || !visible(el)) { setSpot(null); return; }
     const r = el.getBoundingClientRect();
     const rect = { left: r.left, top: r.top, width: r.width, height: r.height };
-    setSpot({ key: el.dataset.guide, rect, hand: placeHand(rect, { width: window.innerWidth, height: window.innerHeight }) });
+    const next = { key: el.dataset.guide, rect, hand: placeHand(rect, { width: window.innerWidth, height: window.innerHeight }, 56, "guideAbove" in el.dataset) };
+    // Nothing moved: keep the same spot, so the page is not drawn again for it.
+    setSpot((was) => (was && was.key === next.key && ["left", "top", "width", "height"].every((k) => Math.abs(was.rect[k] - rect[k]) < 0.5) && was.hand.below === next.hand.below ? was : next));
   }, []);
 
   const look = useCallback((speak = true) => {
@@ -106,7 +108,9 @@ export default function GuideCoach() {
       hideAndWait();
     };
     const onKey = (e) => { if (e.key !== "Shift" && e.key !== "Control" && e.key !== "Alt" && e.key !== "Meta") hideAndWait(); };
-    const onMove = () => { if (target.current) place(); };
+    // Many scroll events can come in one frame: one look is enough.
+    let raf = 0;
+    const onMove = () => { if (target.current && !raf) raf = requestAnimationFrame(() => { raf = 0; place(); }); };
     const onAsk = () => { clearTimeout(timer.current); timer.current = setTimeout(() => look(true), 500); };
     const onVis = () => { if (document.hidden) { target.current = null; setSpot(null); } };
     window.addEventListener("pointerdown", onDown, { capture: true, passive: true });
@@ -116,6 +120,7 @@ export default function GuideCoach() {
     window.addEventListener(GUIDE_EVENT, onAsk);
     document.addEventListener("visibilitychange", onVis);
     return () => {
+      cancelAnimationFrame(raf);
       window.removeEventListener("pointerdown", onDown, { capture: true });
       window.removeEventListener("keydown", onKey, { capture: true });
       window.removeEventListener("scroll", onMove, { capture: true });

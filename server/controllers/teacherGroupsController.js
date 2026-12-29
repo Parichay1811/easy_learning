@@ -96,7 +96,7 @@ const getGroup = handle(async (req, res) => {
     students: students.map((x) => ({ id: String(x._id), name: x.name, email: x.email || '', card: isManagedEmail(x.email), grade: x.grade || '', age: x.age, status: x.status })),
     otherGroups: others.map((o) => ({ id: String(o._id), name: o.name, emoji: o.emoji || '', color: o.color || '' })),
     subjects,
-    permissions: { canManage: canManage(ctx, batch), canAddNewStudents: ctx.canAddNewStudents, isSolo: ctx.solo },
+    permissions: { canManage: canManage(ctx, batch), canAddNewStudents: ctx.canAddNewStudents, canCreateGroups: ctx.canCreateGroups, isSolo: ctx.solo },
     tutorId: String(ctx.tutorId),
   })
 })

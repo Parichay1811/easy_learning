@@ -621,6 +621,7 @@ const AdminDashboard = () => {
     linked: T("parents.linkedNow", "{{email}} already uses Learnigo: they can follow {{names}} now, and they got a notification.", { email, names }),
     invited: T("parents.invitedNow", "We emailed an invitation to {{email}}. When they sign in with that email they are connected to {{names}}.", { email, names }),
     needs_child_email: T("parents.needsChildEmail", "Saved. Add {{names}}'s email (Students, Edit) so the parent can follow their learning.", { names }),
+    ended: T("parents.linkEnded", "Saved. The family stopped this link before, so it stays off until they connect again."),
     waiting_for_learner: T("parents.waitingForLearner", "Saved. {{email}} is connected to {{names}} once {{names}} accepts your invitation to join.", { email, names }),
   }[data.connection] || "");
   const nameOf = (ids) => students.filter((st) => (ids || []).includes(st._id)).map((st) => st.name).join(", ");

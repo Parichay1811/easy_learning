@@ -2,7 +2,7 @@
 // the numbers, plus the teacher's private notes and the parent link status.
 import { lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FaArrowLeft, FaThumbtack, FaTrash, FaLock, FaPlus, FaChartPie, FaThLarge, FaCalendarAlt, FaStickyNote, FaSeedling, FaChartLine, FaCamera, FaHeart } from "react-icons/fa";
+import { FaArrowLeft, FaThumbtack, FaTrash, FaLock, FaPlus, FaChartPie, FaThLarge, FaCalendarAlt, FaStickyNote, FaSeedling, FaChartLine, FaCamera, FaHeart, FaPaperPlane } from "react-icons/fa";
 import InterestsCard from "../../components/together/InterestsCard";
 import {
   TimeRangeBar, useTimeRange, StoryCard, KpiTile, ChartCard, EmptyState, Skeleton, Button, SubTabs, SubPanel, PanelHead, Sheet, usePane,
@@ -284,6 +284,7 @@ export default function StudentView({ id, go }) {
           </div>
         </div>
         <div className={s.headActions}>
+          {d.groups.length > 0 && <Button size="sm" icon={FaPaperPlane} onClick={() => go("group", { id: d.groups[0].id, tab: "notes", to: id })}>{t("teacher.write.write", { defaultValue: "Write to {{name}}", name: firstName })}</Button>}
           {d.groups.map((g) => <Button key={g.id} size="sm" variant="soft" style={groupStyle(g)} onClick={() => go("group", { id: g.id })}>{g.emoji} {g.name}</Button>)}
         </div>
       </div>

@@ -4,7 +4,7 @@
 import { lazy, Suspense, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { FaUserPlus, FaPen, FaExchangeAlt, FaUserMinus, FaArrowLeft, FaChartPie, FaHandsHelping, FaThLarge, FaUsers, FaUserFriends, FaClock, FaFlagCheckered } from "react-icons/fa";
+import { FaUserPlus, FaPen, FaExchangeAlt, FaUserMinus, FaArrowLeft, FaChartPie, FaHandsHelping, FaThLarge, FaUsers, FaUserFriends, FaClock, FaFlagCheckered, FaComments } from "react-icons/fa";
 import {
   TimeRangeBar, useTimeRange, KpiTile, ChartCard, EmptyState, Skeleton, Button, SubTabs, SubPanel,
   StudentSkillHeatmap, DistributionStrip, SubjectModuleMatrix, TrendLine, toTable,
@@ -18,6 +18,7 @@ import { GroupEditor } from "./GroupsView";
 import AddStudentsPanel from "./AddStudentsPanel";
 import ParentsPanel from "./ParentsPanel";
 import GroupTogether from "./GroupTogether";
+import GroupNotes from "./GroupNotes";
 import { useGlancePeriod } from "../../insights-dash/usePeriod";
 import s from "./teacher.module.css";
 
@@ -38,7 +39,7 @@ function Glance({ group, go, part }) {
   return (
     <Suspense fallback={<Skeleton variant="rect" height={200} />}>
       <GroupGlance data={q.data?.insights} loading={q.loading} error={q.error} onRetry={q.reload} days={days} onDays={setDays} part={part}
-        onStudent={(id) => go("student", { id })} onMakeGroup={makeGroup}
+        onStudent={(id) => go("student", { id })} onMakeGroup={group.canCreateGroups ? makeGroup : undefined}
         onSeeHelp={() => go("group", { id: group._id, tab: "help" })} />
     </Suspense>
   );
@@ -312,6 +313,7 @@ export default function GroupView({ id, tab = "overview", go, params }) {
     { id: "subjects", label: t("teacher.tab.subjects", { defaultValue: "Subjects and skills" }), icon: FaThLarge },
     { id: "together", label: t("teacher.tab.together", { defaultValue: "Team play" }), icon: FaFlagCheckered },
     { id: "students", label: t("teacher.tab.students", { defaultValue: "Students" }), icon: FaUsers },
+    { id: "notes", label: t("teacher.tab.notes", { defaultValue: "Write to students" }), icon: FaComments },
     { id: "parents", label: t("teacher.tab.parents", { defaultValue: "Parents" }), icon: FaUserFriends },
     { id: "schedule", label: t("teacher.tab.schedule", { defaultValue: "Schedule" }), icon: FaClock },
   ];
@@ -334,11 +336,12 @@ export default function GroupView({ id, tab = "overview", go, params }) {
       </div>
       <SubTabs label={t("teacher.group.sections", { defaultValue: "Group sections" })} tabs={TABS} value={current} onChange={pick} idBase="group" />
       <SubPanel key={current} id={current} value={current} idBase="group">
-        {current === "overview" && <Overview group={{ ...g, studentCount: d.students.length }} go={go} />}
-        {current === "help" && <Overview part="help" group={{ ...g, studentCount: d.students.length }} go={go} />}
+        {current === "overview" && <Overview group={{ ...g, studentCount: d.students.length, canCreateGroups: d.permissions.canCreateGroups }} go={go} />}
+        {current === "help" && <Overview part="help" group={{ ...g, studentCount: d.students.length, canCreateGroups: d.permissions.canCreateGroups }} go={go} />}
         {current === "subjects" && <SubjectsTab group={g} />}
         {current === "together" && <GroupTogether group={g} go={go} />}
         {current === "students" && <StudentsTab data={d} go={go} reload={q.reload} openAdd={() => setAdding(true)} />}
+        {current === "notes" && <GroupNotes groupId={id} to={params.get("to") || ""} />}
         {current === "parents" && <section className={s.card}><ParentsPanel groupId={id} /></section>}
         {current === "schedule" && <ScheduleTab data={d} reload={q.reload} onEdit={() => setEditing(true)} />}
       </SubPanel>

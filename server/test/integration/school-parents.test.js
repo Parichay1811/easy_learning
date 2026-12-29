@@ -60,12 +60,13 @@ test('a school adds a learner with their parent\'s email: a parent on Learnigo i
   assert.equal(zara.linkStatus, 'verified')
   assert.equal(zara.verifiedBy, 'school')
   ids.zaraRow = zara._id
-  const note = (await bell(P.mum)).find((n) => n.kind === 'link_request' && /Sunrise School connected you to Zara Khan/.test(n.title))
+  const note = (await bell(P.mum)).find((n) => n.kind === 'link_request' && /Sunrise School added you as Zara Khan's parent/.test(n.title))
   assert.ok(note, 'a notification on the parent\'s dashboard')
-  assert.equal(note.link, `/parent-dashboard?tab=school&child=${zara._id}`)
+  // Told when the school added them, while Zara still had to accept: it says so.
+  assert.match(note.body, /Zara Khan still has to accept/)
   // Told once: listing the children again links nothing new.
   await childrenOf(P.mum)
-  assert.equal((await bell(P.mum)).filter((n) => /connected you to Zara/.test(n.title)).length, 1)
+  assert.equal((await bell(P.mum)).filter((n) => /added you as Zara/.test(n.title)).length, 1)
   // The school's record of the parent points at the learner, and the learner at the parent.
   const rec = await app.db.admin.collection('parents').findOne({ email: 'mum@home.test' })
   assert.deepEqual(rec.studentIds.map(String), [ids.zara])
@@ -80,6 +81,7 @@ test('the parent sees the child\'s school, class, teachers and notices from scho
   assert.equal(sc.body.schools[0].grade, 'Year 3')
   assert.deepEqual(sc.body.schools[0].groups, [{ name: 'Year 3 Maths', teachers: [{ name: 'Mr Sharma', subject: 'Maths' }] }])
   assert.ok(!JSON.stringify(sc.body).includes('sharma@sunrise.test'), 'no teacher email')
+  assert.ok(Date.now() - new Date(sc.body.schools[0].addedYou) < 60_000, 'when the school added this parent')
   assert.equal((await app.call('GET', `/api/parent/children/${ids.zaraRow}/school`, { token: app.tokens.parent(String(oid()), 'x@other.test') })).status, 404)
 
   const ann = await app.call('POST', '/api/announcements', { token: A, body: { title: 'Sports day', body: 'Friday, bring trainers.', audience: { type: 'org' } } })
@@ -104,7 +106,7 @@ test('a school adds a parent who is not on Learnigo yet: an invitation, then lin
   assert.equal(s.status, 200)
   const neha = app.tokens.parent(String(s.body.parent.id), 'neha@home.test')
   assert.equal((await childrenOf(neha)).find((c) => c.email === 'zara@kids.test')?.linkStatus, 'verified')
-  assert.ok((await bell(neha)).some((n) => /Sunrise School connected you to Zara Khan/.test(n.title)))
+  assert.ok((await bell(neha)).some((n) => /Sunrise School added you as Zara Khan's parent/.test(n.title)))
   list = (await app.call('GET', '/api/admin/parents', { token: A })).body.parents
   assert.equal(list.find((p) => p.email === 'neha@home.test').linkStatus, 'linked')
 })
@@ -160,6 +162,184 @@ test('a parent who stays signed in gets the link when the school adds them later
   // Opening the dashboard (the children list) links her, and the bell says so.
   const kids = await childrenOf(D)
   assert.equal(kids.find((c) => c.email === 'lina@kids.test')?.verifiedBy, 'school')
-  assert.ok((await bell(D)).some((n) => /Other School connected you to Lina Park/.test(n.title)))
+  assert.ok((await bell(D)).some((n) => /Other School added you as Lina Park's parent/.test(n.title)))
   assert.equal((await app.call('GET', '/api/admin/parents', { token: B })).body.parents.find((p) => p.email === 'dad@home.test').linkStatus, 'linked')
+})
+
+// ── Told once for every child a school adds them to, and removed again ───────
+const uniq = () => new mongoose.Types.ObjectId()
+async function newParent(name) {
+  const id = uniq()
+  const email = `${name.toLowerCase()}@home.test`
+  await app.db.main.collection('parentaccounts').insertOne({ _id: id, uid: `p-${name}`, email, name, plan: 'free' })
+  return { id: String(id), email, token: app.tokens.parent(String(id), email) }
+}
+async function newStudent(token, name, { accept = true, email } = {}) {
+  const mail = email === undefined ? `${name.toLowerCase().replace(/ /g, '.')}@kids.test` : email
+  const r = await app.call('POST', '/api/admin/students', { token, body: { name, ...(mail ? { email: mail } : {}), age: 8, grade: 'Year 3' } })
+  assert.equal(r.status, 201)
+  if (mail && accept) await app.acceptJoins(mail)
+  return { id: r.body.student._id, email: mail }
+}
+const add = (token, email, studentId) => app.call('POST', '/api/admin/people/parents', { token, body: { email, studentId } })
+const remove = (token, parentId, studentId) => app.call('DELETE', `/api/admin/people/parents/${parentId}${studentId ? `?studentId=${studentId}` : ''}`, { token })
+const added = async (p, child) => (await bell(p.token)).filter((n) => n.title.endsWith(`School added you as ${child}'s parent`))
+const listed = async (p) => (await app.call('GET', '/api/parent/children', { token: p.token })).body
+const invites = async (token) => (await app.call('GET', '/api/admin/invites', { token })).body.parents
+
+test('a parent who already follows the child is told too, once, and sees which school added them', async () => {
+  const p = await newParent('Ines')
+  const kid = await newStudent(A, 'Leo Silva')
+  await app.db.main.collection('children').insertOne({ _id: uniq(), parentId: new mongoose.Types.ObjectId(p.id), name: 'Leo', age: 8, email: kid.email, linkStatus: 'verified', verifiedBy: 'child_code', verifiedAt: new Date(), createdAt: new Date(), updatedAt: new Date() })
+  // At the same moment as the parent's own dashboard asks: still told once.
+  const [r] = await Promise.all([add(A, p.email, kid.id), listed(p), listed(p)])
+  assert.equal(r.body.connection, 'linked')
+  assert.equal((await added(p, 'Leo Silva')).length, 1)
+  const d = await listed(p)
+  assert.equal(d.children.length, 1)
+  assert.deepEqual(d.schools.map((x) => [x.school, x.child, x.childId, x.className, x.state]), [['Sunrise School', 'Leo Silva', d.children[0]._id, 'Year 3', 'linked']])
+  assert.ok(Date.now() - new Date(d.schools[0].addedAt) < 60_000)
+  // Adding the same parent again, or another sign-in, says nothing new.
+  await add(A, p.email, kid.id)
+  await app.call('POST', '/api/parent/auth/google', { body: { idToken: idToken('p-Ines', p.email, 'Ines') } })
+  assert.equal((await added(p, 'Leo Silva')).length, 1)
+  // Removed: the link they made with a code stays, and they are told.
+  const row = (await invites(A)).find((x) => x.email === p.email)
+  assert.deepEqual(row.kids, [{ studentId: kid.id, name: 'Leo Silva', state: 'linked' }])
+  assert.deepEqual((await remove(A, row.parentId)).body, { success: true, removed: 1, unlinked: 0, left: 0 })
+  const after = await listed(p)
+  assert.equal(after.children[0].linkStatus, 'verified')
+  assert.deepEqual(after.schools, [])
+  assert.match((await bell(p.token)).find((n) => /removed you as Leo Silva's parent/.test(n.title)).body, /You can still follow/)
+})
+
+test('a child without an email, or still to accept: the parent is told and sees who added them', async () => {
+  const p = await newParent('Omid')
+  const none = await newStudent(A, 'Nora Azad', { email: '' })
+  const wait = await newStudent(A, 'Sami Azad', { accept: false })
+  assert.equal((await add(A, p.email, none.id)).body.connection, 'needs_child_email')
+  assert.equal((await add(A, p.email, wait.id)).body.connection, 'waiting_for_learner')
+  assert.match((await added(p, 'Nora Azad'))[0].body, /has to add Nora Azad's email/)
+  assert.match((await added(p, 'Sami Azad'))[0].body, /has to accept/)
+  let d = await listed(p)
+  assert.equal(d.children.length, 0)
+  assert.deepEqual(d.schools.map((x) => [x.child, x.state, x.childId, x.className]), [['Nora Azad', 'needs_child_email', null, ''], ['Sami Azad', 'waiting_for_learner', null, '']])
+  assert.ok(!JSON.stringify(d).includes(wait.email), 'the address the learner has not confirmed is not shown')
+  // The school's list does not say "linked" before it is true.
+  const row = (await invites(A)).find((x) => x.email === p.email)
+  assert.equal(row.status, 'not_invited')
+  assert.deepEqual(row.kids.map((k) => k.state), ['needs_child_email', 'waiting_for_learner'])
+  // Sami accepts: linked, and still told only once.
+  await app.acceptJoins(wait.email)
+  d = await listed(p)
+  assert.deepEqual(d.children.map((c) => [c.name, c.linkStatus]), [['Sami Azad', 'verified']])
+  assert.equal((await added(p, 'Sami Azad')).length, 1)
+  assert.equal((await added(p, 'Nora Azad')).length, 1)
+})
+
+test('the student import tells parents who already have a login', async () => {
+  const p = await newParent('Kemal')
+  const form = new FormData()
+  form.append('file', new Blob([`Name,Email,Grade,Parent email\nEla Demir,ela@kids.test,3,${p.email}\n`], { type: 'text/csv' }), 'kids.csv')
+  const up = await (await fetch(`${app.url}/api/admin/import/upload`, { method: 'POST', headers: { Authorization: `Bearer ${A}` }, body: form })).json()
+  const done = await app.call('POST', `/api/admin/import/${up.importId}/commit`, { token: A, body: { kind: 'students', mapping: up.mapping } })
+  assert.equal(done.status, 200)
+  for (let i = 0; i < 40 && !(await added(p, 'Ela Demir')).length; i++) await new Promise((r) => setTimeout(r, 50))
+  assert.equal((await added(p, 'Ela Demir')).length, 1)
+})
+
+test('removing a parent: one child, then all; another school cannot; adding again links again', async () => {
+  const p = await newParent('Vera')
+  const a = await newStudent(A, 'Ada Novak')
+  const b = await newStudent(A, 'Ben Novak')
+  await add(A, p.email, a.id)
+  await add(A, p.email, b.id)
+  const row = (await invites(A)).find((x) => x.email === p.email)
+  assert.equal(row.status, 'linked')
+  const status = async () => Object.fromEntries((await listed(p)).children.map((c) => [c.name, c.linkStatus]))
+  assert.deepEqual(await status(), { 'Ada Novak': 'verified', 'Ben Novak': 'verified' })
+  // Not by another school, not for a child who is not theirs, not with a bad id.
+  assert.equal((await remove(B, row.parentId)).status, 404)
+  assert.equal((await remove(A, row.parentId, ids.zara)).status, 404)
+  assert.equal((await remove(A, 'nope')).status, 404)
+  assert.deepEqual(await status(), { 'Ada Novak': 'verified', 'Ben Novak': 'verified' })
+
+  assert.deepEqual((await remove(A, row.parentId, a.id)).body, { success: true, removed: 1, unlinked: 1, left: 1 })
+  assert.deepEqual(await status(), { 'Ada Novak': 'revoked', 'Ben Novak': 'verified' })
+  const child = await app.db.main.collection('children').findOne({ email: a.email })
+  assert.equal(child.revokedBy, 'school')
+  assert.equal((await app.call('GET', `/api/parent/children/${child._id}/school`, { token: p.token })).status, 403)
+  assert.deepEqual((await app.db.admin.collection('students').findOne({ email: a.email })).parentIds, [])
+  assert.match((await bell(p.token)).find((n) => n.title === "Sunrise School removed you as Ada Novak's parent").body, /don't see Ada Novak's learning/)
+  assert.deepEqual((await invites(A)).find((x) => x.email === p.email).children, ['Ben Novak'])
+
+  assert.equal((await remove(A, row.parentId)).body.left, 0)
+  assert.deepEqual(await status(), { 'Ada Novak': 'revoked', 'Ben Novak': 'revoked' })
+  assert.equal((await invites(A)).some((x) => x.email === p.email), false)
+  assert.equal((await app.call('GET', '/api/admin/parents', { token: A })).body.parents.some((x) => x.email === p.email), false)
+  assert.equal((await app.db.admin.collection('parents').findOne({ email: p.email })).status, 'inactive')
+  assert.equal(await app.db.admin.collection('parentinvites').countDocuments({ email: p.email }), 0)
+  assert.equal(await app.db.main.collection('auditevents').countDocuments({ action: 'parents.remove', targetId: row.parentId }), 2)
+  assert.equal((await remove(A, row.parentId)).status, 404, 'already gone')
+
+  // Added again: the link the school ended is back, and the parent is told again.
+  assert.equal((await add(A, p.email, a.id)).body.connection, 'linked')
+  assert.deepEqual(await status(), { 'Ada Novak': 'verified', 'Ben Novak': 'revoked' })
+  assert.equal((await added(p, 'Ada Novak')).length, 2)
+})
+
+test('a link the parent or the learner stopped stays off when the school adds them again', async () => {
+  const p = await newParent('Tom')
+  const kid = await newStudent(A, 'Kim Lund')
+  await add(A, p.email, kid.id)
+  const c = (await listed(p)).children[0]
+  assert.equal((await app.call('POST', `/api/parent/children/${c._id}/revoke`, { token: p.token })).status, 200)
+  const row = (await invites(A)).find((x) => x.email === p.email)
+  assert.deepEqual([row.status, row.kids[0].state], ['not_invited', 'ended'])
+  await remove(A, row.parentId)
+  assert.equal((await add(A, p.email, kid.id)).body.connection, 'ended')
+  const d = await listed(p)
+  assert.equal(d.children[0].linkStatus, 'revoked')
+  assert.equal(d.schools[0].state, 'ended')
+  assert.match((await added(p, 'Kim Lund'))[0].body, /was stopped before/)
+})
+
+test('two schools list the same parent and child: removing at one keeps the link of the other', async () => {
+  const p = await newParent('Rosa')
+  const one = await newStudent(A, 'Pia Costa')
+  const two = await newStudent(B, 'Pia Costa')
+  await add(A, p.email, one.id)
+  await add(B, p.email, two.id)
+  assert.equal((await added(p, 'Pia Costa')).length, 2, 'each school said so once')
+  const row = (await invites(A)).find((x) => x.email === p.email)
+  assert.equal((await remove(A, row.parentId)).body.unlinked, 0)
+  const d = await listed(p)
+  assert.equal(d.children[0].linkStatus, 'verified')
+  assert.deepEqual(d.schools.map((x) => x.school), ['Other School'])
+})
+
+test('staff limited to a unit remove a parent only for the children there', async () => {
+  const p = await newParent('Hugo')
+  const orgId = new mongoose.Types.ObjectId(ids.orgA)
+  const [u1, u2, office, coord] = [uniq(), uniq(), uniq(), uniq()]
+  await app.db.admin.collection('orgunits').insertMany([u1, u2].map((_id, i) => ({ _id, orgId, parentId: null, type: 'grade', name: `Grade ${i + 1}`, path: `/${_id}/`, depth: 0, order: i })))
+  await app.db.admin.collection('orgstaffs').insertMany([
+    { _id: office, orgId, email: 'office@sunrise.test', name: 'Office', role: 'office', unitIds: [u1], subjects: [], status: 'active' },
+    { _id: coord, orgId, email: 'coord@sunrise.test', name: 'Coord', role: 'coordinator', unitIds: [], subjects: [], status: 'active' },
+  ])
+  const staff = app.tokens.staff('9', ids.orgA, String(office), 'office', 'office@sunrise.test')
+  const a = await newStudent(A, 'Mia Roux')
+  const b = await newStudent(A, 'Max Roux')
+  const setUnit = (s, unitId) => app.db.admin.collection('students').updateOne({ _id: new mongoose.Types.ObjectId(s.id) }, { $set: { unitId } })
+  await setUnit(a, u1); await setUnit(b, u2)
+  await add(A, p.email, b.id)
+  const id = (await invites(A)).find((x) => x.email === p.email).parentId
+  assert.equal((await remove(staff, id)).status, 404, 'no child of theirs in this unit')
+  await add(A, p.email, a.id)
+  assert.equal((await listed(p)).schools.find((x) => x.child === 'Mia Roux').className, 'Grade 1')
+  assert.equal((await remove(staff, id, b.id)).status, 404)
+  assert.equal((await remove(app.tokens.staff('10', ids.orgA, String(coord), 'coordinator', 'coord@sunrise.test'), id)).status, 403)
+  assert.deepEqual((await invites(staff)).find((x) => x.email === p.email).children, ['Mia Roux'])
+  assert.deepEqual((await remove(staff, id)).body, { success: true, removed: 1, unlinked: 1, left: 1 })
+  assert.deepEqual((await invites(A)).find((x) => x.email === p.email).children, ['Max Roux'])
 })

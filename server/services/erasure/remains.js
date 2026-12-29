@@ -57,6 +57,7 @@ const MAP = [
   ['main', 'linkrequests', { fromId: 'id', fromEmail: 'email', toEmail: 'email', childId: 'id', orgId: 'org', groupId: 'id' }],
   ['main', 'threads', { 'participants.key': 'key', orgId: 'org', childId: 'id', studentId: 'id' }],
   ['main', 'messages', { senderKey: 'key', orgId: 'org' }],
+  ['main', 'classnotes', { email: 'learnerEmail', tutorId: 'id', studentId: 'id', orgId: 'org', groupId: 'id' }],
   ['main', 'messageflags', { reporterKey: 'key', senderKey: 'key', orgId: 'org' }],
   ['main', 'announcements', { authorKey: 'key', orgId: 'org' }],
   ['main', 'announcementreceipts', { to: 'key', announcementId: 'id' }],

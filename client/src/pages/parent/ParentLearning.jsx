@@ -8,6 +8,8 @@ import {
 import { EvidencePanel } from "../../components/learning/evidence";
 import { useLoad, rangeQuery, matrixCells, masteryKey, frac } from "./parentApi";
 import QuestionReview from "./QuestionReview";
+import { FaMapSigns, FaChartLine, FaRobot, FaListAlt, FaFileAlt } from "react-icons/fa";
+import { BackLink, CardTitle, MoreList } from "./parentBits";
 import AdultFindings from "../../ar/insights/AdultFindings";
 import { useFindings } from "../../ar/insights/useFindings";
 import { periodLine } from "../../ar/insights/format.js";
@@ -22,11 +24,12 @@ const LEVEL = { notStarted: 0, learning: 1, practising: 2, mastered: 3 };
 const pctFmt = (v) => (v == null ? "—" : `${Math.round(v)} %`);
 const cap = (x) => (x ? x.charAt(0).toUpperCase() + x.slice(1) : "");
 
-// Learning in depth (PAR-030..036): first the evidence of growth (GET /children/:id/learning → evidence),
-// then subjects, skills, trends, modes, the exact questions, AI Teacher, games, one sub-tab each so every
-// view fits a screen. A tile opens "Questions" filtered to that area.
-const PANES = ["growth", "subjects", "skills", "progress", "questions", "extras", "plan"];
-const NO_RANGE = ["growth", "plan"];
+// Learning in depth (PAR-030..036), one sub-tab each so every view fits a screen: subjects, the exact
+// questions, growth (GET /children/:id/learning → evidence), and under "More" the skills, trends, AI
+// Teacher and games, the plan and the reports. A tile opens "Questions" filtered to that area.
+const PANES = ["subjects", "questions", "growth", "more", "skills", "progress", "extras", "plan"];
+const IN_MORE = ["skills", "progress", "extras", "plan"];
+const NO_RANGE = ["growth", "plan", "more"];
 export default function ParentLearning({ api, child, go }) {
   const { t, i18n } = useTranslation();
   const T = (k, d, o) => t(`parent.learn.${k}`, { defaultValue: d, ...o });
@@ -79,20 +82,27 @@ export default function ParentLearning({ api, child, go }) {
       <div className={s.pageHead}>
         <div>
           <h1>{T("title", "{{name}}'s learning", { name: first })}</h1>
-          <p>{T("sub", "Subjects, skills and the questions behind every number.")}</p>
         </div>
       </div>
-      <SubTabs label={T("tabs", "Learning in depth")} value={pane} onChange={setPane}
+      <SubTabs label={T("tabs", "Learning in depth")} value={IN_MORE.includes(pane) ? "more" : pane} onChange={setPane}
         tabs={[
-          { id: "growth", label: t("evidence.tab", "Growth") },
           { id: "subjects", label: T("tab.subjects", "Subjects") },
-          { id: "skills", label: T("tab.skills", "Skills") },
-          { id: "progress", label: T("tab.progress", "Progress") },
           { id: "questions", label: T("tab.questions", "Questions") },
-          { id: "extras", label: T("tab.extras", "AI Teacher and games"), short: T("tab.extrasShort", "AI & games") },
-          { id: "plan", label: T("tab.plan", "Learning plan"), short: T("tab.planShort", "Plan") },
+          { id: "growth", label: t("evidence.tab", "Growth") },
+          { id: "more", label: t("parent.more.tab", { defaultValue: "More" }) },
         ]}
         actions={NO_RANGE.includes(pane) ? null : <TimeRangeBar value={tr} ranges={["week", "month", "year", "custom"]} showCompare compact />} />
+
+      {IN_MORE.includes(pane) && <BackLink onClick={() => setPane("more")}>{t("parent.more.tab", { defaultValue: "More" })}</BackLink>}
+      <SubPanel id="more" value={pane}>
+        <MoreList items={[
+          { key: "reports", icon: FaFileAlt, title: t("parent.nav.reports", { defaultValue: "Reports" }), text: t("parent.more.reports", { defaultValue: "To keep, print or share" }), onClick: () => go("reports") },
+          { key: "skills", icon: FaMapSigns, title: T("tab.skills", "Skills"), text: t("parent.more.skills", { defaultValue: "What {{name}} knows and what comes next", name: first }), onClick: () => setPane("skills") },
+          { key: "progress", icon: FaChartLine, title: T("tab.progress", "Progress"), text: t("parent.more.progress", { defaultValue: "How it changes over time" }), onClick: () => setPane("progress") },
+          { key: "extras", icon: FaRobot, title: T("tab.extras", "AI Teacher and games"), text: t("parent.more.extras", { defaultValue: "Lessons and camera games" }), onClick: () => setPane("extras") },
+          { key: "plan", icon: FaListAlt, title: T("tab.plan", "Learning plan"), text: t("parent.more.plan", { defaultValue: "Level, pace and goals" }), onClick: () => setPane("plan") },
+        ]} />
+      </SubPanel>
 
       <SubPanel id="growth" value={pane}>
         {lrn.code === "LINK_NOT_VERIFIED" && !lrn.data ? (
@@ -111,7 +121,7 @@ export default function ParentLearning({ api, child, go }) {
           info={T("matrixInfo", "Colour: mastery level. Number: share of right answers. Mastered = 80 % or more over at least 5 answers.")}
           loading={mx.loading} error={mx.error} onRetry={mx.reload} table={toTable.matrix(cells, t)}
           empty={mx.data && !cells.some((c) => c.answered) && { title: T("matrixEmpty", "No answers in this period") }}>
-          <SubjectModuleMatrix cells={cells} onSelect={(sub, mod) => go("learning", { subject: sub, module: mod, pane: "questions" })} />
+          <SubjectModuleMatrix cells={cells} onSelect={(sub, mod) => go("learning", { subject: sub, module: mod, pane: "questions", show: null })} />
         </ChartCard>
       </SubPanel>
 
@@ -123,12 +133,11 @@ export default function ParentLearning({ api, child, go }) {
         <details className={s.card}>
           <summary style={{ minHeight: 44, display: "flex", alignItems: "center", fontWeight: 700, cursor: "pointer" }}>{T("skillsAreasOpen", "By area (Listen, Read, Write, Speak): then and now")}</summary>
         <ChartCard title={T("skillsAreas", "By area: then and now")}
-          answer={sk.data ? (sk.data.level === "topic"
+          info={<>{sk.data?.level === "topic"
             ? T("skillsTopic", "Grouped by topic. Switch on “then vs now” to compare with the start of the period.")
-            : T("skillsAreas2", "Share of right answers in each area, with a simpler rule than the skill map above: mastered here means 80 % or more right over at least 5 answers. Switch on “then vs now” to compare with the start of the period.")) : undefined}
-          info={T("skillsInfo", "Now: the last 30 days. Then: the 30 days before the period started.")}
+            : T("skillsAreas2", "Share of right answers in each area, with a simpler rule than the skill map above: mastered here means 80 % or more right over at least 5 answers. Switch on “then vs now” to compare with the start of the period.")}{" "}{T("skillsInfo", "Now: the last 30 days. Then: the 30 days before the period started.")}</>}
           loading={sk.loading} error={sk.error} onRetry={sk.reload} table={toTable.skills(skills, t)}>
-          <SkillMap skills={skills} onSelect={(x) => go("learning", { subject: x.subject, module: x.module, pane: "questions" })} />
+          <SkillMap skills={skills} onSelect={(x) => go("learning", { subject: x.subject, module: x.module, pane: "questions", show: null })} />
         </ChartCard>
         </details>
       </SubPanel>
@@ -154,8 +163,7 @@ export default function ParentLearning({ api, child, go }) {
         {trn.data?.summary && <p className={s.notice}><strong>{first}</strong> {trn.data.summary.charAt(0).toLowerCase() + trn.data.summary.slice(1)}</p>}
 
         <section className={s.card} aria-labelledby="p-src-h">
-          <div className={s.cardHead}><h2 id="p-src-h">{T("srcTitle", "Practice, Warrior rounds and tests")}</h2></div>
-          <p className={`${s.muted} ${s.small}`} style={{ marginTop: 0 }}>{T("srcWhy", "Kept apart so a timed score never looks like a drop in ability.")}</p>
+          <div className={s.cardHead}><CardTitle id="p-src-h" info={T("srcWhy", "Kept apart so a timed score never looks like a drop in ability.")}>{T("srcTitle", "Practice, Warrior rounds and tests")}</CardTitle></div>
           <div className={s.grid3}>
             {srcRows.map((r) => (
               <div key={r.key} className={s.src}>
@@ -171,32 +179,28 @@ export default function ParentLearning({ api, child, go }) {
       </SubPanel>
 
       <SubPanel id="questions" value={pane}>
-        <QuestionReview api={api} child={child} subject={subject} module={module} onClear={() => go("learning", { subject: null, module: null })} />
+        <QuestionReview api={api} child={child} subject={subject} module={module} show={params.get("show")} onClear={() => go("learning", { subject: null, module: null, show: null })} />
       </SubPanel>
 
       <SubPanel id="extras" value={pane}>
         {cam.result && camPlayed > 0 && (
           <section className={s.card} aria-labelledby="p-arf-h" style={{ marginBottom: 14 }}>
             <div className={s.cardHead}>
-              <h2 id="p-arf-h">{T("arFindings.title", "Camera games: what we noticed")}</h2>
+              <CardTitle id="p-arf-h" info={T("arFindings.how", "Understanding and movement are always shown separately. A change only counts when it is bigger than the normal ups and downs of play, and nothing is said about a skill before {{name}} has played it a few times. These describe play, not a diagnosis.", { name: first })}>{T("arFindings.title", "Camera games: what we noticed")}</CardTitle>
               <span className={s.pill}>{T("arFindings.vs", "This period vs the one before")}</span>
             </div>
             <p className={`${s.muted} ${s.small}`} style={{ marginTop: 0 }}>{periodLine(cam.result, t, i18n.language)}</p>
             <AdultFindings result={cam.result} names={cam.names} where="home" />
-            <p className={`${s.muted} ${s.small}`} style={{ marginBottom: 0 }}>
-              {T("arFindings.how", "Understanding and movement are always shown separately. A change only counts when it is bigger than the normal ups and downs of play, and nothing is said about a skill before {{name}} has played it a few times. These describe play, not a diagnosis.", { name: first })}
-            </p>
           </section>
         )}
         <div className={s.grid2}>
           <section className={s.card} aria-labelledby="p-ai-h">
             <div className={s.cardHead}>
-              <h2 id="p-ai-h">{T("ai", "AI Teacher")}</h2>
+              <CardTitle id="p-ai-h" info={T("aiWhy", "Topics explored. We keep the topic only, never what your child typed or said.")}>{T("ai", "AI Teacher")}</CardTitle>
               {ai.data?.minutes > 0 && <span className={s.pill}>{fmtDuration(ai.data.minutes)}</span>}
             </div>
             {ai.data?.topics?.length ? (
               <>
-                <p className={`${s.muted} ${s.small}`} style={{ marginTop: 0 }}>{T("aiWhy", "Topics explored. We keep the topic only, never what your child typed or said.")}</p>
                 <ul className={s.list}>
                   {ai.data.topics.slice(0, 8).map((x) => (
                     <li key={x.topic}><span>{x.title}<br /><span className={`${s.muted} ${s.small}`}>{x.subject} · {fmtDate(String(x.lastAt).slice(0, 10), { style: "short" })}</span></span><strong>{fmtDuration(x.minutes)}</strong></li>
@@ -210,7 +214,7 @@ export default function ParentLearning({ api, child, go }) {
 
           <section className={s.card} aria-labelledby="p-ar-h">
             <div className={s.cardHead}>
-              <h2 id="p-ar-h">{T("ar", "Movement and focus games")}</h2>
+              <CardTitle id="p-ar-h" info={ar.data?.sessions ? T("arDisclaimer", ar.data.disclaimer) : null}>{T("ar", "Movement and focus games")}</CardTitle>
               {ar.data?.sessions > 0 && <span className={s.pill}>{T("arN", "{{n}} games", { n: ar.data.sessions })}</span>}
             </div>
             {ar.data?.sessions ? (
@@ -225,7 +229,6 @@ export default function ParentLearning({ api, child, go }) {
                     </>) : null; })()}
                   {ar.data.games.slice(0, 3).map((g) => <li key={g.gameId}><span>🎮 {g.title}</span><span className={s.muted}>{g.sessions === 1 ? T("arOnce", "once") : T("arPlays", "{{n}} times", { n: g.sessions })}</span></li>)}
                 </ul>
-                <p className={`${s.muted} ${s.small}`}>{T("arDisclaimer", ar.data.disclaimer)}</p>
               </>
             ) : (
               <p className={s.muted}>{T("arNone", "No camera games in this period.")}</p>

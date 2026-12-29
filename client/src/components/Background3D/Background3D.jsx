@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { useLiteMode } from "../../utils/useLiteMode";
+import { useLightDecor } from "../../utils/useLiteMode";
 import styles from "./Background3D.module.css";
 
 const BRICK_COLORS = ["#e53935", "#1e88e5", "#43a047", "#fb8c00", "#fdd835", "#8e44ad"];
@@ -25,15 +25,15 @@ const BRICKS = Array.from({ length: 14 }, (_, i) => {
 //
 // The scene leans a little towards the pointer (or the way a phone is held). It
 // works only while it is moving: the frame loop stops as soon as the scene has
-// settled and starts again on the next movement. In lite mode (less movement,
-// fewer distractions, Save-Data, a weak device: utils/useLiteMode.js) nothing
+// settled and starts again on the next movement. On a phone and in lite mode (less
+// movement, fewer distractions, a weak device: utils/useLiteMode.js lightDecor) nothing
 // listens and the bricks hold still (Background3D.module.css).
 const Background3D = () => {
   const sceneRef = useRef(null);
-  const lite = useLiteMode();
+  const still = useLightDecor();
 
   useEffect(() => {
-    if (lite) return undefined;
+    if (still) return undefined;
     const scene = sceneRef.current;
     let frame = 0;
     let tx = 0;
@@ -83,7 +83,7 @@ const Background3D = () => {
       window.removeEventListener("deviceorientation", onOrientation);
       if (scene) scene.style.transform = "";
     };
-  }, [lite]);
+  }, [still]);
 
   return (
     <div className={styles.wrapper} aria-hidden="true" data-decorative>

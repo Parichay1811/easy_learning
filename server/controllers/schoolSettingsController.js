@@ -72,6 +72,7 @@ const POLICY_FIELDS = {
   messaging: (v) => ['off', 'parent_starts', 'both'].includes(v) || 'Messaging is off, parent starts, or both.',
   officeHours: (v) => (typeof v === 'string' && v.length <= 120) || 'Office hours: up to 120 characters.',
   teachersCreateGroups: (v) => typeof v === 'boolean' || 'Choose yes or no.',
+  teacherNotes: (v) => typeof v === 'boolean' || 'Choose yes or no.',
   parentsSeeClassAverage: (v) => typeof v === 'boolean' || 'Choose yes or no.',
   leaderboards: (v) => ['off', 'group'].includes(v) || 'Leaderboards are off or within a group.',
   competitions: (v) => ['off', 'teams'].includes(v) || 'Team matches are off or on.',

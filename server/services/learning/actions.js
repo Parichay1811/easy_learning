@@ -386,7 +386,7 @@ async function adventureGet(email, { name = '', tz = 'UTC', seed, now = new Date
     const discovery = { available: !!d.pick, answered: d.answered, subject: d.pick?.subject, module: d.pick?.module }
     const nextItems = engineItems({ profile, skills, index, discovery, now })
     const made = adv.buildAdventure({
-      profile, skills, index, catalog: loadCatalog(), nextItems, discovery, picked: adv.pickedQuest(old), now, today,
+      profile, skills, index, catalog: loadCatalog(), nextItems, discovery, picked: adv.pickedQuest(old), warmupSubject: old?.warmupSubject || null, now, today,
       seed: seed || `${e}|${today}`,
     })
     await store.saveAdventure(e, made)
@@ -429,9 +429,18 @@ async function adventurePick(email, { id, option }, { name = '', tz = 'UTC', now
   }, { name, tz, now })
 }
 
+/** POST /api/learn/adventure/warmup { id, subject }: the learner's own subject for the warm-up. */
+async function adventureWarmup(email, { id, subject }, { name = '', tz = 'UTC', now = new Date() } = {}) {
+  const e = String(email || '').toLowerCase()
+  return withAdventure(e, id, async (a, profile) => {
+    const [skills, index] = await Promise.all([store.getSkills(e), store.skillIndex(e)])
+    if (!adv.chooseWarmup(a, subject, { profile, skills, index, catalog: loadCatalog(), now })) throw new LearnError(404, 'There is nothing to play in that subject yet.', 'NO_QUESTIONS')
+  }, { name, tz, now })
+}
+
 module.exports = {
   scoredPool,
-  adventureGet, adventureStop, adventurePick,
+  adventureGet, adventureWarmup, adventureStop, adventurePick,
   LearnError, view, adultView, companion, learnerUpdate, adultUpdate, answerSuggestion, round, baselineItems, placeBaseline,
   dropResume, welcome, next, journey, discovery, discoveryPick, decisions,
 }

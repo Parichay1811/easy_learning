@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { EmptyState } from "../../components/dashboard";
 import LearningPlanEditor from "../../components/learning/LearningPlanEditor";
 import { useLoad } from "./parentApi";
+import { CardTitle } from "./parentBits";
 import s from "./parent.module.css";
 
 // The child's learning plan (levels, pace, goals, comfort settings, skills to
@@ -40,10 +41,7 @@ export default function ParentPlan({ api, child }) {
   }
   return (
     <section className={s.card} aria-labelledby="p-plan-h">
-      <div className={s.cardHead}><h2 id="p-plan-h">{T("title", "{{name}}'s learning plan", { name: first })}</h2></div>
-      <p className={`${s.muted} ${s.small}`} style={{ marginTop: 0 }}>
-        {T("sub", "Set a level and pace that feel right, and add goals and comfort settings. If {{name}} has a teacher on Learnigo, they see the same plan.", { name: first })}
-      </p>
+      <div className={s.cardHead}><CardTitle id="p-plan-h" info={T("sub", "Set a level and pace that feel right, and add goals and comfort settings. If {{name}} has a teacher on Learnigo, they see the same plan.", { name: first })}>{T("title", "{{name}}'s learning plan", { name: first })}</CardTitle></div>
       <LearningPlanEditor key={child._id} data={q.data} loading={q.loading} error={q.error} onRetry={q.reload} onSave={save} role="parent" name={first} idBase="pplan" />
     </section>
   );

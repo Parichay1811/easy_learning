@@ -15,3 +15,9 @@ export function markTogetherSeen(keys, { announce = true } = {}) {
   try { localStorage.setItem(seenKey(), JSON.stringify([...new Set([...readSeen(), ...keys])].slice(-150))); } catch { /* private mode */ }
   if (announce) try { window.dispatchEvent(new CustomEvent(SEEN_EVENT, { detail: keys })); } catch { /* old browser */ }
 }
+
+// What is waiting (friend requests, a teacher's message), told to the top bar so it can keep a
+// small number on the link after the toast has gone: { together, teacher }, or { refresh: true }
+// to ask the toast to look again now.
+export const INBOX_EVENT = "together:inbox";
+export const tellInbox = (detail) => { try { window.dispatchEvent(new CustomEvent(INBOX_EVENT, { detail })); } catch { /* old browser */ } };

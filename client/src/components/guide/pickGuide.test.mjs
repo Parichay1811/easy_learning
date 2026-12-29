@@ -28,6 +28,8 @@ test("the hand sits under the target, or above it at the bottom of the screen, a
   const above = placeHand({ left: 100, top: 740, width: 120, height: 50 }, view);
   assert.equal(above.below, false);
   assert.ok(above.y < 740);
+  assert.equal(placeHand({ left: 100, top: 100, width: 120, height: 50 }, view, 56, true).below, false);
+  assert.equal(placeHand({ left: 100, top: 20, width: 120, height: 50 }, view, 56, true).below, true);
   const edge = placeHand({ left: 370, top: 100, width: 40, height: 40 }, view);
   assert.ok(edge.x + 56 <= 390);
   assert.ok(placeHand({ left: -30, top: 10, width: 40, height: 40 }, view).x >= 6);

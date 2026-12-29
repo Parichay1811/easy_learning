@@ -12,14 +12,16 @@ import e from "../components/Entry/Entry.module.css";
 
 const OFFLINE = /failed to fetch|networkerror|load failed|network request failed/i;
 
-// Student sign in (and "create an account"): Google, or email + password, or
-// a class code with picture password for young learners (ManagedLogin).
+// Student sign in: Google, or a class code with a picture password (ManagedLogin). That is all a
+// child sees. An account made with an email and password still opens: a small link at the bottom
+// shows that form (`withEmail`), with "create an account" and "forgot password".
 // Email + password never signs in until a 6-digit code sent to the address is
 // typed back (SEC-001): sign-up, and sign-in to an account whose address was
 // never confirmed, both go on to the "code" step. "Forgot password?" sends a
 // code too, then asks for the code and a new password ("reset").
 const Login = () => {
   const [isSignup, setIsSignup] = useState(false);
+  const [withEmail, setWithEmail] = useState(false);
   const [step, setStep] = useState("form"); // form | code | forgot | reset
   const { search } = useLocation();
   // Young learners: code + picture password. ?classcode=1 (the link and QR on a printed login
@@ -139,6 +141,7 @@ const Login = () => {
       } else if (err.code === "auth/operation-not-allowed") {
         setError(t("login.operationNotAllowed"));
       } else if (err.code === "auth/not-configured") {
+        setWithEmail(true); // the message says to use it
         setError(t("entry.errors.googleOffStudent", "Google sign-in isn't available right now. You can use your email and password instead."));
       } else {
         setError(t("login.errorDefault"));
@@ -231,18 +234,23 @@ const Login = () => {
     );
   }
 
+  const openClassCode = () => { sfx.open(); setClassCode(true); };
+  const showEmail = (on) => { setIsSignup(false); setError(""); setWithEmail(on); };
   const footer = (
     <>
+      {withEmail && (
+        <div className={e.footRow}>
+          <span>{isSignup ? t("login.alreadyAccount") : t("entry.newHere", "New here?")}</span>
+          <button className={e.link} onClick={switchMode} type="button" data-sound="tab">
+            {isSignup ? t("login.signInBtn") : t("entry.student.create", "Create an account")}
+          </button>
+        </div>
+      )}
       <div className={e.footRow}>
-        <span>{isSignup ? t("login.alreadyAccount") : t("entry.newHere", "New here?")}</span>
-        <button className={e.link} onClick={switchMode} type="button" data-sound="tab">
-          {isSignup ? t("login.signInBtn") : t("entry.student.create", "Create an account")}
+        <button className={e.link} onClick={() => showEmail(!withEmail)} type="button" data-sound="tab">
+          {withEmail ? t("entry.code.backToSignIn", "Back to sign in") : t("entry.student.withEmail", "My account uses an email and password")}
         </button>
       </div>
-      <button className={e.soft} onClick={() => { sfx.open(); setClassCode(true); }} type="button" data-sound="none">
-        <FaKey aria-hidden="true" />
-        {t("login.classCode", { defaultValue: "I have a class code" })}
-      </button>
       {/* Grown-ups sign in on their own page: each one a tap from here. (The Learnigo
           staff sign-in stays unlisted: staff know its address.) */}
       <nav className={`${e.footRow} ${e.grownUps}`} aria-label={t("roleSelect.play.grownUp", "I'm a grown-up")}>
@@ -273,9 +281,16 @@ const Login = () => {
           {t("login.continueGoogle")}
         </GoogleButton>
 
-        <EntryDivider>{t("entry.orEmail", "or use your email")}</EntryDivider>
+        {!withEmail && (
+          <button className={e.primary} onClick={openClassCode} type="button" data-sound="none">
+            <FaKey aria-hidden="true" /> {t("login.classCode", { defaultValue: "I have a class code" })}
+          </button>
+        )}
+        {!withEmail && error && <EntryError>{error}</EntryError>}
 
-        <form onSubmit={handleSubmit} className={e.form}>
+        {withEmail && <EntryDivider>{t("entry.orEmail", "or use your email")}</EntryDivider>}
+
+        {withEmail && <form onSubmit={handleSubmit} className={e.form}>
           {isSignup && (
             <EntryField
               icon={FaUser}
@@ -324,7 +339,7 @@ const Login = () => {
               ? t("login.createAccountBtn")
               : t("login.signInBtn")}
           </button>
-        </form>
+        </form>}
       </EntryShell>
       {classCode && <ManagedLogin next={next} onClose={() => setClassCode(false)} />}
     </>

@@ -18,6 +18,7 @@ import c from './studentDashboard/common.module.css'
 import DashboardView from './DashboardView'
 import VideoBackground from '../components/VideoBackground/VideoBackground'
 import LinkParentCard from '../components/LinkParentCard/LinkParentCard'
+import TeacherNotes from '../components/together/TeacherNotes'
 import Mascot from '../components/Mascot/Mascot'
 import { journeyFetch, signedIn } from '../components/journey/journeyApi'
 import { TAB_KEYS } from './studentDashboard/helpers'
@@ -161,7 +162,7 @@ export default function Dashboard() {
         who={user?.email || user?.uid}
         tab={tab}
         onTabChange={onTabChange}
-        people={<LinkParentCard />}
+        people={<><TeacherNotes /><LinkParentCard /></>}
       />
     )
   }

@@ -1,10 +1,11 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { StoryCard, KpiTile, Button, EmptyState, Skeleton } from "../../components/dashboard";
+import { InfoTip, StoryCard, KpiTile, Button, EmptyState, Skeleton } from "../../components/dashboard";
 import InterestsCard from "../../components/together/InterestsCard";
 import TeamBoard from "../../components/together/TeamBoard";
 import { AVATARS, avatarHue, words } from "../together/words";
 import { useLoad } from "./parentApi";
+import { CardTitle } from "./parentBits";
 import s from "./parent.module.css";
 import x from "./together.module.css";
 
@@ -79,8 +80,7 @@ export default function ParentTogether({ api, child, onChanged }) {
     <>
       <div className={s.pageHead}>
         <div>
-          <h1>{T("title", "Together")}</h1>
-          <p className={s.muted}>{T("subtitle", "Who {{name}} learns with, how their team is doing, and what they love to watch.", { name: first })}</p>
+          <h1>{t("parent.more.togetherT", { defaultValue: "Friends and permissions" })}</h1>
         </div>
       </div>
 
@@ -89,8 +89,7 @@ export default function ParentTogether({ api, child, onChanged }) {
 
       {waiting.length > 0 && (
         <section className={`${s.card} ${x.waiting}`} aria-labelledby="pt-wait">
-          <h2 id="pt-wait">{T("waitTitle", "Waiting for your yes")}</h2>
-          <p className={s.muted}>{T("waitText", "{{name}} and these learners both asked to be friends. Friends can play the same round and send ready-made cheers. They cannot write to each other.", { name: first })}</p>
+          <CardTitle id="pt-wait" info={T("waitText", "{{name}} and these learners both asked to be friends. Friends can play the same round and send ready-made cheers. They cannot write to each other.", { name: first })}>{T("waitTitle", "Waiting for your yes")}</CardTitle>
           <ul className={x.people}>
             {waiting.map((f) => (
               <li key={f.id} className={x.person}>
@@ -115,7 +114,7 @@ export default function ParentTogether({ api, child, onChanged }) {
 
       <div className={x.cols}>
         <section className={s.card} aria-labelledby="pt-teams">
-          <h2 id="pt-teams">{T("teamsTitle", "How is the team doing?")}</h2>
+          <CardTitle id="pt-teams" info={T("teamsNote", "Teams are scored together. There is no table of children, and every team that reaches its goal wins.")}>{T("teamsTitle", "How is the team doing?")}</CardTitle>
           {!d.teams.length && <p className={s.muted}>{T("noTeams", "No team match right now. When {{name}}'s teacher starts one, it shows here.", { name: first })}</p>}
           {d.teams.map((m) => (
             <div key={m.id} className={x.match}>
@@ -129,7 +128,6 @@ export default function ParentTogether({ api, child, onChanged }) {
                 : m.ceremony && <p className={s.small}>{w.award(m.ceremony.award).emoji} <b>{T("award", "{{name}}'s award: {{award}}.", { name: first, award: w.award(m.ceremony.award).name })}</b> {w.awardText(m.ceremony.award, m.ceremony.evidence)}{m.ceremony.trophy ? ` ${T("trophy", "Their team reached the goal: a trophy for everyone.")}` : ""}</p>}
             </div>
           ))}
-          <p className={`${s.small} ${s.muted}`}>{T("teamsNote", "Teams are scored together. There is no table of children, and every team that reaches its goal wins.")}</p>
         </section>
 
         <section className={s.card} aria-labelledby="pt-friends">
@@ -168,8 +166,7 @@ export default function ParentTogether({ api, child, onChanged }) {
       <InterestsCard interests={it.data?.interests} name={first} loading={it.loading && !it.data} error={it.error} onRetry={it.reload} />
 
       <section className={s.card} aria-labelledby="pt-switches">
-        <h2 id="pt-switches">{T("switchTitle", "What {{name}} can do", { name: first })}</h2>
-        <p className={s.muted}>{T("switchText", "You hold the switches. When grown-ups choose differently, the more careful choice applies.")}</p>
+        <CardTitle id="pt-switches" info={T("switchText", "You hold the switches. When grown-ups choose differently, the more careful choice applies.")}>{T("switchTitle", "What {{name}} can do", { name: first })}</CardTitle>
         <ul className={x.switches}>
           {SWITCHES.map((sw) => {
             const on = Boolean(d.switches[sw.key]);
@@ -177,7 +174,8 @@ export default function ParentTogether({ api, child, onChanged }) {
             return (
               <li key={sw.key} className={`${x.switchRow} ${blocked ? x.blocked : ""}`}>
                 <span className={x.switchEmoji} aria-hidden="true">{sw.emoji}</span>
-                <span className={x.switchText}><b id={`pt-sw-${sw.key}`}>{T(`sw.${sw.key}`, sw.def)}</b><small>{T(`sw.${sw.key}Hint`, sw.hint)}</small></span>
+                <span className={x.switchText}><span className={s.titleTip}><b id={`pt-sw-${sw.key}`}>{T(`sw.${sw.key}`, sw.def)}</b><InfoTip label={t("parent.info", { defaultValue: "More about this" })}>{T(`sw.${sw.key}Hint`, sw.hint)}</InfoTip></span>
+                  {sw.key === "aiTeacher" && <small>{T("sw.aiTeacherShort", "A computer program that explains topics. Off for children under 13 until you switch it on.")}</small>}</span>
                 <button type="button" role="switch" aria-checked={on && !blocked} aria-labelledby={`pt-sw-${sw.key}`} className={`${x.toggle} ${on && !blocked ? x.toggleOn : ""}`} disabled={blocked || busy === `sw-${sw.key}`} onClick={() => flip(sw.key, !on)}>
                   <span className={x.knob} />
                 </button>

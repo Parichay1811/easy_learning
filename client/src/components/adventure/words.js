@@ -14,6 +14,7 @@ export const ADVENTURE_WORDS = {
   "adventure.option.camera": "Camera game",
   "adventure.option.discovery": "Discovery",
   "adventure.option.round": "A round",
+  "adventure.warmupSubject": "Choose your warm-up",
   "adventure.week.label": "Days you learned this week",
   "adventure.week.learned": "Learned",
   "adventure.week.today": "Today",

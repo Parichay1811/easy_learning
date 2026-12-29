@@ -22,7 +22,7 @@ function PoliciesForm({ initial }) {
   const [p, setP] = useState(initial);
   const [result, setResult] = useState(null);
   const save = async () => {
-    const keys = ["messaging", "officeHours", "teachersCreateGroups", "parentsSeeClassAverage", "leaderboards", "competitions", "aiTeacherInSchoolHours", "activityVisibility", "retentionYears", "holidaysKeepStreak", "reviewSlaDays"];
+    const keys = ["messaging", "officeHours", "teachersCreateGroups", "teacherNotes", "parentsSeeClassAverage", "leaderboards", "competitions", "aiTeacherInSchoolHours", "activityVisibility", "retentionYears", "holidaysKeepStreak", "reviewSlaDays"];
     try { const r = await api.put("/policies", Object.fromEntries(keys.map((k) => [k, p[k]]))); setP(r.policy); setResult({ ok: true, text: t("school.saved", { defaultValue: "Saved." }) }); }
     catch (e) { setResult({ ok: false, text: e.message }); }
   };
@@ -34,6 +34,7 @@ function PoliciesForm({ initial }) {
       <h2 id="pol-h" className={s.cardTitle}>{t("school.pol.title", { defaultValue: "School policies" })}</h2>
       <p className={s.cardSub}>{t("school.pol.sub", { defaultValue: "These rules apply to every teacher, parent and student in your school." })}</p>
       {yes("teachersCreateGroups", t("school.pol.groups", { defaultValue: "Teachers may create their own groups" }))}
+      {yes("teacherNotes", t("school.pol.notes", { defaultValue: "Teachers may write to their students" }), t("school.pol.notesHint", { defaultValue: "Students answer with ready-made replies. Linked parents see the messages too." }))}
       {yes("parentsSeeClassAverage", t("school.pol.avg", { defaultValue: "Parents see class averages" }), t("school.pol.avgHint", { defaultValue: "Off: parents only see their own child compared with themselves." }))}
       {yes("aiTeacherInSchoolHours", t("school.pol.ai", { defaultValue: "AI Teacher available during school hours" }))}
       {yes("holidaysKeepStreak", t("school.pol.streak", { defaultValue: "Holidays in the school calendar don't break streaks" }))}
