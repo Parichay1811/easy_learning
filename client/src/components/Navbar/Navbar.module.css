@@ -80,6 +80,17 @@
 
 .navIcon { font-size: 1em; flex-shrink: 0; }
 
+/* A number that stays on a link (and a dot on the menu button) while something waits there. */
+.navPill { position: relative; }
+.badge {
+  position: absolute; top: -2px; inset-inline-start: 24px;
+  min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px;
+  background: #e03131; color: #fff; border: 2px solid #141e34; box-sizing: border-box;
+  font-size: 12px; font-weight: 700; line-height: 16px; text-align: center;
+}
+.hamburger { position: relative; }
+.dot { position: absolute; top: -3px; right: -3px; width: 14px; height: 14px; border-radius: 50%; background: #e03131; border: 2px solid #141e34; box-sizing: border-box; }
+
 @keyframes navWiggle {
   0%, 100% { transform: scale(1.12) rotate(0deg); }
   25% { transform: scale(1.12) rotate(-12deg); }
@@ -295,11 +306,10 @@
 .bar[data-fit="1"] .btnText { display: none; }
 .bar[data-fit="1"] .logout { padding: 8px; width: 40px; }
 
-/* ── level 2: icon-only links, name only, compact language ── */
-.bar[data-fit="2"] .navLinks { gap: 6px; }
-.bar[data-fit="2"] .navPill { padding: 5px; gap: 0; }
-.bar[data-fit="2"] .navIconWrap { width: 32px; height: 32px; font-size: 17px; }
-.bar[data-fit="2"] .linkText { display: none; }
+/* ── level 2: the name under a smaller icon, name only, compact language ── */
+.bar[data-fit="2"] .navLinks { gap: 2px; }
+.bar[data-fit="2"] .navPill { flex-direction: column; justify-content: center; gap: 2px; min-width: 52px; min-height: 52px; padding: 3px 6px; border-radius: 14px; font-size: 13px; line-height: 1.15; }
+.bar[data-fit="2"] .navIconWrap { width: 26px; height: 26px; font-size: 15px; }
 .bar[data-fit="2"] .greetFull { display: none; }
 .bar[data-fit="2"] .greetShort { display: inline; }
 .bar[data-fit="2"] .userName { max-width: 110px; }
@@ -308,6 +318,8 @@
 .bar[data-fit="2"] .rightGroup { gap: 6px; }
 .bar[data-fit="2"] [data-ls="globe"],
 .bar[data-fit="2"] [data-ls="arrow"] { display: none; }
+
+.bar[data-fit="2"] .badge { inset-inline-start: calc(50% + 4px); top: -1px; }
 
 /* ── level 3: a menu button; everything else lives in the panel ── */
 .bar[data-fit="3"] .hamburger { display: flex; }
@@ -395,6 +407,8 @@
   .soundBtn { width: 36px; height: 36px; }
   .hamburger { width: 40px; height: 38px; }
   .navIconWrap { width: 26px; height: 26px; }
+  .bar[data-fit="2"] .navPill { min-height: 44px; padding: 1px 5px; gap: 0; font-size: 12px; }
+  .bar[data-fit="2"] .navIconWrap { width: 20px; height: 20px; font-size: 12px; }
 }
 
 /* Touch screens (phones, tablets): every control in the bar is a full 44px
@@ -407,7 +421,6 @@
   .soundBtn { width: 44px; height: 44px; }
   .hamburger { width: 44px; height: 44px; }
   .bar[data-fit="1"] .logout, .bar[data-fit="2"] .logout { width: 44px; }
-  .bar[data-fit="2"] .navPill { padding: 6px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

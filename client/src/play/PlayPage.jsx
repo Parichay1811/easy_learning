@@ -13,7 +13,8 @@ import { ComfortSettingsButton } from "../components/settings/ComfortSettings";
 import { useVoiceBarHost } from "../components/VoiceBar/useNarration";
 import { useCalmMotion } from "../utils/useCalmMotion";
 import { sfx, haptic } from "../utils/sounds";
-import { startDemo, currentQuestion, answerDemo, nextDemo, demoProgress, rememberDemo, lastDemo } from "./demoRound";
+import { newGame, roundOf, chooseSubject, updateRound, currentQuestion, answerDemo, nextDemo, demoProgress, rememberDemo, lastDemo } from "./demoRound";
+import { PLAY_SUBJECTS } from "./sampleQuestions";
 import { comfortChosen } from "./comfort";
 import { useDeviceVoice } from "./useDeviceVoice";
 import { stopNarration } from "../utils/narrator";
@@ -23,15 +24,17 @@ import mp from "../components/ModulePlayer/ModulePlayer.module.css";
 import s from "./PlayPage.module.css";
 
 // Where a visit to /play starts: back from the camera game, the end screen; the
-// first time on this device, the three comfort choices; otherwise the questions.
+// first time on this device, the three comfort choices; otherwise "What shall we play?".
 function firstStage(state) {
-  if (state?.after === "camera" && lastDemo()) return "end";
-  return comfortChosen() ? "round" : "comfort";
+  if (state?.after === "camera" && roundOf(lastDemo())) return "end";
+  return comfortChosen() ? "pick" : "comfort";
 }
 
+const SUBJECT_PIC = { english: "🔤", maths: "🔢", science: "🔬" };
+
 /**
- * "Play now" (/play, LOOP-006): a short round with no account. Five bundled
- * questions (sampleQuestions.js) on the real question card, an optional camera
+ * "Play now" (/play, LOOP-006): a short round with no account. The child picks English,
+ * maths or science and can change it at any moment; five bundled questions (sampleQuestions.js) on the real question card, an optional camera
  * game (/play/camera), then "Keep your stars: ask a grown-up".
  *
  * Nothing is sent to the server: the questions are part of the site, answers are
@@ -44,23 +47,29 @@ export default function PlayPage() {
   const location = useLocation();
   const reduce = useCalmMotion();
   const [stage, setStage] = useState(() => firstStage(location.state));
-  const [round, setRound] = useState(() => (stage === "end" ? lastDemo() : startDemo()));
-  useEffect(() => { rememberDemo(round); }, [round]);
+  const [game, setGame] = useState(() => (stage === "end" ? lastDemo() : newGame()));
+  const round = roundOf(game);
+  const setRound = (fn) => setGame((g) => updateRound(g, fn));
+  useEffect(() => { rememberDemo(game); }, [game]);
   // The question card shows the teacher's words itself, and a panel's words are on the
   // panel: the floating caption bar steps aside here (a question's last line must not
   // hang on over the end screen).
   useVoiceBarHost(true);
 
-  const restart = () => {
-    sfx.tap();
-    setRound(startDemo());
+  // A subject, from the first choice, the buttons over the questions or the end screen.
+  const play = (subject) => {
+    sfx.select();
+    stopNarration();
+    setGame((g) => chooseSubject(g, subject));
     setStage("round");
   };
   const toStart = () => { sfx.back(); navigate("/"); };
 
   let body;
   if (stage === "comfort") {
-    body = <ComfortChoices onDone={() => setStage("round")} />;
+    body = <ComfortChoices onDone={() => setStage("pick")} />;
+  } else if (stage === "pick") {
+    body = <SubjectPick onPick={play} onLeave={toStart} />;
   } else if (stage === "round") {
     body = (
       <DemoRound
@@ -68,7 +77,7 @@ export default function PlayPage() {
         onAnswer={(outcome) => setRound((r) => answerDemo(r, outcome))}
         onNext={() => {
           const next = nextDemo(round);
-          setRound(next);
+          setRound(() => next);
           if (next.done) {
             // The last question's words are not read on over the next screen.
             stopNarration();
@@ -76,13 +85,14 @@ export default function PlayPage() {
             setStage("camera");
           }
         }}
+        onSubject={play}
         onLeave={toStart}
       />
     );
   } else if (stage === "camera") {
     body = <CameraOffer stars={round.stars} onPlay={() => { sfx.enter(); navigate("/play/camera"); }} onSkip={() => { sfx.tap(); setStage("end"); }} />;
   } else {
-    body = <DemoEnd round={round} onAgain={restart} onStart={toStart} onGrownUp={() => { sfx.enter(); haptic("select"); navigate("/parent-login?from=play"); }} />;
+    body = <DemoEnd round={round} onSubject={play} onStart={toStart} onGrownUp={() => { sfx.enter(); haptic("select"); navigate("/parent-login?from=play"); }} />;
   }
 
   return (
@@ -105,9 +115,48 @@ export default function PlayPage() {
   );
 }
 
+// What shall we play? One tap starts; the same three stay over the questions.
+function SubjectPick({ onPick, onLeave }) {
+  const { t } = useTranslation();
+  return (
+    <section className={s.panel} aria-labelledby="play-pick-title">
+      <div className={s.panelHead}>
+        <Mascot size={72} mood="wave" butterfly={false} />
+        <h1 id="play-pick-title" className={s.panelTitle}>{t("play.pick.title", "What shall we play?")}</h1>
+      </div>
+      <div className={s.pickList}>
+        {PLAY_SUBJECTS.map((x) => (
+          <button key={x} type="button" className={s.pick} data-subject={x} onClick={() => onPick(x)} data-sound="none">
+            <span className={s.pickPic} aria-hidden="true">{SUBJECT_PIC[x]}</span>
+            <span>{t(`subjectPage.${x}.label`)}</span>
+          </button>
+        ))}
+      </div>
+      <p className={s.small}>{t("play.pick.change", "You can change it any time.")}</p>
+      <button type="button" className={s.secondary} onClick={onLeave} data-sound="none">
+        <FaArrowLeft aria-hidden="true" /> {t("play.end.start", "Back to start")}
+      </button>
+    </section>
+  );
+}
+
+// English / Maths / Science over the questions: change at any moment, nothing is lost.
+function SubjectTabs({ subject, onSubject }) {
+  const { t } = useTranslation();
+  return (
+    <div className={s.tabs} role="group" aria-label={t("play.pick.title", "What shall we play?")}>
+      {PLAY_SUBJECTS.map((x) => (
+        <button key={x} type="button" className={s.tab} data-subject={x} aria-pressed={x === subject} onClick={() => { if (x !== subject) onSubject(x); }} data-sound="none">
+          <span aria-hidden="true">{SUBJECT_PIC[x]}</span> {t(`subjectPage.${x}.label`)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 // The questions: the real question card in the lesson's own frame (ModulePlayer's
 // look), with a back button, where the child is, comfort settings and the stars.
-function DemoRound({ round, onAnswer, onNext, onLeave }) {
+function DemoRound({ round, onAnswer, onNext, onSubject, onLeave }) {
   const { t } = useTranslation();
   const reduce = useCalmMotion();
   const q = currentQuestion(round);
@@ -133,7 +182,7 @@ function DemoRound({ round, onAnswer, onNext, onLeave }) {
         <div className={mp.title}>
           <span className={mp.titleText}>
             <span className={mp.moduleName}>{t("play.round.title", "Quick game")}</span>
-            <span className={mp.subjectName}>{t("play.round.subtitle", "English")}</span>
+            <span className={mp.subjectName}>{t(`subjectPage.${round.subject}.label`)}</span>
           </span>
         </div>
         <div className={mp.progressSlot}>
@@ -146,6 +195,7 @@ function DemoRound({ round, onAnswer, onNext, onLeave }) {
           <span className={mp.starCount}>{round.stars}</span>
         </div>
       </header>
+      <SubjectTabs subject={round.subject} onSubject={onSubject} />
       <main className={mp.arena}>
         <div className={mp.buddy} aria-hidden="true">
           <Mascot size="var(--buddy-size)" butterfly={false} priority={1} />
@@ -162,7 +212,7 @@ function DemoRound({ round, onAnswer, onNext, onLeave }) {
             >
               <QuestionCard
                 question={q}
-                subject="english"
+                subject={round.subject}
                 module={q.module}
                 mode="practice"
                 onAnswered={onAnswer}
@@ -210,7 +260,7 @@ function CameraOffer({ stars, onPlay, onSkip }) {
 // The end of the demo: the stars, "Keep your stars: ask a grown-up" (the parent's
 // sign-up, where a grown-up makes the child's own picture sign-in), and what a
 // real account adds.
-function DemoEnd({ round, onAgain, onStart, onGrownUp }) {
+function DemoEnd({ round, onSubject, onStart, onGrownUp }) {
   const { t } = useTranslation();
   const total = round?.questions.length || 0;
   const stars = round?.stars || 0;
@@ -254,10 +304,15 @@ function DemoEnd({ round, onAgain, onStart, onGrownUp }) {
           ))}
         </ul>
       </div>
+      <h2 className={s.addsTitle}><FaRedo aria-hidden="true" /> {t("play.end.again", "Play again")}</h2>
+      <div className={s.tabs} role="group" aria-label={t("play.end.again", "Play again")}>
+        {PLAY_SUBJECTS.map((x) => (
+          <button key={x} type="button" className={s.tab} data-subject={x} onClick={() => onSubject(x)} data-sound="none">
+            <span aria-hidden="true">{SUBJECT_PIC[x]}</span> {t(`subjectPage.${x}.label`)}
+          </button>
+        ))}
+      </div>
       <div className={s.actions}>
-        <button type="button" className={s.secondary} onClick={onAgain} data-sound="none">
-          <FaRedo aria-hidden="true" /> {t("play.end.again", "Play again")}
-        </button>
         <button type="button" className={s.secondary} onClick={onStart} data-sound="none">
           <FaArrowLeft aria-hidden="true" /> {t("play.end.start", "Back to start")}
         </button>

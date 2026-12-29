@@ -220,3 +220,28 @@ test('days learned this week: seven dots that only fill, a cheer at three, no ot
   assert.ok(r2.days.find((d) => d.today).learned)
   assert.ok(r2.learned >= r1.learned, 'a dot never empties')
 })
+
+test('the learner chooses the warm-up\'s subject; it is kept for the next day', async () => {
+  const email = 'adv.subject@kids.test'
+  const token = app.tokens.student(email, 'Ada')
+  const warmup = (body) => app.call('POST', '/api/learn/adventure/warmup', { token, headers: UTC, body })
+  const a = (await get(token, '?seed=fixed-9')).body.adventure
+  assert.equal(a.stops[0].subject, 'maths')
+  assert.deepEqual(a.stops[0].subjects, ['maths', 'science'], 'only subjects with something to play')
+  assert.equal((await warmup({ id: a.id, subject: 'art' })).status, 400)
+  assert.equal((await warmup({ id: 'aaaaaaaaaaaa', subject: 'science' })).status, 409)
+  assert.equal((await warmup({ id: a.id, subject: 'english' })).status, 404)
+  const b = (await warmup({ id: a.id, subject: 'science' })).body.adventure
+  assert.equal(b.id, a.id)
+  assert.equal(b.stops[0].subject, 'science')
+  assert.match(b.stops[0].action.href, /^\/module\/read\/science\?/)
+  assert.deepEqual(b.stops.slice(1), a.stops.slice(1), 'the other stops stay')
+  for (const id of ['warmup', 'main', 'choice']) await stop(token, { id: a.id, stop: id })
+  // A done warm-up is not made again.
+  assert.equal((await warmup({ id: a.id, subject: 'maths' })).body.adventure.stops[0].subject, 'science')
+  await warmup({ id: a.id, subject: 'science' })
+  await setStored(email, { 'adventure.date': daysAgo(1) })
+  const next = (await get(token, '?seed=fixed-10')).body.adventure
+  assert.notEqual(next.id, a.id)
+  assert.equal(next.stops[0].subject, 'science')
+})

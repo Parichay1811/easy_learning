@@ -8,6 +8,8 @@ const schema = new mongoose.Schema({
   messaging: { type: String, enum: ['off', 'parent_starts', 'both'], default: 'parent_starts' },
   officeHours: { type: String, default: '' },
   teachersCreateGroups: { type: Boolean, default: false },
+  // Teachers may write to the students in their groups (ClassNote); parents see it too.
+  teacherNotes: { type: Boolean, default: true },
   parentsSeeClassAverage: { type: Boolean, default: false },
   leaderboards: { type: String, enum: ['off', 'group'], default: 'off' },
   // Team matches and class quests in the school's groups (G-518): teams and shared goals only,

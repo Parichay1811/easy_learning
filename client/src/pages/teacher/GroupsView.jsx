@@ -206,7 +206,7 @@ export default function GroupsView({ go, params }) {
       )}
       </SubPanel>
 
-      {editing && d && (
+      {editing && d && (editing !== "new" || d.canCreateGroups) && (
         <GroupEditor group={editing === "new" ? null : editing} subjects={d.subjects} go={go} onClose={() => setEditing(null)}
           onSaved={(g) => { setEditing(null); if (editing === "new") go("group", { id: g._id, tab: "students" }); else q.reload(); }} />
       )}

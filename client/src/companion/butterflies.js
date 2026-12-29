@@ -25,9 +25,13 @@
 //    from one place to the next.
 //  - Resting, a dialog open, the tab hidden: nothing moves; the wings open and close
 //    on their own.
+//  - On a phone (utils/useLiteMode.js lightDecor) a butterfly is a visitor: it flies for a
+//    few seconds, leaves over the nearer side and comes back later. One in the air makes
+//    the phone draw a new picture sixty times a second for as long as the page is open.
 // Nothing the size of the screen is ever redrawn or blended, and a turn of the phone
 // or the address bar sliding away reallocates nothing.
 import { companion } from "./bus";
+import { phoneScreen, lightDecor } from "../utils/useLiteMode";
 import css from "./companion.module.css";
 
 const PALETTE = [
@@ -79,11 +83,15 @@ const BEATS = 24; // wing beats in one round of the wing animation (3 seconds)
 const BOB_PX = 3.2; // lift on each downstroke: the little bob of a real butterfly's path
 const REST_FRAME_MS = 250; // while every butterfly rests, nothing moves: just watch for a reason to fly
 
+const PHONE_VISIT_MS = [7_000, 10_000]; // a phone: in the air this long ...
+const PHONE_AWAY_MS = [20_000, 30_000]; // ... then out of sight this long
+
 export function startButterflies({ count } = {}) {
   const sky = document.createElement("div");
   sky.className = css.sky;
   sky.setAttribute("aria-hidden", "true");
   document.body.appendChild(sky);
+  const visits = phoneScreen() && lightDecor();
   let W = innerWidth;
   let H = innerHeight;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -222,6 +230,8 @@ export function startButterflies({ count } = {}) {
       wander: noise(Math.random() * 1000),
       hue: PALETTE[i % PALETTE.length],
       bob: 0,
+      leaveAt: visits ? performance.now() + rand(...PHONE_VISIT_MS) : Infinity,
+      awayUntil: 0,
     };
   });
   for (const b of flock) Object.assign(b, sprite(b.hue, b.z));
@@ -341,6 +351,18 @@ export function startButterflies({ count } = {}) {
   function step(b, dt, now) {
     const flee = Math.hypot(pointer.x - b.x, pointer.y - b.y) < 90 && now - pointer.at < 600;
     if (b.dance) return stepDance(b, dt, now, flee);
+    const celebrating = now < celebrateUntil;
+    if (b.state === "away") {
+      if (now < b.awayUntil && !celebrating) return;
+      // Back again, from the side it left by; it may land or play with the dog this time.
+      b.state = "fly";
+      b.heading = b.x < W / 2 ? 0 : Math.PI;
+      b.speed = 70;
+      b.target = openTarget();
+      b.retarget = now + rand(3_000, 6_000);
+      b.leaveAt = now + rand(...PHONE_VISIT_MS);
+      b.nextPerch = now + rand(3_000, 6_000);
+    }
     if (b.state === "perch") {
       const p = b.perch?.el?.isConnected ? perchPoint(b.perch) : null;
       const moved = p && Math.hypot(p.x - b.x, p.y - b.y) > 6;
@@ -359,8 +381,11 @@ export function startButterflies({ count } = {}) {
       return;
     }
     // Decide where to go.
-    const celebrating = now < celebrateUntil;
-    if (celebrating) {
+    const leaving = now > b.leaveAt && !b.perch && !celebrating;
+    if (leaving) {
+      if (b.x < -24 || b.x > W + 24) { b.state = "away"; b.awayUntil = now + rand(...PHONE_AWAY_MS); return; }
+      b.target = { x: b.x < W / 2 ? -60 : W + 60, y: b.y };
+    } else if (celebrating) {
       const dog = document.querySelector('[data-companion="dog"]');
       if (dog) {
         const r = dog.getBoundingClientRect();
@@ -374,7 +399,7 @@ export function startButterflies({ count } = {}) {
       else b.nextPerch = now + 15_000;
     }
     if (b.perch) b.target = perchPoint(b.perch);
-    else if (!b.target || now > b.retarget || Math.hypot(b.target.x - b.x, b.target.y - b.y) < 30) {
+    else if (!leaving && (!b.target || now > b.retarget || Math.hypot(b.target.x - b.x, b.target.y - b.y) < 30)) {
       if (!celebrating) b.target = openTarget();
       b.retarget = now + rand(3_000, 6_000);
     }
@@ -416,8 +441,10 @@ export function startButterflies({ count } = {}) {
   // lean into a turn is on an inner box and changes in small steps, eased the same way.
   function draw(b) {
     const w = b.sized;
+    const away = b.state === "away" && !b.dance;
+    if (away !== b.hidden) { b.hidden = away; b.el.style.visibility = away ? "hidden" : ""; }
     const resting = b.state === "perch" && !b.dance;
-    setFlap(b, resting ? 0.9 : b.glide > 0 ? 0 : b.hz, resting);
+    setFlap(b, away ? 0 : resting ? 0.9 : b.glide > 0 ? 0 : b.hz, resting);
     const tilt = resting ? 0 : Math.round(clamp(Math.cos(b.heading) * 0.35, -0.35, 0.35) / TILT_STEP) * TILT_STEP;
     if (tilt !== b.tilt) {
       b.tilt = tilt;
@@ -548,11 +575,11 @@ export function startButterflies({ count } = {}) {
     timer = 0;
     if (stopped || document.hidden) return;
     const now = performance.now();
-    let next = 450; // nothing to show (a dialog is open): only watch for it to close
+    let next = fade === 0 ? 450 : 1000; // a dialog is open: watch for it to close; all away: look now and then
     for (let i = 0; i < flock.length; i += 1) {
       const b = flock[i];
       if (b.path && now < b.path.until && fade > 0) { next = Math.min(next, b.path.until - now); continue; }
-      if (fade === 0) { interrupt(b, now); continue; }
+      if (fade === 0) { interrupt(b, now); setFlap(b, 0, true); continue; } // out of sight: the wings stop too
       if (canCruise(b, now)) {
         cruise(b, now);
         b.last = b.path.until;
@@ -573,7 +600,7 @@ export function startButterflies({ count } = {}) {
       step(b, dt, now);
       draw(b);
       // Resting: the wings open and close on their own; only watch for a reason to fly.
-      next = Math.min(next, b.state === "perch" && !b.dance ? REST_FRAME_MS : TICK_MS);
+      next = Math.min(next, b.state === "away" && !b.dance ? 1000 : b.state === "perch" && !b.dance ? REST_FRAME_MS : TICK_MS);
     }
     timer = setTimeout(tick, Math.max(4, next));
   }

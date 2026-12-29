@@ -10,7 +10,7 @@ const API = (import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api").r
 const TZ = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return "UTC"; } })();
 const STICKERS = { star: "⭐", trophy: "🏆", heart: "💖", rocket: "🚀", rainbow: "🌈", thumbs: "👍", party: "🎉", medal: "🏅", sun: "🌞", hug: "🤗" };
 // Learner pages only: never on logins, role select or the grown-up dashboards.
-const LEARNER = /^\/(home|dashboard|discovery|subject|module|games|ai-teacher|shorts|together|about-us|contact-us)(\/|$)/;
+const LEARNER = /^\/(home|dashboard|discovery|subject|module|games|ai-teacher|shorts|together|puppy|test|about-us|contact-us|faq|pricing|policy|terms-and-conditions|learning-[a-z-]+|who-we-help|help-at-home|ar-learning-games)(\/|$)/;
 // Where the quiet hours and the daily screen-time limit apply: learning, games (AR too),
 // the AI Teacher, Shorts and Together. (Tests a school sets are never blocked.)
 const LEARNING = /^\/(home|discovery|subject|module|games|ai-teacher|shorts|together)(\/|$)/;

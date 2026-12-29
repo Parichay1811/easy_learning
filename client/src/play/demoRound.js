@@ -5,15 +5,15 @@
 // (lastDemo: so the camera game can hand back to the end screen); nothing about
 // the child is written to the device or sent anywhere. A star is a right answer,
 // nothing else: no clock, no speed, no streak.
-import { SAMPLE_QUESTIONS } from "./sampleQuestions.js";
+import { PLAY_SUBJECTS, questionsFor } from "./sampleQuestions.js";
 
 // The optional camera stop after the questions (ar/catalog/games.js): an easy one,
 // no reading, works sitting or standing.
 export const DEMO_CAMERA_GAME = "ball-pop";
 
-/** A new round: { questions, idx, stars, answered, done, results[] }. */
-export function startDemo(questions = SAMPLE_QUESTIONS) {
-  return { questions: [...questions], idx: 0, stars: 0, answered: false, done: false, results: [] };
+/** A new round in a subject: { subject, turn, questions, idx, stars, answered, done, results[] }. */
+export function startDemo(subject = "english", turn = 0) {
+  return { subject, turn, questions: questionsFor(subject, turn), idx: 0, stars: 0, answered: false, done: false, results: [] };
 }
 
 /** The question on screen, or null once the round is over. */
@@ -49,8 +49,30 @@ export function demoProgress(round) {
   return { at: Math.min(total, (round?.idx || 0) + 1), total };
 }
 
-// The round just played, kept in memory while the page is open (the camera game
+/**
+ * The game: which subject is on screen and each subject's own round, so a child can change
+ * subject in the middle of a round and come back to it where they left it.
+ *   { subject: "maths" | null (not chosen yet), rounds: { maths: round, … } }
+ */
+export const newGame = () => ({ subject: null, rounds: {} });
+export const roundOf = (game) => (game?.subject ? game.rounds[game.subject] || null : null);
+
+/** Play this subject now: its round as it was left, or a new one (also after a finished one). */
+export function chooseSubject(game, subject) {
+  if (!PLAY_SUBJECTS.includes(subject)) return game;
+  const kept = game.rounds[subject];
+  const round = !kept ? startDemo(subject) : kept.done ? startDemo(subject, kept.turn + 1) : kept;
+  return { subject, rounds: { ...game.rounds, [subject]: round } };
+}
+
+/** The game with the round on screen changed by `fn`. */
+export function updateRound(game, fn) {
+  const round = roundOf(game);
+  return round ? { ...game, rounds: { ...game.rounds, [game.subject]: fn(round) } } : game;
+}
+
+// The game just played, kept in memory while the page is open (the camera game
 // is its own page and comes back to the end screen). Gone on reload.
 let last = null;
-export function rememberDemo(round) { last = round || null; }
+export function rememberDemo(game) { last = game || null; }
 export function lastDemo() { return last; }

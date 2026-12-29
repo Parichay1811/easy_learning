@@ -22,12 +22,15 @@ function Checklist({ data, workspace, go, onDismiss }) {
   const navigate = useNavigate();
   const c = data.checklist;
   const firstGroup = data.classes[0]?.groupId;
+  // In a school the office makes the groups (unless it lets teachers do so): no step asks
+  // a teacher for something they are not allowed to do.
+  const canCreate = Boolean(workspace?.permissions?.canCreateGroups);
   const steps = [
-    { key: "group", done: c.group, icon: FaUsers, title: t("teacher.check.group", { defaultValue: "Create a group" }), text: t("teacher.check.groupText", { defaultValue: "Name it, pick a colour and the subjects you teach." }), action: () => go("groups", { create: "1" }), label: t("teacher.check.groupBtn", { defaultValue: "Create group" }) },
-    { key: "students", done: c.students, icon: FaUserPlus, title: t("teacher.check.students", { defaultValue: "Add students" }), text: t("teacher.check.studentsText", { defaultValue: "Share a join code, or paste your class list." }), action: () => go("groups", firstGroup ? {} : { create: "1" }), label: t("teacher.check.studentsBtn", { defaultValue: "Add students" }) },
+    canCreate && { key: "group", done: c.group, icon: FaUsers, title: t("teacher.check.group", { defaultValue: "Create a group" }), text: t("teacher.check.groupText", { defaultValue: "Name it, pick a colour and the subjects you teach." }), action: () => go("groups", { create: "1" }), label: t("teacher.check.groupBtn", { defaultValue: "Create group" }) },
+    (canCreate || c.group) && { key: "students", done: c.students, icon: FaUserPlus, title: t("teacher.check.students", { defaultValue: "Add students" }), text: t("teacher.check.studentsText", { defaultValue: "Share a join code, or paste your class list." }), action: () => go("groups", firstGroup || !canCreate ? {} : { create: "1" }), label: t("teacher.check.studentsBtn", { defaultValue: "Add students" }) },
     { key: "practice", done: c.practice, icon: FaClipboardList, title: t("teacher.check.practice", { defaultValue: "Assign first practice" }), text: t("teacher.check.practiceText", { defaultValue: "Set a short practice or a quiz for a group: pick questions from the bank, choose the rules, and assign it." }), action: () => navigate("/teacher/tests"), label: t("teacher.check.practiceBtn", { defaultValue: "Set practice" }) },
     { key: "results", done: c.results, icon: FaChartLine, title: t("teacher.check.results", { defaultValue: "See first results" }), text: t("teacher.check.resultsText", { defaultValue: "As soon as students learn, you see who needs help and on what." }), action: () => go("groups"), label: t("teacher.check.resultsBtn", { defaultValue: "Open my groups" }) },
-  ];
+  ].filter(Boolean);
   const done = steps.filter((x) => x.done).length;
   if (done === steps.length || workspace?.profile?.checklistDismissed) return null;
   return (

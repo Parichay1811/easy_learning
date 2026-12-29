@@ -12,6 +12,7 @@
  *     answerLabel,       // what to say when revealing the answer
  *     spriteKind?, layout?, captions?, positions?, colors?,
  *     reveal?: { items, }  // memory tasks: shown then hidden
+ *     recall?: true,       // the answer has to be remembered: no pointing at it from the start
  *   }
  *
  * `ctx` = { index, level, prompt, rng, api, choices, distractorKind }
@@ -194,6 +195,7 @@ export function askVanishing({ sets, spriteKind = 'text' }) {
       targetId: target.id,
       options,
       spriteKind,
+      recall: true,
       reveal: { items: remembered },
       revealPrompt: span > 1 ? 'Remember these…' : 'Remember this…',
       revealSpeak: span > 1 ? 'Remember these' : 'Remember this one',
@@ -653,15 +655,16 @@ export function askWhichBin({ sets, attr = 'store' }) {
 // ── 14. What's Missing? ──────────────────────────────────────────────────────
 /**
  * A school bag is shown with things in it. Then the same bag comes back with
- * one thing gone and a "?" where it was, and the child touches, from a row
- * underneath, the thing that fell out — memory for belongings.
+ * one thing gone and a "?" where it was, it closes, and the child touches, from
+ * a row underneath, the thing that fell out — memory for belongings.
  *
- * The other choices are things the child can still see in the bag. So there is
- * exactly one right answer and it can be checked by looking: the bag has the
- * pencil, it has no ruler, so it was the ruler. (They used to be school things
+ * The other choices are things that are still in the bag. So there is exactly
+ * one right answer, and once the bag opens again (after a wrong try or a long
+ * wait, see tapEngine) it can be checked by looking: the bag has the pencil, it
+ * has no ruler, so it was the ruler. (They used to be school things
  * that had never been in the bag, and a tester who had forgotten the bag could
- * not tell: "the ruler and the pencil both could fall out".) The bag stays on
- * screen with a "?" where the missing thing was.
+ * not tell: "the ruler and the pencil both could fall out".) The bag must not be
+ * open while the choices are up: then the answer is just the one not in it.
  */
 export function askWhatsMissing({ sets = ['school'] } = {}) {
   return ({ rng, level, choices }) => {
@@ -680,14 +683,15 @@ export function askWhatsMissing({ sets = ['school'] } = {}) {
       rowY: 0.92,
       // Drawn by the engine: the bag, full during the look, then with a gap.
       scene: { kind: 'bag', items: shown, hole: holeIdx, label: 'School bag' },
+      recall: true,
       reveal: { items: shown },
       // More things to remember get a little longer to look.
       showScale: 0.6 + span * 0.15,
       revealPrompt: 'Look in the school bag. Remember what is inside!',
       revealSpeak: 'Look in the school bag. Remember what is inside.',
       promptText: 'One thing fell out of the bag! Which one?',
-      promptSub: 'Touch the one that is not in the bag now',
-      speakText: 'One thing fell out of the bag. Which one is not in the bag now?',
+      promptSub: 'Touch the one that fell out',
+      speakText: 'One thing fell out of the bag. Which one was it?',
       answerLabel: missing.label,
     }
   }

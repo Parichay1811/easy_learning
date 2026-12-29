@@ -22,9 +22,13 @@ const getChildren = async (req, res) => {
   try {
     // A school may have added this parent since they signed in (a session lasts for weeks):
     // link the children it listed now (utils/parentLinks.js; at most once a minute).
-    await require('../utils/parentLinks').linkSchoolChildrenNow(req.parent)
+    // `schools`: which school listed this parent for which child, also before that child is linked.
+    const { linkSchoolChildrenNow, schoolsOfParent } = require('../utils/parentLinks')
+    await linkSchoolChildrenNow(req.parent)
     const children = await Child.find({ parentId: req.parent.id }).sort({ createdAt: -1 })
-    res.json({ success: true, children })
+    let schools = []
+    try { schools = await schoolsOfParent(req.parent, children) } catch (err) { console.error('schoolsOfParent failed:', err.message) }
+    res.json({ success: true, children, schools })
   } catch (err) {
     res.status(500).json({ success: false, message: 'Internal server error' })
   }

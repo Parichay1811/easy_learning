@@ -20,7 +20,7 @@ const { cleanYear } = require('../utils/schoolCalendar')
 const { entitlementsFor } = require('../utils/entitlements')
 const { audit } = require('../utils/audit')
 const { sendMail } = require('../utils/mailer')
-const { linkedParentEmails } = require('../utils/parentLinks')
+const { linkStates } = require('../utils/parentLinks')
 const q = require('../analytics/queries')
 const loginCards = require('../services/loginCards')
 
@@ -272,6 +272,10 @@ const promotionApply = h(async (req, res) => {
   res.json({ success: true, summary: plan.summary, archived })
 })
 
+// linked | invited | bounced | not_invited, from what is true now (utils/parentLinks.js
+// linkStates): an old 'linked' invitation row is not enough once the link has ended.
+const parentStatus = (states, inviteStatus) => (states.includes('linked') ? 'linked' : inviteStatus === 'linked' ? 'invited' : inviteStatus || 'not_invited')
+
 // ── People list (scoped) ──────────────────────────────────────────────────────
 
 const listStudents = h(async (req, res) => {
@@ -289,13 +293,15 @@ const listStudents = h(async (req, res) => {
   const search = lower(req.query.q)
   if (search) students = students.filter((s) => lower(s.name).includes(search) || lower(s.email).includes(search))
   const ids = students.map((s) => s._id)
-  const parents = await Parent.find({ orgId: req.org._id, studentIds: { $in: ids }, status: 'active' }).select('email studentIds').lean()
+  const parents = await Parent.find({ orgId: req.org._id, studentIds: { $in: ids }, status: 'active' }).select('name email studentIds').lean()
   const invites = new Map((await ParentInvite.find({ orgId: req.org._id }).lean()).map((i) => [String(i.parentId), i.status]))
-  const linked = await linkedParentEmails(parents.map((p) => p.email), students.map((s) => s.email))
+  const stateOf = await linkStates(parents, students)
+  const byId = new Map(students.map((s) => [String(s._id), s]))
   const byStudent = new Map()
   for (const p of parents) for (const sid of p.studentIds || []) {
-    const k = String(sid); if (!byStudent.has(k)) byStudent.set(k, [])
-    byStudent.get(k).push({ email: p.email, status: linked.has(p.email) ? 'linked' : invites.get(String(p._id)) || 'not_invited' })
+    const k = String(sid); if (!byId.has(k)) continue
+    if (!byStudent.has(k)) byStudent.set(k, [])
+    byStudent.get(k).push({ parentId: String(p._id), name: p.name, email: p.email, status: parentStatus([stateOf(p, byId.get(k))], invites.get(String(p._id))) })
   }
   const batches = new Map(structure.batches.map((b) => [String(b._id), b.name]))
   const shown = students.slice(0, 2000)
@@ -482,6 +488,8 @@ const importCommit = h(async (req, res) => {
   const opts = { treeEnabled: await treeOn(req), by: req.actor }
   const result = kind === 'students' ? await roster.applyStudents(req.org, plan, opts) : await roster.applyTeachers(req.org, plan, opts)
   s.committedAt = new Date(); s.result = result; await s.save()
+  // Parents who already have a login are linked and told now (in the background: a file can be long).
+  if (kind === 'students') require('../services/schoolParents').connectImportedParents(plan.rows.filter((r) => r.action !== 'skip').flatMap((r) => r.values.parentEmails || [])).catch((err) => console.error('import parents failed:', err.message))
   await audit(req, 'people.import', { targetType: kind, targetId: s._id, orgId: req.org._id, meta: { filename: s.filename, rows: plan.summary.total, created: result.created, updated: result.updated, skipped: result.skipped } })
   res.json({ success: true, kind, result })
 })
@@ -504,13 +512,16 @@ async function inviteRows(req) {
   const scoped = allowed ? new Set(tree.membersOf(structure, allowed).students.map((s) => String(s._id))) : null
   const parents = await Parent.find({ orgId: req.org._id, status: 'active' }).select('name email studentIds').lean()
   const invites = new Map((await ParentInvite.find({ orgId: req.org._id }).lean()).map((i) => [String(i.parentId), i]))
-  const names = new Map(structure.students.map((s) => [String(s._id), s.name]))
-  const linked = await linkedParentEmails(parents.map((p) => p.email), structure.students.map((s) => s.email))
+  const students = new Map(structure.students.map((s) => [String(s._id), s]))
+  const stateOf = await linkStates(parents, structure.students)
   return parents
     .filter((p) => !scoped || (p.studentIds || []).some((id) => scoped.has(String(id))))
     .map((p) => {
       const inv = invites.get(String(p._id))
-      return { parentId: String(p._id), name: p.name, email: p.email, children: (p.studentIds || []).map((id) => names.get(String(id))).filter(Boolean), status: linked.has(p.email) ? 'linked' : inv?.status || 'not_invited', sends: inv?.sends || 0, lastSentAt: inv?.lastSentAt || null, linkedAt: inv?.linkedAt || null }
+      // Staff limited to some units see (and can remove) this parent only for the children there.
+      const mine = (p.studentIds || []).map(String).filter((id) => !scoped || scoped.has(id)).map((id) => students.get(id)).filter(Boolean)
+      const kids = mine.map((s) => ({ studentId: String(s._id), name: s.name, state: stateOf(p, s) }))
+      return { parentId: String(p._id), name: p.name, email: p.email, children: kids.map((k) => k.name), kids, status: parentStatus(kids.map((k) => k.state), inv?.status), sends: inv?.sends || 0, lastSentAt: inv?.lastSentAt || null, linkedAt: inv?.linkedAt || null }
     })
 }
 
@@ -551,7 +562,7 @@ const sendInvites = h(async (req, res) => {
     if (status === 'bounced') out.bounced++; else if (mail.status === 'sent') out.sent++; else out.queued++
     // Already has a parent login with this (verified) email: link now.
     const account = await ParentAccount.findOne({ email: r.email })
-    if (account) { await linkSchoolChildren(account); out.linked++ }
+    if (account && (await linkSchoolChildren(account)).linked) out.linked++
   }
   await audit(req, 'parents.invite', { targetType: 'parent', orgId: req.org._id, meta: { count: rows.length, ...out } })
   res.json({ success: true, invited: rows.length, ...out })
@@ -574,6 +585,25 @@ const addParent = h(async (req, res) => {
   const connection = await connectSchoolParent(req.org, parent)
   await audit(req, 'parents.add', { targetType: 'parent', targetId: parent._id, orgId: req.org._id, meta: { connection: connection.status } })
   res.status(201).json({ success: true, parentId: String(parent._id), child: student.name, connection: connection.status })
+})
+
+// Take a parent off the school's list: DELETE /people/parents/:parentId (every child the
+// caller may see) or ?studentId= (one child). services/schoolParents.js removeSchoolParent.
+const removeParent = h(async (req, res) => {
+  const parent = validId(req.params.parentId) && await Parent.findOne({ _id: req.params.parentId, orgId: req.org._id, status: 'active' }).lean()
+  if (!parent) throw bad('Parent not found.', 404)
+  const allowed = await allowedUnits(req)
+  const scoped = allowed ? new Set(tree.membersOf(await tree.loadStructure(req.org._id), allowed).students.map((x) => String(x._id))) : null
+  let ids = (parent.studentIds || []).map(String).filter((id) => !scoped || scoped.has(id))
+  if (scoped && !ids.length) throw bad('Parent not found.', 404)
+  if (req.query.studentId !== undefined) {
+    ids = ids.filter((id) => id === String(req.query.studentId))
+    if (!ids.length) throw bad('Student not found.', 404)
+  }
+  const { removeSchoolParent } = require('../services/schoolParents')
+  const result = await removeSchoolParent(req.org, parent, ids.map((id) => new mongoose.Types.ObjectId(id)))
+  await audit(req, 'parents.remove', { targetType: 'parent', targetId: parent._id, orgId: req.org._id, meta: { ...result, one: req.query.studentId !== undefined } })
+  res.json({ success: true, ...result })
 })
 
 // ── Staff roles (ADM-023) ────────────────────────────────────────────────────
@@ -641,6 +671,6 @@ module.exports = {
   listYears, createYear, updateYear, promotionSuggest, promotionPreview, promotionApply, suggestMapping,
   listStudents, moveStudent, studentHistory, markLeaver, rejoin, makeLoginCards, transferTeacher, seats,
   importUpload, importPreview, importCommit, importTemplate,
-  listInvites, sendInvites, addParent, listStaff, addStaff, updateStaff, removeStaff,
+  listInvites, sendInvites, addParent, removeParent, listStaff, addStaff, updateStaff, removeStaff,
   _internals: { mongoose },
 }

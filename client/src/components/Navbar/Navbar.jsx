@@ -12,6 +12,7 @@ import { BsStars } from "react-icons/bs";
 import { useAuth } from "../../context/AuthContext";
 import LanguageSwitcher from "../LanguageSwitcher/LanguageSwitcher";
 import PageLink from "../SEO/PageLink";
+import { INBOX_EVENT } from "../together/seen";
 import AIAssistantWidget from "../AIAssistantWidget/AIAssistantWidget";
 
 // How much room the bar needs, from roomiest to tightest. The bar measures
@@ -20,7 +21,7 @@ import AIAssistantWidget from "../AIAssistantWidget/AIAssistantWidget";
 // other, whatever the width or the language:
 //   0 – full pills (icon + word)
 //   1 – tighter pills, greeting trimmed, logout as an icon
-//   2 – icon-only links (each keeps its name as a tooltip and label)
+//   2 – small links, the name under its icon (testers saw only logos when names were hidden)
 //   3 – a menu button that opens everything in a panel
 const LEVELS = 4;
 
@@ -56,6 +57,17 @@ const Navbar = () => {
   const { pathname } = useLocation();
   const { user, logout } = useAuth();
   const { t, i18n } = useTranslation();
+
+  // What is waiting (friend requests, a teacher's message), told by TogetherToast: a small
+  // number stays on the link until it has been answered or read.
+  const [waiting, setWaiting] = useState({ together: 0, teacher: 0 });
+  useEffect(() => {
+    const on = (e) => { if (!e.detail?.refresh) setWaiting({ together: e.detail?.together || 0, teacher: e.detail?.teacher || 0 }); };
+    window.addEventListener(INBOX_EVENT, on);
+    return () => window.removeEventListener(INBOX_EVENT, on);
+  }, []);
+  const badge = (n) => (user && n > 0 ? <span className={styles.badge}>{n > 9 ? "9+" : n}</span> : null);
+  const named = (label, n) => (user && n > 0 ? `${label} (${n})` : label);
 
   const barRef = useRef(null);
   const menuRef = useRef(null);
@@ -166,7 +178,7 @@ const Navbar = () => {
               const Icon = link.Icon;
               const label = t(key, { defaultValue: def });
               return (
-                <NavLink key={to} to={to} className={pillClass(color)} onClick={closeMenu} title={level === 2 ? label : undefined} aria-label={label}>
+                <NavLink key={to} to={to} className={pillClass(color)} onClick={closeMenu} aria-label={label}>
                   <span className={styles.navIconWrap}><Icon className={styles.navIcon} /></span>
                   <span className={styles.linkText}>{label}</span>
                 </NavLink>
@@ -177,9 +189,10 @@ const Navbar = () => {
               const Icon = link.Icon;
               const label = t(key, { defaultValue: def });
               return (
-                <NavLink key={to} to={to} className={pillClass(color)} onClick={closeMenu} title={level === 2 ? label : undefined} aria-label={label}>
+                <NavLink key={to} to={to} className={pillClass(color)} onClick={closeMenu} aria-label={named(label, to === "/together" ? waiting.together : 0)}>
                   <span className={styles.navIconWrap}><Icon className={styles.navIcon} /></span>
                   <span className={styles.linkText}>{label}</span>
+                  {to === "/together" && badge(waiting.together)}
                 </NavLink>
               );
             })}
@@ -188,11 +201,11 @@ const Navbar = () => {
                 to="/dashboard"
                 className={pillClass("navDash")}
                 onClick={closeMenu}
-                title={level === 2 ? t("navbar.dashboard") : undefined}
-                aria-label={t("navbar.dashboard")}
+                aria-label={named(t("navbar.dashboard"), waiting.teacher)}
               >
                 <span className={styles.navIconWrap}><RiBarChart2Fill className={styles.navIcon} /></span>
                 <span className={styles.linkText}>{t("navbar.dashboard")}</span>
+                {badge(waiting.teacher)}
               </NavLink>
             )}
           </div>
@@ -285,6 +298,7 @@ const Navbar = () => {
             <span></span>
             <span></span>
             <span></span>
+            {user && waiting.together + waiting.teacher > 0 && <i className={styles.dot} aria-hidden="true" />}
           </button>
         </div>
       </div>

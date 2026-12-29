@@ -133,3 +133,13 @@
     display: none;
   }
 }
+
+/* A phone, and lite mode (utils/useLiteMode.js lightDecor): the scene is a still picture.
+   The breathing meadow is as big as the screen, so every frame of it redrew the whole
+   page. The clouds stay where a drifting one would be seen, without their filter. */
+:global(html[data-light]) .meadow { animation: none; translate: none; transition: none; }
+:global(html[data-light]) .sun { translate: none; transition: none; }
+:global(html[data-light]) .cloud { animation: none; filter: none; }
+:global(html[data-light]) .c0 { left: 8%; }
+:global(html[data-light]) .c1 { left: 62%; }
+:global(html[data-light]) .flock { display: none; } /* the live butterfly comes by instead (companion/butterflies.js) */

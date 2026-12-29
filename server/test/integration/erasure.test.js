@@ -96,7 +96,8 @@ const NOT_ABOUT = {
     'admin.Test', 'admin.QuestionCollection', 'admin.Batch', 'admin.Parent', 'admin.ParentInvite', 'admin.StudentMove', 'admin.TeacherNote',
     'admin.ConsentRecord', 'admin.TestAssignment', 'superadmin.FeatureFlag', 'superadmin.GlobalSettings', 'superadmin.PublicQuestionSubmission',
     'superadmin.QuestionUploadBatch', 'superadmin.Subscription', 'superadmin.SupportThread', 'superadmin.ViewAsSession'],
-  parent: [...QUESTION_BANKS, ...PLATFORM, ...LEARNER_ONLY, 'main.QuestionRevision', 'main.Announcement', 'main.ApiKey', 'main.TeamMatch',
+  // ClassNote: a teacher's message to a learner; parents only read it, nothing names them.
+  parent: [...QUESTION_BANKS, ...PLATFORM, ...LEARNER_ONLY, 'main.ClassNote', 'main.QuestionRevision', 'main.Announcement', 'main.ApiKey', 'main.TeamMatch',
     'admin.AcademicYear', 'admin.OrgUnit', 'admin.OrgPolicy', 'admin.Organization', 'superadmin.Organization', 'admin.OrgAdmin', 'admin.OrgStaff',
     'admin.Subject', 'admin.Tutor', 'admin.TeacherProfile', 'admin.Test', 'admin.TestAssignment', 'admin.TestAttempt', 'admin.QuestionCollection',
     'admin.Batch', 'admin.Student', 'admin.StudentMove', 'admin.TeacherNote', 'admin.ConsentRecord', 'superadmin.ChatMessage', 'superadmin.FeatureFlag',
@@ -174,6 +175,7 @@ async function seedWorld(k) {
   await r('admin/ParentInvite').create({ orgId: S._id, parentId: parS._id, email: P })
   await r('admin/StudentMove').create({ orgId: S._id, studentId: stu._id, kind: 'move', by: A })
   await r('admin/TeacherNote').create({ orgId: S._id, tutorId: tutor._id, studentId: stu._id, body: 'Lea reads well' })
+  await r('comms/ClassNote').create({ sendId: `s-${k}`, orgId: so, orgName: `School ${k}`, tutorId: String(tutor._id), teacherName: 'Tess', groupId: String(batch._id), groupName: 'Class', studentId: String(stu._id), email: L, body: 'Well done' })
   await r('admin/ConsentRecord').create({ orgId: S._id, studentId: stu._id, basis: 'guardian', givenBy: 'Pat', recordedBy: A })
   await r('admin/ImportSession').create({ orgId: S._id, createdBy: A, headers: ['name', 'email', 'parent', 'teacher'], rows: [['Lea', L.toUpperCase(), P, T]] })
   const exam = await r('tests/Test').create({ orgId: so, ownerTutorId: String(tutor._id), ownerName: 'Tess', title: 'Quiz' })

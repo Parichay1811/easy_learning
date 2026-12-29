@@ -147,6 +147,7 @@ async function leaveSchools(counts, tutors, pseud) {
   await TeamMatch.updateMany({ createdByTutorId: { $in: ids } }, { $set: { createdByTutorId: null } })
   await tally(counts, 'teacherNotes', TeacherNote.deleteMany({ tutorId: { $in: ids } }))
   await tally(counts, 'teacherProfiles', TeacherProfile.deleteMany({ tutorId: { $in: ids } }))
+  await tally(counts, 'studentMessages', require('../../models/comms/ClassNote').deleteMany({ tutorId: { $in: str } }))
 
   const kept = 'schoolWorkPseudonymised'
   await tally(counts, kept, Test.updateMany({ ownerTutorId: { $in: str } }, { $set: { ownerTutorId: pseud.id, ownerName: FORMER } }))
@@ -296,7 +297,7 @@ async function removeRoster(counts, id, pseud) {
 
   for (const [name, path, field] of [
     ['classMoves', 'admin/StudentMove', 'orgId'], ['teacherNotes', 'admin/TeacherNote', 'orgId'], ['schoolConsents', 'admin/ConsentRecord', 'orgId'],
-    ['importSessions', 'admin/ImportSession', 'orgId'], ['schoolParents', 'admin/Parent', 'orgId'], ['schoolInvites', 'admin/ParentInvite', 'orgId'],
+    ['importSessions', 'admin/ImportSession', 'orgId'], ['studentMessages', 'comms/ClassNote', 'orgId'], ['schoolParents', 'admin/Parent', 'orgId'], ['schoolInvites', 'admin/ParentInvite', 'orgId'],
     ['testAttempts', 'tests/TestAttempt', 'orgId'], ['testAssignments', 'tests/TestAssignment', 'orgId'], ['tests', 'tests/Test', 'orgId'],
     ['collections', 'tests/QuestionCollection', 'orgId'], ['teamMatches', 'social/TeamMatch', 'orgId'], ['groups', 'admin/Batch', 'orgId'],
     ['units', 'admin/OrgUnit', 'orgId'], ['years', 'admin/AcademicYear', 'orgId'], ['subjects', 'admin/Subject', 'orgId'],

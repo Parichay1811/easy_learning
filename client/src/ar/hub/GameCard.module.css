@@ -314,3 +314,8 @@
 :global([data-calm]) .card:hover .artIcon,
 :global([data-calm]) .play:active,
 :global([data-calm]) .speak:active { transform: none; }
+
+/* A phone: the ring stays, without repainting on every frame. */
+@media (prefers-reduced-motion: no-preference) {
+  :global(html[data-light]:not([data-calm])) .next { animation: cardIn 0.3s ease-out backwards; }
+}

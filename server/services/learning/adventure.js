@@ -1,6 +1,7 @@
 // Today's adventure (LOOP-003), pure; the operations are in actions.js. Home is the one place a learner starts. Three stops:
 //
 //   warmup  a short round of reviews that are due (spacing.js), else something they know
+//           (the learner may choose its subject; the choice is kept: warmupSubject)
 //   main    the engine's top recommendation (journey.nextFor), or the quest picked last time
 //   choice  a camera game tied to that skill, or today's discovery
 //
@@ -93,7 +94,10 @@ function places(index) {
 const skipSet = (profile) => new Set((profile.overrides || []).filter((o) => o.type === 'skip_skill').map((o) => o.skill))
 
 /** The warm-up: the most overdue review, else their strongest skill, else a gentle first round. */
-function warmupQuest({ rows, index, catalog, now, here }) {
+// `subject`: the learner's own choice for the warm-up, or null (any). `avoid`: the main stop.
+function warmupQuest({ rows: all, index, catalog, now, here: anywhere, subject = null, avoid = null }) {
+  const here = subject ? anywhere.filter((p) => p.subject === subject) : anywhere
+  const rows = all.filter((r) => (!subject || r.subject === subject) && !(avoid?.skill && avoid.skill === r.skill))
   const quest = (kind, r, extra = {}) => ({ kind, subject: r.subject, module: moduleOfSkill(r.skill, index, r, catalog), skill: r.skill, size: A.warmupSize, ...extra })
   const due = rows.filter((r) => isReviewDue(r, now) && !isParked(r, now)).sort((a, b) => new Date(a.due) - new Date(b.due))
   if (due.length) return quest('review', due[0], { count: due.length })
@@ -158,13 +162,14 @@ function choiceOptions({ main, discovery, quests, warmup, rng, here }) {
  *         picked (last time's quest or null), now, today (local date), seed, id }
  *   -> { id, date, createdAt, doneAt: null, stops: [warmup, main, choice], tomorrow: null }
  */
-function buildAdventure({ profile = {}, skills = [], index = null, catalog = null, nextItems = [], discovery = null, picked = null, now = new Date(), today, seed = 'x', id = newId() }) {
+function buildAdventure({ profile = {}, skills = [], index = null, catalog = null, nextItems = [], discovery = null, picked = null, warmupSubject = null, now = new Date(), today, seed = 'x', id = newId() }) {
   const skip = skipSet(profile)
   const rows = skills.filter((r) => (r.attempts || 0) > 0 && !skip.has(r.skill))
   const here = places(index)
   const rng = createRng(`${seed}|adventure`)
   const quests = engineQuests(nextItems, here)
-  const warmup = clean(warmupQuest({ rows, index, catalog, now, here }))
+  const subject = here.some((p) => p.subject === warmupSubject) ? warmupSubject : null
+  const warmup = clean(warmupQuest({ rows, index, catalog, now, here, subject }))
   const main = clean(mainQuest({ quests, warmup, here, picked }))
   const options = choiceOptions({ main, discovery, quests, warmup, rng, here })
   const stop = (sid, body) => ({ id: sid, done: false, doneAt: null, ...body })
@@ -175,7 +180,26 @@ function buildAdventure({ profile = {}, skills = [], index = null, catalog = nul
     doneAt: null,
     stops: [stop('warmup', warmup), stop('main', main), stop('choice', { kind: 'choice', options, chosen: null })],
     tomorrow: null,
+    ...(subject ? { warmupSubject: subject } : {}),
+    // The subjects the warm-up can be about, for the buttons under it.
+    subjects: cfg.SUBJECTS.filter((x) => here.some((p) => p.subject === x)),
   }
+}
+
+/** The learner's own subject for the warm-up: a new warm-up when it is not done yet, and kept for the
+ *  next adventures. Mutates; false when there is nothing to play in that subject. */
+function chooseWarmup(adventure, subject, { profile = {}, skills = [], index = null, catalog = null, now = new Date() }) {
+  const here = places(index)
+  if (!here.some((p) => p.subject === subject)) return false
+  adventure.warmupSubject = subject
+  adventure.subjects = cfg.SUBJECTS.filter((x) => here.some((p) => p.subject === x))
+  const i = adventure.stops.findIndex((s) => s.id === 'warmup')
+  if (i < 0 || adventure.stops[i].done) return true
+  const skip = skipSet(profile)
+  const rows = skills.filter((r) => (r.attempts || 0) > 0 && !skip.has(r.skill))
+  const quest = clean(warmupQuest({ rows, index, catalog, now, here, subject, avoid: adventure.stops.find((s) => s.id === 'main') }))
+  adventure.stops[i] = { id: 'warmup', done: false, doneAt: null, ...quest }
+  return true
 }
 
 /** Two quests for tomorrow (never today's main quest again), each with an id the learner picks by. */
@@ -226,7 +250,8 @@ const subjParams = (q) => ({
 })
 // A skill the catalogue does not name is said from its id ("english.word-groups" -> "Word groups").
 const plainName = (id) => { const w = String(id).split('.').pop().replace(/[-_]+/g, ' ').trim(); return w.charAt(0).toUpperCase() + w.slice(1) }
-const skillParams = (q, catalog) => (q.skill ? { skill: q.skill, skillName: catalog?.name(q.skill, plainName(q.skill)) || plainName(q.skill) } : {})
+// "<subject>.general" (questions with no skill of their own) is said as the subject.
+const skillParams = (q, catalog) => (q.skill && /\.general$/.test(q.skill) ? { skill: q.skill, skillName: SUBJECT_NAMES[q.subject] || q.subject } : q.skill ? { skill: q.skill, skillName: catalog?.name(q.skill, plainName(q.skill)) || plainName(q.skill) } : {})
 
 // The line that names a quest.
 function questLine(q, catalog, stopId = 'main') {
@@ -267,7 +292,9 @@ function stopView(s, adventure, catalog) {
     const ask = s.options.some((o) => o.kind === 'discovery') ? 'choice.ask' : 'choice.askRound'
     return { ...base, kind: 'choice', chosen: s.chosen || null, line: msg(ask), options: s.options.map((o) => optionView(o, tag, catalog)) }
   }
-  return { ...base, kind: s.kind, line: questLine(s, catalog, s.id), action: questAction(s, tag) }
+  // The warm-up names its subject, and says which others the learner can choose.
+  const choose = s.id === 'warmup' ? { subject: s.subject, subjects: adventure.subjects || cfg.SUBJECTS } : {}
+  return { ...base, kind: s.kind, line: questLine(s, catalog, s.id), action: questAction(s, tag), ...choose }
 }
 
 /** The seven dots of this week (Monday first): { days: [{ date, learned, today }], learned, celebrate, title, line }. */
@@ -321,5 +348,5 @@ function adventureView(adventure, { name = '', catalog = null, today, learned = 
 
 module.exports = {
   WORDS, STOPS, CHOSEN, OPTION_IDS,
-  buildAdventure, tomorrowOptions, markStop, pickedQuest, adventureView, weekView, cameraFor, places,
+  buildAdventure, chooseWarmup, tomorrowOptions, markStop, pickedQuest, adventureView, weekView, cameraFor, places,
 }

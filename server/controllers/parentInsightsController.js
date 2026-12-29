@@ -136,7 +136,8 @@ const publicReport = async (req, res) => {
 // ── School (PAR-050) ─────────────────────────────────────────────────────────
 
 // GET /children/:id/school : the schools that have the child on their roster, with the class
-// (grade), groups and teachers, for the top of the parent's School tab.
+// (grade), groups and teachers, for the top of the parent's School tab. `addedYou`: when that
+// school listed this parent for the child (null when the parent came another way).
 const school = handle(async (req, res) => {
   const Student = require('../models/admin/Student')
   const Organization = require('../models/admin/Organization')
@@ -149,11 +150,13 @@ const school = handle(async (req, res) => {
     Batch.find({ _id: { $in: rows.flatMap((r) => r.batchIds || []) }, status: { $ne: 'inactive' } }).select('name orgId tutorIds directTutorIds').lean(),
   ])
   const tutors = await Tutor.find({ _id: { $in: batches.flatMap((b) => [...(b.tutorIds || []), ...(b.directTutorIds || [])]) } }).select('name subject').lean()
+  const listed = (await require('../utils/parentLinks').schoolsOfParent(req.parent, [req.child])).filter((x) => x.state === 'linked')
   const tmap = new Map(tutors.map((t) => [String(t._id), t]))
   ok(res, {
     schools: orgs.map((o) => ({
       name: o.name,
       logoUrl: o.logoUrl || '',
+      addedYou: listed.find((x) => x.orgId === String(o._id))?.addedAt || null,
       grade: rows.find((r) => String(r.orgId) === String(o._id))?.grade || '',
       groups: batches.filter((b) => String(b.orgId) === String(o._id)).map((b) => ({
         name: b.name,

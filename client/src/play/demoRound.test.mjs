@@ -38,8 +38,8 @@ globalThis.localStorage = {
 // An audio element, so the narrator could use the server voice if it were allowed to.
 globalThis.Audio = class { play() { return Promise.resolve(); } pause() {} };
 
-const { SAMPLE_QUESTIONS } = await import("./sampleQuestions.js");
-const { startDemo, currentQuestion, answerDemo, nextDemo, demoProgress, rememberDemo, lastDemo, DEMO_CAMERA_GAME } = await import("./demoRound.js");
+const { SAMPLE_QUESTIONS, PLAY_SUBJECTS, questionsFor } = await import("./sampleQuestions.js");
+const { startDemo, newGame, roundOf, chooseSubject, updateRound, currentQuestion, answerDemo, nextDemo, demoProgress, rememberDemo, lastDemo, DEMO_CAMERA_GAME } = await import("./demoRound.js");
 const { comfortFrom, comfortPatch, applyComfort, comfortChosen, COMFORT_OPTIONS } = await import("./comfort.js");
 const { checkAnswer } = await import("../utils/scoreAnswer.js");
 const { getPrefs } = await import("../utils/learnerPrefs.js");
@@ -83,6 +83,45 @@ test("a whole round, marked like the card marks it, makes no request", () => {
   rememberDemo(round);
   assert.equal(lastDemo().stars, 3);
   assert.equal(DEMO_CAMERA_GAME, "ball-pop");
+  assert.deepEqual(calls, []);
+});
+
+test("English, maths and science: ten easy questions each, two different rounds of five", () => {
+  assert.deepEqual([...PLAY_SUBJECTS], ["english", "maths", "science"]);
+  for (const subject of PLAY_SUBJECTS) {
+    const rounds = [questionsFor(subject, 0), questionsFor(subject, 1)];
+    const all = rounds.flat();
+    assert.deepEqual(rounds.map((r) => r.length), [5, 5], subject);
+    assert.equal(new Set(all.map((q) => q.id)).size, 10, subject);
+    assert.deepEqual(questionsFor(subject, 2).map((q) => q.id), rounds[0].map((q) => q.id));
+    for (const q of all) {
+      assert.equal(q.subject, subject, q.id);
+      assert.ok(q.level <= 1 && q.interaction === "tap_mcq" && q.options.includes(q.correct_answer), q.id);
+      assert.equal(checkAnswer(q, q.correct_answer).status, "correct", q.id);
+    }
+    for (const r of rounds) assert.deepEqual([...new Set(r.map((q) => q.module))].sort(), ["listen", "read"], subject);
+  }
+});
+
+test("the subject can change in the middle of a round, and each round is kept", () => {
+  let game = newGame();
+  assert.equal(roundOf(game), null);
+  game = chooseSubject(game, "maths");
+  game = updateRound(game, (r) => nextDemo(answerDemo(r, { status: "correct", correct: true })));
+  game = chooseSubject(game, "science");
+  assert.equal(currentQuestion(roundOf(game)).subject, "science");
+  assert.equal(roundOf(game).stars, 0);
+  game = chooseSubject(game, "maths"); // back where it was
+  assert.deepEqual(demoProgress(roundOf(game)), { at: 2, total: 5 });
+  assert.equal(roundOf(game).stars, 1);
+  assert.equal(chooseSubject(game, "art"), game);
+  // A finished subject starts again with its other five questions.
+  const first = roundOf(game).questions.map((q) => q.id);
+  for (let i = 0; i < 4; i += 1) game = updateRound(game, (r) => nextDemo(answerDemo(r, { status: "incorrect", correct: false })));
+  assert.equal(roundOf(game).done, true);
+  game = chooseSubject(game, "maths");
+  assert.equal(roundOf(game).done, false);
+  assert.ok(roundOf(game).questions.every((q) => !first.includes(q.id)));
   assert.deepEqual(calls, []);
 });
 

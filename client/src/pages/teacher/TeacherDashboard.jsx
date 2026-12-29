@@ -8,6 +8,7 @@ import TeacherQuestionUpload from "./TeacherQuestionUpload";
 import TodayView from "./TodayView";
 import GroupsView from "./GroupsView";
 import GroupView from "./GroupView";
+import { StudentMessages } from "./GroupNotes";
 import StudentView from "./StudentView";
 import SummaryView from "./SummaryView";
 import PlanView from "./PlanView";
@@ -28,15 +29,17 @@ function useLegacyApi(token) {
 // Messages and the settings for how they reach you, as two sub-tabs.
 function MessagesView({ thread }) {
   const { t } = useTranslation();
-  const [pane, setPane] = usePane(["inbox", "settings"]);
+  const [pane, setPane] = usePane(["inbox", "students", "settings"]);
   return (
     <>
       <SubTabs label={t("teacher.msg.tabs", { defaultValue: "Messages" })} value={pane} onChange={setPane} idBase="msg"
         tabs={[
           { id: "inbox", label: t("teacher.msg.inbox", { defaultValue: "Messages" }), icon: FaComments },
+          { id: "students", label: t("teacher.msg.students", { defaultValue: "Students" }), icon: FaUsers },
           { id: "settings", label: t("teacher.msg.settings", { defaultValue: "Notification settings" }), icon: FaCog },
         ]} />
       <SubPanel id="inbox" value={pane} idBase="msg"><MessageCenter role="teacher" initialThreadId={thread} /></SubPanel>
+      <SubPanel id="students" value={pane} idBase="msg"><StudentMessages /></SubPanel>
       <SubPanel id="settings" value={pane} idBase="msg"><NotificationPrefs role="teacher" /></SubPanel>
     </>
   );

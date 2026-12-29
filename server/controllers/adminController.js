@@ -723,15 +723,20 @@ const getParents = async (req, res) => {
   try {
     const org = await Organization.findOne({ adminUid: req.admin.uid })
     if (!org) return res.json({ success: true, parents: [] })
-    const parents = await Parent.find({ orgId: org._id }).populate('studentIds', 'name email').sort({ createdAt: -1 })
+    const parents = await Parent.find({ orgId: org._id, status: { $ne: 'inactive' } }).populate('studentIds', 'name email').sort({ createdAt: -1 })
     const ParentInvite = require('../models/admin/ParentInvite')
-    const { linkedParentEmails } = require('../utils/parentLinks')
-    const [invites, linked] = await Promise.all([
+    const { linkStates } = require('../utils/parentLinks')
+    const [invites, stateOf] = await Promise.all([
       ParentInvite.find({ orgId: org._id }).select('parentId status').lean(),
-      linkedParentEmails(parents.map((p) => p.email), parents.flatMap((p) => (p.studentIds || []).map((st) => st?.email))),
+      linkStates(parents, parents.flatMap((p) => (p.studentIds || []).filter(Boolean))),
     ])
     const sent = new Map(invites.map((i) => [String(i.parentId), i.status]))
-    res.json({ success: true, parents: parents.map((p) => ({ ...p.toObject(), linkStatus: linked.has(p.email) ? 'linked' : sent.get(String(p._id)) || 'not_invited' })) })
+    const status = (p) => {
+      if ((p.studentIds || []).some((st) => st && stateOf(p, st) === 'linked')) return 'linked'
+      const mail = sent.get(String(p._id))
+      return mail === 'linked' ? 'invited' : mail || 'not_invited' // that link has ended since
+    }
+    res.json({ success: true, parents: parents.map((p) => ({ ...p.toObject(), linkStatus: status(p) })) })
   } catch (err) {
     console.error('getParents error:', err)
     res.status(500).json({ success: false, message: 'Internal server error' })
@@ -782,7 +787,7 @@ const getStats = async (req, res) => {
       Tutor.countDocuments({ orgId: org._id }),
       Student.countDocuments({ orgId: org._id }),
       Batch.countDocuments({ orgId: org._id }),
-      Parent.countDocuments({ orgId: org._id }),
+      Parent.countDocuments({ orgId: org._id, status: { $ne: 'inactive' } }),
     ])
 
     res.json({ success: true, stats: { tutors, students, batches, parents, org } })

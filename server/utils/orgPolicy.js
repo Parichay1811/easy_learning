@@ -2,7 +2,7 @@
 // workspaces (kind 'solo') always allow their own groups and messaging.
 // Features a policy governs must ask here (or mount requirePolicy) before acting.
 const DEFAULTS = {
-  messaging: 'parent_starts', officeHours: '', teachersCreateGroups: false, parentsSeeClassAverage: false,
+  messaging: 'parent_starts', officeHours: '', teachersCreateGroups: false, teacherNotes: true, parentsSeeClassAverage: false,
   leaderboards: 'off', competitions: 'teams', aiTeacherInSchoolHours: true, activityVisibility: 'assigned', retentionYears: 2,
   dpaAcceptedAt: null, dpaAcceptedBy: '', dpaVersion: '', dpaSignerName: '', dpaSignerRole: '',
   holidaysKeepStreak: true, reviewSlaDays: 3,
@@ -28,6 +28,7 @@ async function getOrgPolicy(orgId) {
 
 // What a policy decides for one action. Keys and the values that allow it:
 //   'teachersCreateGroups'  teachers may create their own groups
+//   'teacherNotes'          teachers may write to their students (ready-made replies back)
 //   'parentsSeeClassAverage' parents see class averages
 //   'leaderboards'           leaderboards inside a group
 //   'competitions'           team matches and class quests in the school's groups (G-518)
@@ -36,6 +37,7 @@ async function getOrgPolicy(orgId) {
 //   'teacherStartsMessage'   a teacher may start a thread with a parent
 const RULES = {
   teachersCreateGroups: (p) => p.teachersCreateGroups === true,
+  teacherNotes: (p) => p.teacherNotes !== false,
   parentsSeeClassAverage: (p) => p.parentsSeeClassAverage === true,
   leaderboards: (p) => p.leaderboards === 'group',
   competitions: (p) => p.competitions !== 'off',

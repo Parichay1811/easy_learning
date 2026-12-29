@@ -227,6 +227,17 @@ const postAdventureStop = handle(async (req, res) => {
   res.json({ success: true, adventure: await actions.adventureStop(emailOf(req), { id: b.id, stop: b.stop, chosen: b.chosen || null }, adventureOpts(req)) })
 })
 
+// POST /api/learn/adventure/warmup { id, subject: english|maths|science }
+const postAdventureWarmup = handle(async (req, res) => {
+  const b = req.body || {}
+  const { SUBJECTS } = require('../config/learning')
+  const errors = []
+  if (!ADVENTURE_ID.test(String(b.id || ''))) errors.push('id must be the adventure id')
+  if (!SUBJECTS.includes(b.subject)) errors.push(`subject must be one of ${SUBJECTS.join(', ')}`)
+  if (errors.length) return bad(res, errors)
+  res.json({ success: true, adventure: await actions.adventureWarmup(emailOf(req), { id: b.id, subject: b.subject }, adventureOpts(req)) })
+})
+
 // POST /api/learn/adventure/pick { id, option: a|b } — tomorrow's quest.
 const postAdventurePick = handle(async (req, res) => {
   const b = req.body || {}
@@ -274,7 +285,7 @@ const postTeach = handle(async (req, res) => {
 })
 
 module.exports = {
-  getAdventure, postAdventureStop, postAdventurePick,
+  getAdventure, postAdventureStop, postAdventurePick, postAdventureWarmup,
   getPlayer, getPuppy, putPuppyName, postPuppySeen, getTeach, postTeach,
   getProfile, putProfile, deleteProfile, answerSuggestion, getRound, getBaseline, postBaseline, getCompanion, handle, roundQuery,
   deleteResume, getWelcome, getNext, getDiscovery, getJourney, getDecisions,

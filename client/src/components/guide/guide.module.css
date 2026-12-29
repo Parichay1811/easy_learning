@@ -28,3 +28,8 @@
 /* Less movement: the glow and the hand stay, without the bounce. */
 .calm .ring, .calm .hand { animation: none; }
 @media (prefers-reduced-motion: reduce) { .ring, .hand { animation: none; } }
+
+/* A phone (utils/useLiteMode.js lightDecor): the glow and the hand call a few times, then
+   hold still. An endless one keeps the phone redrawing all the time a child is thinking. */
+:global(html[data-light]) .ring { animation-iteration-count: 4; }
+:global(html[data-light]) .hand { animation-iteration-count: 6; animation-fill-mode: forwards; }

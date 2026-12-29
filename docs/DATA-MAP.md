@@ -116,6 +116,7 @@ hold a person also needs a line in `remains.js` (the before-erasure comparison f
 |---|---|---|---|---|
 | `threads` (Thread) | A conversation between two adults, maybe about a child | participant role keys, org | Until erased | A participant: the thread is deleted with its messages, reports and attachment files. Learner: `childId`, `studentId`, `childName` cleared (the adults keep their conversation). Organisation: delete |
 | `messages` (Message) | Messages; attachments in `server/private/message-attachments` | thread | Until erased | With the thread (files deleted from disk) |
+| `classnotes` (ClassNote) | A teacher's message to a learner, and the learner's ready-made reply | learner email, tutor, org | TTL 180 days | Learner, teacher or organisation: delete |
 | `messageflags` (MessageFlag) | Abuse reports on messages | message, reporter/sender role keys | Until erased | With the thread, or when the reporter or sender is erased |
 | `announcements` (Announcement) | One-to-many posts from staff | author role key, org | Until erased | Teacher: author pseudonymised ("Former teacher"). Organisation: delete |
 | `announcementreceipts` (AnnouncementReceipt) | A recipient's copy and read receipt | role key | Until erased | Recipient: delete. Organisation: delete |

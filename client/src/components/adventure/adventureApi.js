@@ -2,6 +2,7 @@
 //   GET  /learn/adventure          the three stops, the end card, the week's dots
 //   POST /learn/adventure/stop     a stop's round, discovery or camera game finished
 //   POST /learn/adventure/pick     tomorrow's quest
+//   POST /learn/adventure/warmup   the learner's own subject for the warm-up
 // Every stop link carries ?adventure=<id>.<stop>; the page that finishes it (the round's
 // end screen, the discovery, a camera game) hands that tag to reportStop(). Never throws.
 import { journeyFetch, signedIn } from "../journey/journeyApi";
@@ -43,5 +44,11 @@ export async function reportStop(tag, chosen) {
 /** Picks tomorrow's quest ("a" | "b"); the adventure as it now is, or null. */
 export async function pickTomorrow(id, option) {
   const r = await journeyFetch("/learn/adventure/pick", { method: "POST", body: { id, option } });
+  return r.ok && r.adventure ? r.adventure : null;
+}
+
+/** The learner's own subject for the warm-up; the adventure as it now is, or null. */
+export async function chooseWarmup(id, subject) {
+  const r = await journeyFetch("/learn/adventure/warmup", { method: "POST", body: { id, subject } });
   return r.ok && r.adventure ? r.adventure : null;
 }

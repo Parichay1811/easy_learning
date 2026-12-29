@@ -5,7 +5,7 @@ const studentRoundSchema = new mongoose.Schema({
   email:       { type: String, required: true, index: true, lowercase: true, trim: true },
   module:      { type: String, required: true },
   subject:     { type: String, default: 'general' },
-  mode:        { type: String, enum: ['practice', 'warrior'], default: 'practice' },
+  mode:        { type: String, enum: ['practice', 'warrior', 'challenge', 'discovery'], default: 'practice' },
   stars:       { type: Number, default: 0 },      // correct answers (0-10)
   bonusStars:  { type: Number, default: 0 },      // warrior speed bonus
   totalStars:  { type: Number, default: 0 },      // stars + bonusStars

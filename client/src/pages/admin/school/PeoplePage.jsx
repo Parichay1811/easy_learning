@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { FaEnvelope, FaExchangeAlt, FaIdCard, FaSignOutAlt, FaUndo, FaUserPlus } from "react-icons/fa";
+import { FaEnvelope, FaExchangeAlt, FaIdCard, FaSignOutAlt, FaUndo, FaUserMinus, FaUserPlus } from "react-icons/fa";
 import { Button, DataTable, EmptyState, PlanLockCard, Skeleton, SubTabs, SubPanel, usePane, fmtDate } from "../../../components/dashboard";
 import { api, useLoad, qs } from "./api";
 import { useSchool, BASE } from "./context";
@@ -172,6 +172,43 @@ function LeaveDialog({ student, onClose, onDone }) {
   );
 }
 
+// Take a parent off the school's list. `options`: [{ parentId, studentId, label, parent, child }],
+// one row per choice (from a parent: all their children or one; from a student: each parent).
+// Without a studentId the parent is removed for every child.
+function RemoveParentDialog({ options, choose, onClose, onDone }) {
+  const { t } = useTranslation();
+  const [at, setAt] = useState(0);
+  const [result, setResult] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const o = options[at];
+  const go = async () => {
+    setBusy(true); setResult(null);
+    try {
+      await api.del(`/people/parents/${o.parentId}${o.studentId ? qs({ studentId: o.studentId }) : ""}`);
+      onDone(t("school.removeParent.done", { defaultValue: "{{parent}} is no longer on your list for {{child}}.", parent: o.parent, child: o.child }));
+      onClose();
+    } catch (e) { setResult({ ok: false, text: e.message }); setBusy(false); }
+  };
+  return (
+    <Dialog title={t("school.removeParent.title", { defaultValue: "Remove a parent" })} onClose={onClose}>
+      {options.length > 1 && (
+        <Field id="rp-which" label={choose}>
+          <select id="rp-which" className={s.select} value={at} onChange={(e) => setAt(Number(e.target.value))}>
+            {options.map((x, i) => <option key={`${x.parentId}-${x.studentId}`} value={i}>{x.label}</option>)}
+          </select>
+        </Field>
+      )}
+      <p>{t("school.removeParent.what", { defaultValue: "{{parent}} stops seeing the learning of {{child}} through your school. If they use Learnigo, they get a message about it.", parent: o.parent, child: o.child })}</p>
+      <p className={s.cardSub}>{t("school.removeParent.stays", { defaultValue: "If they are also connected in another way, that stays. You can add them again at any time." })}</p>
+      <Result result={result} />
+      <div className={s.actions}>
+        <Button onClick={go} disabled={busy}>{t("school.removeParent.go", { defaultValue: "Remove" })}</Button>
+        <Button variant="ghost" onClick={onClose}>{t("school.cancel", { defaultValue: "Cancel" })}</Button>
+      </div>
+    </Dialog>
+  );
+}
+
 function StudentsTab({ links, inviting, onCloseInvite }) {
   const { t } = useTranslation();
   const { can, has } = useSchool();
@@ -183,6 +220,7 @@ function StudentsTab({ links, inviting, onCloseInvite }) {
   const fit = useFitHeight();
   const [moving, setMoving] = useState(null);
   const [leaving, setLeaving] = useState(null);
+  const [removing, setRemoving] = useState(null);
   const [result, setResult] = useState(null);
   const invite = async (ids) => {
     try { const r = await api.post("/invites", { studentIds: ids }); setResult({ ok: true, text: t("school.people.invited", { defaultValue: "{{n}} parents invited.", n: r.invited }) }); list.reload(); }
@@ -213,6 +251,7 @@ function StudentsTab({ links, inviting, onCloseInvite }) {
         {can("people.write") && (r.signIn === "none" || r.signIn === "card") && <button type="button" className={s.iconBtn} onClick={() => makeCards([r], r.unit || "")} aria-label={r.signIn === "card" ? t("school.cards.newX", { defaultValue: "New login card for {{name}}", name: r.name }) : t("school.cards.makeX", { defaultValue: "Login card for {{name}}", name: r.name })} title={r.signIn === "card" ? t("school.cards.new", { defaultValue: "New login card" }) : t("school.cards.make", { defaultValue: "Login card" })}><FaIdCard /></button>}
         {can("people.write") && <button type="button" className={s.iconBtn} onClick={() => setLeaving(r)} aria-label={t("school.people.leaveX", { defaultValue: "{{name}} is leaving", name: r.name })} title={t("school.people.markLeft", { defaultValue: "Mark as left" })}><FaSignOutAlt /></button>}
         {can("parents.invite") && r.parents.length > 0 && <button type="button" className={s.iconBtn} onClick={() => invite([r._id])} aria-label={t("school.people.inviteX", { defaultValue: "Invite {{name}}'s parents", name: r.name })} title={t("school.people.invite", { defaultValue: "Invite parents" })}><FaEnvelope /></button>}
+        {can("parents.invite") && r.parents.length > 0 && <button type="button" className={s.iconBtn} onClick={() => setRemoving(r)} aria-label={t("school.removeParent.forX", { defaultValue: "Remove a parent of {{name}}", name: r.name })} title={t("school.removeParent.title", { defaultValue: "Remove a parent" })}><FaUserMinus /></button>}
       </span>
     ) },
   ];
@@ -249,6 +288,11 @@ function StudentsTab({ links, inviting, onCloseInvite }) {
       </div>
       {moving && <MoveDialog student={moving} units={units} onClose={() => setMoving(null)} onDone={list.reload} />}
       {leaving && <LeaveDialog student={leaving} onClose={() => setLeaving(null)} onDone={list.reload} />}
+      {removing && (
+        <RemoveParentDialog choose={t("school.removeParent.whichParent", { defaultValue: "Which parent?" })} onClose={() => setRemoving(null)}
+          options={removing.parents.map((p) => ({ parentId: p.parentId, studentId: removing._id, label: p.name ? `${p.name} (${p.email})` : p.email, parent: p.name || p.email, child: removing.name }))}
+          onDone={(text) => { setResult({ ok: true, text }); list.reload(); }} />
+      )}
       {made && <CardsDialog made={made} onClose={() => setMade(null)} />}
       {inviting && <InviteStudentDialog links={links} onClose={() => { onCloseInvite(); list.reload(); }} />}
     </>
@@ -269,6 +313,7 @@ function AddParentDialog({ onClose, onDone }) {
     invited: t("school.invites.addInvited", { defaultValue: "Added. Ask them to sign in at {{url}} with this email: they are connected to their child straight away.", url: signIn }),
     waiting_for_learner: t("school.invites.addWaiting", { defaultValue: "Added. The child has to accept your school first, then the parent is connected." }),
     needs_child_email: t("school.invites.addNeedsEmail", { defaultValue: "Added, but the child has no email on record. Add the child's email, then the parent can be connected." }),
+    ended: t("school.invites.addEnded", { defaultValue: "Added. The family stopped this link before, so it stays off until they connect again." }),
     skipped: t("school.invites.addSkipped", { defaultValue: "Added. We could not invite this email: check the address." }),
   };
   const go = async (e) => {
@@ -327,20 +372,39 @@ function useParentInvites(enabled) {
     setBusy(false);
   };
   const c = list.data?.counts || {};
-  return { list, result, busy, send, counts: c, canInviteAll: Boolean(c.not_invited || c.bounced) };
+  return { list, result, setResult, busy, send, counts: c, canInviteAll: Boolean(c.not_invited || c.bounced) };
 }
 
 function ParentsTab({ invites }) {
   const { t } = useTranslation();
-  const { list, result, send, counts: c } = invites;
+  const { list, result, setResult, send, counts: c } = invites;
   const fit = useFitHeight();
+  const [removing, setRemoving] = useState(null);
+  // What is still missing for one child, next to the child's name.
+  const why = {
+    waiting_for_learner: t("school.invites.kidWaiting", { defaultValue: "still has to accept your school" }),
+    needs_child_email: t("school.invites.kidNoEmail", { defaultValue: "no email yet" }),
+    ended: t("school.invites.kidEnded", { defaultValue: "link stopped by the family" }),
+  };
+  const optionsOf = (r) => {
+    const parent = r.name || r.email;
+    const each = (r.kids || []).map((k) => ({ parentId: r.parentId, studentId: k.studentId, label: k.name, parent, child: k.name }));
+    if (each.length === 1) return each;
+    const all = t("school.removeParent.all", { defaultValue: "All their children" });
+    return [{ parentId: r.parentId, studentId: "", label: all, parent, child: each.map((k) => k.child).join(", ") || all }, ...each];
+  };
   const columns = [
     { key: "name", label: t("school.people.name", { defaultValue: "Name" }), sortable: true },
     { key: "email", label: t("school.invites.email", { defaultValue: "Email" }), sortable: true },
-    { key: "children", label: t("school.invites.children", { defaultValue: "Children" }), render: (r) => r.children.join(", ") || "—" },
+    { key: "children", label: t("school.invites.children", { defaultValue: "Children" }), render: (r) => ((r.kids || []).length ? <span>{r.kids.map((k, i) => <span key={k.studentId}>{i > 0 && ", "}{k.name}{why[k.state] && <span className={`${s.small} ${s.muted}`}> ({why[k.state]})</span>}</span>)}</span> : "—") },
     { key: "status", label: t("school.invites.status", { defaultValue: "Status" }), sortable: true, render: (r) => <StatusPill status={r.status} /> },
     { key: "lastSentAt", label: t("school.invites.last", { defaultValue: "Last sent" }), render: (r) => (r.lastSentAt ? fmtDate(r.lastSentAt.slice(0, 10)) : "—") },
-    { key: "act", label: "", render: (r) => r.status !== "linked" && <Button size="sm" variant="ghost" onClick={() => send({ parentIds: [r.parentId] })}>{r.sends ? t("school.invites.resend", { defaultValue: "Resend" }) : t("school.invites.send", { defaultValue: "Invite" })}</Button> },
+    { key: "act", label: t("school.people.actions", { defaultValue: "Actions" }), render: (r) => (
+      <span className={s.row}>
+        {r.status !== "linked" && <Button size="sm" variant="ghost" onClick={() => send({ parentIds: [r.parentId] })}>{r.sends ? t("school.invites.resend", { defaultValue: "Resend" }) : t("school.invites.send", { defaultValue: "Invite" })}</Button>}
+        <Button size="sm" variant="ghost" icon={FaUserMinus} aria-label={t("school.removeParent.x", { defaultValue: "Remove {{name}}", name: r.name || r.email })} onClick={() => setRemoving(r)}>{t("school.removeParent.go", { defaultValue: "Remove" })}</Button>
+      </span>
+    ) },
   ];
   return (
     <>
@@ -361,6 +425,10 @@ function ParentsTab({ invites }) {
           <DataTable className={`${s.rows} ${s.rowsAct}`} caption={t("school.invites.caption", { defaultValue: "Parents and their invitation status" })} columns={columns} rows={list.data.parents} getRowKey={(r) => r.parentId} defaultSort={{ key: "status", dir: "desc" }} />
         ) : <EmptyState title={t("school.invites.empty", { defaultValue: "No parents yet" })} text={t("school.invites.emptyText", { defaultValue: "Tap “Add a parent”, or add parent emails in your student import." })} />}
       </div>
+      {removing && (
+        <RemoveParentDialog choose={t("school.removeParent.whichChild", { defaultValue: "For which child?" })} options={optionsOf(removing)} onClose={() => setRemoving(null)}
+          onDone={(text) => { setResult({ ok: true, text }); list.reload(); }} />
+      )}
     </>
   );
 }

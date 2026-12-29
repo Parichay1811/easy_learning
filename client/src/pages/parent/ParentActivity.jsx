@@ -6,6 +6,7 @@ import {
 } from "../../components/dashboard";
 import { useLoad } from "./parentApi";
 import { eventsToTimeline } from "./timelineMap";
+import { CardTitle } from "./parentBits";
 import s from "./parent.module.css";
 
 const DEVICE_LABEL = { phone: "Phone", tablet: "Tablet", desktop: "Computer", unknown: "Other" };
@@ -43,8 +44,7 @@ export default function ParentActivity({ api, child, onChanged }) {
     <>
       <div className={s.pageHead}>
         <div>
-          <h1>{T("title", "When and how {{name}} uses Learnigo", { name: first })}</h1>
-          <p>{T("sub", "Screen time, every session, and gentle limits if you want them.")}</p>
+          <h1>{T("titleShort", "{{name}}'s screen time", { name: first })}</h1>
         </div>
       </div>
       <SubTabs label={T("tabs", "Activity")} value={pane} onChange={setPane}
@@ -157,10 +157,7 @@ function ScreenLimit({ api, child, onChanged }) {
   const share = allowed && used != null ? Math.min(1, used / allowed) : 0;
   return (
     <section className={`${s.card} ${s.limitCard}`} aria-labelledby="p-limit-h">
-      <div className={s.cardHead}><h2 id="p-limit-h">{T("title", "Daily screen time")}</h2></div>
-      <p className={`${s.muted} ${s.small}`} style={{ marginTop: 0 }}>
-        {T("why", "Pick how long {{name}} can learn each day. When the time is up, {{name}} sees a friendly “see you tomorrow” screen on lessons, games, the AI Teacher, Shorts and Together.", { name: first })}
-      </p>
+      <div className={s.cardHead}><CardTitle id="p-limit-h" info={T("why", "Pick how long {{name}} can learn each day. When the time is up, {{name}} sees a friendly “see you tomorrow” screen on lessons, games, the AI Teacher, Shorts and Together.", { name: first })}>{T("title", "Daily screen time")}</CardTitle></div>
       <div className={s.limitRow}>
         <label className={s.field}>{T("limit", "Daily limit")}
           <select className={s.select} value={limit} onChange={(e) => save(e.target.value)} disabled={busy}>
@@ -210,8 +207,7 @@ function HealthyUse({ api, child, onChanged }) {
 
   return (
     <form className={s.card} onSubmit={save} aria-labelledby="p-healthy-h">
-      <div className={s.cardHead}><h2 id="p-healthy-h">{T("title", "Healthy use")}</h2></div>
-      <p className={`${s.muted} ${s.small}`} style={{ marginTop: 0 }}>{T("why", "All optional. When a limit is reached your child sees a friendly “time for a break” screen, never a punishment.")}</p>
+      <div className={s.cardHead}><CardTitle id="p-healthy-h" info={T("why", "All optional. When a limit is reached your child sees a friendly “time for a break” screen, never a punishment.")}>{T("title", "Healthy use")}</CardTitle></div>
       <div className={s.formGrid}>
         <label className={s.field}>{T("break", "Break reminder")}
           <select className={s.select} value={form.breakEveryMin} onChange={set("breakEveryMin")}>
