@@ -16,6 +16,8 @@ import QuestionBatchDetailModal from "../../components/Admin/QuestionBatchDetail
 import {
   DashboardShell, KpiTile, DataTable, Sheet, Button, EmptyState, PanelHead, SubTabs, SubPanel, Skeleton, WelcomeToast,
 } from "../../components/dashboard";
+import RequestInbox from "../../components/links/RequestInbox";
+import { useLinks } from "../../components/links/useLinks";
 import mascotImg from "../../assets/dash/mascot.webp";
 import styles from "./AdminDashboard.module.css";
 
@@ -325,6 +327,7 @@ const AdminDashboard = () => {
   const [chatUnread, setChatUnread] = useState(0);
   const [chatSending, setChatSending] = useState(false);
   const [loading, setLoading] = useState(true);
+  const links = useLinks("admin", { poll: 60000, enabled: Boolean(org) });
 
   useEffect(() => {
     if (!adminUser && adminUser !== undefined) navigate("/admin-login", { replace: true });
@@ -751,6 +754,7 @@ const AdminDashboard = () => {
                 actionLabel={T("org.register", "Register your organization")} onAction={registerOrg} />
             </div>
           )}
+          {org && <RequestInbox links={links} viewer="admin" showOthers onAccepted={loadStats} />}
           <div className={styles.tiles}>
             <KpiTile label={T("tile.tutors", "Teachers")} value={stats.tutors} icon={MdPeople} hue="grape" onClick={() => goSection("tutors")} />
             <KpiTile label={T("tile.batches", "Groups")} value={stats.batches} icon={MdGroups} hue="sky" onClick={() => goSection("batches")} />

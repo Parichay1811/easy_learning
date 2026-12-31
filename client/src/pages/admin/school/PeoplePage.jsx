@@ -552,7 +552,8 @@ function RequestsTab({ links }) {
         title={t("school.teachers.asking", { defaultValue: "Teachers who want to join" })} />
       <RequestInbox links={links} viewer="admin" showIncoming={false} maxOutgoing={30}
         outgoingTitle={t("school.requests.sent", { defaultValue: "Invitations you sent" })} />
-      {links.data && !incoming.length && !sent.length && (
+      <RequestInbox links={links} viewer="admin" showIncoming={false} showOutgoing={false} showOthers />
+      {links.data && !incoming.length && !sent.length && !links.data.around?.length && !links.data.answered?.length && (
         <EmptyState icon="💌" title={t("school.requests.none", { defaultValue: "No requests or invitations yet" })}
           text={t("school.requests.noneText", { defaultValue: "Invite a student by email here, or a teacher on the Teachers page. Teachers can also ask to join by typing your email." })} />
       )}

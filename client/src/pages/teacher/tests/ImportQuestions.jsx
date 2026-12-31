@@ -1,8 +1,11 @@
-// CSV / paste import (TCH-022). The .xlsx template upload stays on the teacher home.
+// Many questions at once (TCH-022): fill in the Excel template, or let an AI assistant write them
+// (GenerateText makes the text to give it), then paste or choose the file, check, import.
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { FaCheck, FaFileDownload, FaFileImport } from "react-icons/fa";
 import { Button } from "../../../components/dashboard";
+import { useTranslation } from "react-i18next";
+import GenerateText from "./GenerateText";
 import { useTeacherApi, useT, MODULE_KEYS, SUBJECT_KEYS, INTERACTION_LABELS, cap } from "./api";
 import { Locked } from "./TeacherTestsApp";
 import s from "./tests.module.css";
@@ -19,6 +22,7 @@ const TEMPLATE = [
 export default function ImportQuestions() {
   const api = useTeacherApi();
   const tt = useT();
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const [module, setModule] = useState("read");
   const [subject, setSubject] = useState("maths");
@@ -29,11 +33,27 @@ export default function ImportQuestions() {
   const [busy, setBusy] = useState(false);
   const [locked, setLocked] = useState(null);
 
-  const readFile = (file) => {
+  const readFile = async (file) => {
     if (!file) return;
+    setMsg(null);
+    if (/\.xlsx$/i.test(file.name)) {
+      const form = new FormData();
+      form.append("file", file);
+      setBusy(true);
+      const res = await api.upload("/bank/read-file", form);
+      setBusy(false);
+      if (res.locked) { setLocked(res.locked); return; }
+      if (!res.ok) { setMsg({ kind: "error", text: res.message }); return; }
+      setText(res.text); setFormat("auto"); setCheck(null);
+      setMsg({ kind: "good", plain: true, text: tt("imp.fileRead", "{{n}} questions read from {{name}}. Now press Check.", { n: res.rows, name: file.name }) });
+      return;
+    }
     const r = new FileReader();
     r.onload = () => { setText(String(r.result || "")); setCheck(null); };
     r.readAsText(file);
+  };
+  const excel = async () => {
+    if (!(await api.download("/bank/template.xlsx", "learnigo-questions-template.xlsx"))) setMsg({ kind: "error", text: t("teacher.upload.templateError", { defaultValue: "Could not download the template. Please try again." }) });
   };
   const template = () => {
     const url = URL.createObjectURL(new Blob([`\uFEFF${TEMPLATE}`], { type: "text/csv" }));
@@ -59,14 +79,16 @@ export default function ImportQuestions() {
       <div className={s.head}>
         <div>
           <h1>{tt("imp.title", "Import questions")}</h1>
-          <p>{tt("imp.sub", "Paste from a spreadsheet or a document, or choose a CSV file. Check first, then import.")}</p>
+          <p>{tt("imp.sub", "Fill in the Excel template, or let an AI assistant write the questions. Then check them and add them all at once.")}</p>
         </div>
         <div className={s.actions}>
+          <Button variant="soft" icon={FaFileDownload} onClick={excel}>{tt("imp.excel", "Excel template")}</Button>
           <Button variant="ghost" icon={FaFileDownload} onClick={template}>{tt("imp.template", "CSV template")}</Button>
-          <Button variant="ghost" to="/teacher-dashboard">{tt("imp.xlsx", "Use the .xlsx upload")}</Button>
         </div>
       </div>
-      {msg && <p role={msg.kind === "error" ? "alert" : "status"} className={`${s.notice} ${msg.kind === "error" ? s.noticeError : msg.kind === "warn" ? s.noticeWarn : s.noticeGood}`}>{msg.text} {msg.kind !== "error" && <Button size="sm" variant="ghost" onClick={() => navigate("/teacher/tests/bank")}>{tt("imp.toBank", "Open the bank")}</Button>}</p>}
+      {msg && <p role={msg.kind === "error" ? "alert" : "status"} className={`${s.notice} ${msg.kind === "error" ? s.noticeError : msg.kind === "warn" ? s.noticeWarn : s.noticeGood}`}>{msg.text} {msg.kind !== "error" && !msg.plain && <Button size="sm" variant="ghost" onClick={() => navigate("/teacher/tests/bank")}>{tt("imp.toBank", "Open the bank")}</Button>}</p>}
+
+      <GenerateText api={api} module={module} subject={subject} onLocked={setLocked} />
 
       <section className={s.card}>
         <div className={s.row}>
@@ -80,7 +102,7 @@ export default function ImportQuestions() {
               <option value="text">{tt("imp.text", "Plain text from a document")}</option>
             </select>
           </label>
-          <label className={s.field}><span>{tt("imp.file", "CSV file")}</span><input type="file" accept=".csv,.tsv,.txt,text/csv,text/plain" onChange={(e) => readFile(e.target.files?.[0])} /></label>
+          <label className={s.field}><span>{tt("imp.file", "Excel or CSV file")}</span><input type="file" accept=".xlsx,.csv,.tsv,.txt,text/csv,text/plain" onChange={(e) => { readFile(e.target.files?.[0]); e.target.value = ""; }} /></label>
         </div>
         <label className={s.field} style={{ marginTop: 12 }}>
           <span>{tt("imp.paste", "Questions")}</span>

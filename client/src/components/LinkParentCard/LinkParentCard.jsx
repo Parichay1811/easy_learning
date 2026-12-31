@@ -82,6 +82,7 @@ function Connect({ links }) {
         sentText={(email) => t("links.people.sent", { defaultValue: "Sent! When {{email}} says yes, you'll see them here.", email })} />
       <RequestInbox links={links} viewer="student" audience="kid" showIncoming={false}
         outgoingTitle={t("links.people.waiting", { defaultValue: "Waiting for an answer" })} maxOutgoing={4} />
+      <RequestInbox links={links} viewer="student" audience="kid" showIncoming={false} showOutgoing={false} showOthers />
     </div>
   );
 }

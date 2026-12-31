@@ -14,6 +14,7 @@ const { entitlementsFor } = require('../utils/entitlements')
 const { normaliseQuestion, pickContent, INTERACTIONS, GRADE_BANDS } = require('../utils/questionShape')
 const bank = require('../utils/questionBank')
 const { parseImport, toCsv } = require('../utils/questionCsv')
+const questionTemplate = require('../utils/questionTemplate')
 const { fileUrl, saveBufferToUploads } = require('../middleware/upload')
 
 const fail = (res, status, message, extra = {}) => res.status(status).json({ success: false, message, ...extra })
@@ -292,6 +293,36 @@ const importQuestions = async (req, res) => {
   } catch (err) { oops(res, err, 'bank.import') }
 }
 
+// GET /bank/template.xlsx : one spreadsheet for every question type (utils/questionTemplate.js)
+const template = async (req, res) => {
+  try {
+    const buf = await questionTemplate.workbook()
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    res.setHeader('Content-Disposition', 'attachment; filename="learnigo-questions-template.xlsx"')
+    res.send(Buffer.from(buf))
+  } catch (err) { oops(res, err, 'bank.template') }
+}
+
+// POST /bank/prompt { module, subject, topic, count, gradeBand, difficulty, types, language }
+// -> { prompt }: the text a teacher gives to any AI assistant; its answer goes into /bank/import.
+const prompt = (req, res) => {
+  const r = questionTemplate.buildPrompt(req.body || {})
+  if (r.error) return fail(res, 400, r.error)
+  res.json({ success: true, prompt: r.prompt })
+}
+
+// POST /bank/read-file (multipart: file .xlsx) -> { text, rows }: the sheet as CSV, for the same
+// Check and Import as pasted text. Nothing is saved.
+const readFile = async (req, res) => {
+  try {
+    if (!req.file) return fail(res, 400, 'Choose an .xlsx file')
+    const r = await questionTemplate.sheetToCsv(req.file.buffer).catch(() => null)
+    if (!r) return fail(res, 400, 'We could not read that file. Save it as an Excel workbook (.xlsx) and try again.')
+    if (!r.rows) return fail(res, 400, 'There are no questions in that file yet. Fill in the Questions sheet, one question per row.')
+    res.json({ success: true, ...r })
+  } catch (err) { oops(res, err, 'bank.readFile') }
+}
+
 // GET /bank/export.csv?scope=mine&module=&subject=
 const exportCsv = async (req, res) => {
   try {
@@ -421,6 +452,6 @@ const deleteCollection = async (req, res) => {
 }
 
 module.exports = {
-  meta, list, getOne, create, update, archive, duplicate, revisions, stats, statsMany, uploadImage, importQuestions, exportCsv,
+  meta, list, getOne, create, update, archive, duplicate, revisions, stats, statsMany, uploadImage, importQuestions, exportCsv, template, prompt, readFile,
   bulkUpdate, share, myShares, listCollections, createCollection, getCollection, updateCollection, deleteCollection, qualityStats,
 }

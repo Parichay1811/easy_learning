@@ -53,6 +53,12 @@ function Person({ role, id, onClose, go }) {
                 {P.links.groups.length > 0 && <div><h3 className={s.label}>{t("sa.p.groups", "Groups")}</h3><ul className={s.list}>{P.links.groups.map((g) => <li key={g.id} className={s.listItem}>{g.name}</li>)}</ul></div>}
               </div>
             )}
+            {P.links.requests?.length > 0 && (
+              <>
+                <h3 className={s.label}>{t("sa.p.requests", "Connection requests, last 30 days")}</h3>
+                <ul className={s.list}>{P.links.requests.map((r) => <li key={r.id} className={s.listItem}><span>{r.from.name || r.from.email} ({t(`sa.role.${r.from.role}`, ROLE_LABEL[r.from.role])}) → {r.to.name || r.to.email} ({t(`sa.role.${r.to.role}`, ROLE_LABEL[r.to.role])}){r.org ? ` · ${r.org.name}` : ""}</span><StatusPill status={r.status === "accepted" ? "active" : r.status === "pending" ? "pending" : "closed"} label={{ pending: t("sa.req.pending", "waiting"), accepted: t("sa.req.accepted", "accepted"), declined: t("sa.req.declined", "declined"), cancelled: t("sa.req.cancelled", "taken back"), expired: t("sa.req.expired", "ran out") }[r.status]} /></li>)}</ul>
+              </>
+            )}
             <div className={s.row}>
               {P.security.canViewAs && <Button size="sm" variant="soft" onClick={() => setDialog({ kind: "viewas" })}>{t("sa.p.viewAs", "View as")}</Button>}
               {["admin", "teacher", "parent", "student", "learner"].includes(role) && <Button size="sm" variant="ghost" onClick={() => act("revoke-sessions", t("sa.p.revoke", "Sign out everywhere"))}>{t("sa.p.revoke", "Sign out everywhere")}</Button>}

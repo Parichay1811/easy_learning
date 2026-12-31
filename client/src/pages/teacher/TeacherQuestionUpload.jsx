@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import { FaCloudUploadAlt, FaFileDownload, FaEye, FaFileExcel, FaListUl } from "react-icons/fa";
+import { FaCloudUploadAlt, FaFileDownload, FaEye, FaFileExcel, FaListUl, FaMagic } from "react-icons/fa";
 import { Button, DataTable, EmptyState, SubTabs, SubPanel, usePane } from "../../components/dashboard";
 import { MODULES, SUBJECTS, moduleLabel, subjectLabel } from "../../components/dashboard/constants";
 import QuestionBatchDetailModal from "../../components/Admin/QuestionBatchDetailModal";
@@ -106,6 +106,7 @@ export default function TeacherQuestionUpload({ get, post, postForm, token }) {
           <h1>{T("title", "Upload questions")}</h1>
           <p>{T("lede", "Add many questions at once from a spreadsheet. Your school admin checks them before students see them.")}</p>
         </div>
+        <Button variant="soft" icon={FaMagic} to="/teacher/tests/bank/import">{T("generate", "All question types, or generate with AI")}</Button>
       </div>
 
       <SubTabs label={T("tabs", "Upload questions")} value={pane} onChange={setPane} idBase="upl"

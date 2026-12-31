@@ -22,7 +22,8 @@ function EmailTab({ group, onDone }) {
   const mine = useMemo(() => {
     if (!links.data) return links;
     const outgoing = (links.data.outgoing || []).filter((r) => r.kind === "class" && r.group?.id === String(group._id));
-    return { ...links, data: { ...links.data, outgoing } };
+    const around = (links.data.around || []).filter((r) => r.group?.id === String(group._id));
+    return { ...links, data: { ...links.data, outgoing, around, answered: [] } };
   }, [links, group._id]);
   return (
     <div className={s.form}>
@@ -32,7 +33,7 @@ function EmailTab({ group, onDone }) {
         hint={t("teacher.email.hint", { defaultValue: "They get a request and join {{name}} when they tap Join. Nothing is shared before that.", name: group.name })}
         onSend={(email) => links.send({ to: "student", email, groupId: String(group._id) })}
         sentText={(email) => t("teacher.email.sent", { defaultValue: "Sent! {{email}} joins as soon as they tap Join.", email })} />
-      <RequestInbox links={mine} viewer="teacher" kinds={["class"]} groups={[{ id: String(group._id), name: group.name, emoji: group.emoji || "" }]}
+      <RequestInbox links={mine} viewer="teacher" kinds={["class", "enrol"]} showOthers groups={[{ id: String(group._id), name: group.name, emoji: group.emoji || "" }]}
         title={t("teacher.email.wantToJoin", { defaultValue: "Students who want to join" })}
         outgoingTitle={t("teacher.email.invited", { defaultValue: "Invited to this group" })}
         onAccepted={() => onDone?.()} />
