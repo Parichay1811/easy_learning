@@ -112,6 +112,7 @@ const join = handle(async (req, res) => {
     let p = await Parent.findOne({ orgId: batch.orgId, email: String(actor.email).toLowerCase() })
     if (!p) p = new Parent({ orgId: batch.orgId, email: actor.email, name: actor.name || String(actor.email).split('@')[0], studentIds: [], consentGiven: true })
     if (!p.studentIds.some((id) => idStr(id) === idStr(student._id))) p.studentIds.push(student._id)
+    p.status = 'active' // taken off the list before: back on it, or the school would not see them
     await p.save()
     await Student.updateOne({ _id: student._id }, { $addToSet: { parentIds: p._id } })
   }

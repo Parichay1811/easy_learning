@@ -364,6 +364,17 @@ async function deleteStudentCascade(studentId) {
     }
   }
 
+  // Their parents: off the school's record, and the link the school made ends (links the
+  // family made themselves stay). Before the student goes, because links are by their email.
+  const Parent = require('../models/admin/Parent')
+  const parents = await Parent.find({ orgId: student.orgId, studentIds: student._id }).lean()
+  if (parents.length) {
+    const Organization = require('../models/admin/Organization')
+    const { removeSchoolParent } = require('./schoolParents')
+    const org = (await Organization.findById(student.orgId).select('name').lean()) || { _id: student.orgId, name: 'The school' }
+    for (const p of parents) await removeSchoolParent(org, p, [student._id], { keepListed: p.status !== 'inactive' })
+  }
+
   await Batch.updateMany({ studentIds: studentId }, { $pull: { studentIds: studentId } })
   await Student.deleteOne({ _id: studentId })
 

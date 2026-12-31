@@ -56,12 +56,14 @@ const updateStudent = async (req, res) => {
 
     if (name !== undefined) student.name = name
     // SEC-002: a new address waits for the learner's yes, and the old link ends.
+    const oldEmail = student.email
     const ask = email !== undefined ? links.setRosterEmail(student, email) : ''
     if (age !== undefined) student.age = age === '' || age === null ? null : Number(age)
     if (grade !== undefined) student.grade = grade
     if (status !== undefined) student.status = status
 
     await student.save()
+    if (oldEmail && student.email !== oldEmail) await require('../services/schoolParents').endLinksToOldEmail({ _id: req.teacher.orgId }, student, oldEmail)
     if (ask) {
       const org = await require('../models/admin/Organization').findById(req.teacher.orgId).lean()
       const group = await Batch.findOne({ _id: { $in: student.batchIds }, tutorIds: req.teacher.id, status: 'active' }).select('name').lean()

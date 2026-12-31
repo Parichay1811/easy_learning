@@ -41,10 +41,10 @@ export function Health({ value, label }) {
   );
 }
 
-const STATUS_TONE = { linked: "pillGood", invited: "pillAttention", bounced: "pillAlert", not_invited: "", active: "pillGood", disabled: "pillAlert", pending: "pillAttention", approved: "pillGood", rejected: "pillAlert" };
+const STATUS_TONE = { linked: "pillGood", invited: "pillAttention", bounced: "pillAlert", not_invited: "", no_child: "pillAttention", active: "pillGood", disabled: "pillAlert", pending: "pillAttention", approved: "pillGood", rejected: "pillAlert" };
 export function StatusPill({ status, label }) {
   const { t } = useTranslation();
-  const words = { linked: "Linked", invited: "Invited", bounced: "Bounced", not_invited: "Not invited", active: "Active", disabled: "Disabled", pending: "Waiting", approved: "Approved", rejected: "Rejected" };
+  const words = { linked: "Linked", invited: "Invited", bounced: "Bounced", not_invited: "Not invited", no_child: "No child chosen", active: "Active", disabled: "Disabled", pending: "Waiting", approved: "Approved", rejected: "Rejected" };
   return <span className={`${s.pill} ${s[STATUS_TONE[status]] || ""}`}>{label || t(`school.status.${status}`, { defaultValue: words[status] || status })}</span>;
 }
 

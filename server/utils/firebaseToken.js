@@ -39,7 +39,7 @@ class AuthError extends Error {
   constructor(message, status = 401) { super(message); this.status = status }
 }
 
-// Returns { uid, email, name, photoURL } from a valid token, or throws AuthError.
+// Returns { uid, email, emailVerified, name, photoURL } from a valid token, or throws AuthError.
 async function verifyFirebaseIdToken(idToken) {
   if (!idToken || typeof idToken !== 'string') throw new AuthError('A sign-in token is required', 400)
   const decoded = jwt.decode(idToken, { complete: true })
@@ -60,7 +60,7 @@ async function verifyFirebaseIdToken(idToken) {
   }
   if (!claims.sub || !claims.email) throw new AuthError('Invalid sign-in token')
   if (claims.email_verified === false) throw new AuthError('Please verify your email address first.', 403)
-  return { uid: claims.sub, email: String(claims.email).toLowerCase(), name: claims.name || '', photoURL: claims.picture || '' }
+  return { uid: claims.sub, email: String(claims.email).toLowerCase(), emailVerified: claims.email_verified === true, name: claims.name || '', photoURL: claims.picture || '' }
 }
 
 // Express helper: reads req.body.idToken and answers 4xx itself on failure.

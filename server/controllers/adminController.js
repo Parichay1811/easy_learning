@@ -647,7 +647,7 @@ const createStudent = async (req, res) => {
     if (!parentEmail) return res.status(201).json({ success: true, student })
     const parent = await linkParentRecord(org, { name: parentName, email: parentEmail }, [student._id])
     const connection = await require('../services/schoolParents').connectSchoolParent(org, parent)
-    res.status(201).json({ success: true, student, parent, connection: connection.status })
+    res.status(201).json({ success: true, student, parent, connection: connection.status, emailed: connection.emailed })
   } catch (err) {
     console.error('createStudent error:', err)
     res.status(500).json({ success: false, message: 'Internal server error' })
@@ -671,11 +671,13 @@ const updateStudent = async (req, res) => {
     if (!student) return res.status(404).json({ success: false, message: 'Student not found' })
     if (name !== undefined) student.name = name
     // SEC-002: a new address waits for the learner's yes, and the old link ends.
+    const oldEmail = student.email
     const ask = email !== undefined ? links.setRosterEmail(student, email) : ''
     if (age !== undefined) student.age = age === '' || age === null ? null : Number(age)
     if (grade !== undefined) student.grade = grade
     if (status !== undefined) student.status = status
     await student.save()
+    if (oldEmail && student.email !== oldEmail) await require('../services/schoolParents').endLinksToOldEmail(org, student, oldEmail)
     if (ask) await links.askLearnerToJoin({ org, email: ask, from: { role: 'admin', ...req.admin }, name: student.name })
     res.json({ success: true, student })
   } catch (err) {
@@ -718,7 +720,8 @@ const getStudentPerformance = async (req, res) => {
 
 // Each parent with their children's names and where the connection stands for the school:
 // 'linked' (they follow at least one of these children on Learnigo), 'invited' (an invitation
-// went out; it turns into a link when they sign in with that email), 'bounced' or 'not_invited'.
+// went out; it turns into a link when they sign in with that email), 'bounced', 'not_invited', or
+// 'no_child' (listed, but no child chosen yet, so there is nothing to connect).
 const getParents = async (req, res) => {
   try {
     const org = await Organization.findOne({ adminUid: req.admin.uid })
@@ -732,6 +735,7 @@ const getParents = async (req, res) => {
     ])
     const sent = new Map(invites.map((i) => [String(i.parentId), i.status]))
     const status = (p) => {
+      if (!(p.studentIds || []).some(Boolean)) return 'no_child'
       if ((p.studentIds || []).some((st) => st && stateOf(p, st) === 'linked')) return 'linked'
       const mail = sent.get(String(p._id))
       return mail === 'linked' ? 'invited' : mail || 'not_invited' // that link has ended since
@@ -754,7 +758,7 @@ async function ownStudentIds(orgId, ids) {
 
 // Add a parent, or link a parent the school already has to more children ({ studentIds }).
 // A parent who already uses Learnigo is linked at once and notified; anyone else is emailed an
-// invitation (services/schoolParents.js). `connection` says which: linked | invited | skipped.
+// invitation (services/schoolParents.js). `connection` says which: linked | invited | no_child | …
 const createParent = async (req, res) => {
   try {
     const org = await Organization.findOne({ adminUid: req.admin.uid })
@@ -764,12 +768,13 @@ const createParent = async (req, res) => {
     const studentIds = await ownStudentIds(org._id, req.body.studentIds)
 
     const dup = await Parent.findOne({ orgId: org._id, email: email.toLowerCase() })
-    if (dup && !studentIds.length) return res.status(409).json({ success: false, message: 'A parent with this email already exists. Choose their child to link them.' })
+    // (A parent taken off the list before is not "already there": adding them brings them back.)
+    if (dup && dup.status !== 'inactive' && !studentIds.length) return res.status(409).json({ success: false, message: 'A parent with this email already exists. Choose their child to link them.' })
 
     const parent = await linkParentRecord(org, { name, email, phone }, studentIds)
     const { connectSchoolParent } = require('../services/schoolParents')
     const connection = await connectSchoolParent(org, parent)
-    res.status(dup ? 200 : 201).json({ success: true, parent, linkedExisting: Boolean(dup), connection: connection.status })
+    res.status(dup ? 200 : 201).json({ success: true, parent, linkedExisting: Boolean(dup), connection: connection.status, emailed: connection.emailed })
   } catch (err) {
     console.error('createParent error:', err)
     res.status(500).json({ success: false, message: 'Internal server error' })

@@ -2,22 +2,15 @@ const jwt = require('jsonwebtoken')
 const { identityFromRequest } = require('../utils/firebaseToken')
 const ParentAccount = require('../models/ParentAccount')
 const { linkSchoolChildren } = require('../utils/parentLinks')
+const { signInAccount, OTHER_ACCOUNT } = require('../utils/signInAccount')
 
 const googleSignIn = async (req, res) => {
   try {
     // Identity comes from the verified Firebase token, never from the request body.
     const identity = await identityFromRequest(req, res)
     if (!identity) return
-    const { uid, email, name, photoURL } = identity
-
-    let parent = await ParentAccount.findOne({ uid })
-    if (!parent) {
-      parent = await ParentAccount.create({ uid, email, name: name || '', photoURL: photoURL || '' })
-    } else {
-      parent.name = name || parent.name
-      parent.photoURL = photoURL || parent.photoURL
-      await parent.save()
-    }
+    const parent = await signInAccount(ParentAccount, identity)
+    if (!parent) return res.status(403).json(OTHER_ACCOUNT)
 
     // The school's invite is the verification (ADM-022): link the children every
     // school listed for this verified email. Never blocks sign-in.

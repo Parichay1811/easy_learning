@@ -256,8 +256,10 @@ async function applyStudents(org, plan, { treeEnabled, by }) {
         student = await Student.findOne({ _id: r.matchId, orgId: org._id })
         if (student) {
           Object.assign(student, set)
+          const oldEmail = student.email
           if (v.email) ask = links.setRosterEmail(student, v.email)
           await student.save()
+          if (oldEmail && student.email !== oldEmail) await require('../services/schoolParents').endLinksToOldEmail(org, student, oldEmail)
           res.updated++
         }
       }

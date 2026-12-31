@@ -619,7 +619,12 @@ const AdminDashboard = () => {
   // What happened to the parent after a save (services/schoolParents.js on the server).
   const connectionNote = (data, email, names) => ({
     linked: T("parents.linkedNow", "{{email}} already uses Learnigo: they can follow {{names}} now, and they got a notification.", { email, names }),
-    invited: T("parents.invitedNow", "We emailed an invitation to {{email}}. When they sign in with that email they are connected to {{names}}.", { email, names }),
+    // Only say "we emailed" when the email really left (the server may have no mail set up).
+    invited: data.emailed
+      ? T("parents.invitedNow", "We emailed an invitation to {{email}}. When they sign in with that email they are connected to {{names}}.", { email, names })
+      : T("parents.addedTell", "Saved. Ask {{email}} to sign in at {{url}} with that email: they are connected to {{names}} straight away.", { email, names, url: `${window.location.origin}/parent-login` }),
+    no_child: T("parents.noChildYet", "Saved, but not connected yet: no child is chosen. Use “Choose their child” next to {{email}} to connect them.", { email }),
+    skipped: T("parents.badEmail", "Saved, but we could not invite {{email}}. Check the address.", { email }),
     needs_child_email: T("parents.needsChildEmail", "Saved. Add {{names}}'s email (Students, Edit) so the parent can follow their learning.", { names }),
     ended: T("parents.linkEnded", "Saved. The family stopped this link before, so it stays off until they connect again."),
     waiting_for_learner: T("parents.waitingForLearner", "Saved. {{email}} is connected to {{names}} once {{names}} accepts your invitation to join.", { email, names }),
@@ -638,9 +643,11 @@ const AdminDashboard = () => {
     ],
     onDone: (data, form) => (data.connection ? connectionNote(data, form.parentEmail, data.student?.name || form.name) : ""),
   });
-  const addParent = () => openModal({
-    title: T("parents.add", "Add a parent"),
+  // `row`: a parent on the list, to choose (more of) their children.
+  const addParent = (row) => openModal({
+    title: row?.email ? T("parents.chooseChild", "Choose their child") : T("parents.add", "Add a parent"),
     endpoint: "/parents",
+    initial: row?.email ? { name: row.name, email: row.email, phone: row.phone || "" } : undefined,
     fields: [
       { key: "name", label: "Full Name", required: true, minLength: 2, maxLength: 100 },
       { key: "email", label: "Email", type: "email", required: true },
@@ -649,7 +656,7 @@ const AdminDashboard = () => {
         key: "studentIds", label: T("parents.children", "Their children"), type: "checks",
         hint: T("parents.childrenHint", "Already added this parent? Use the same email and choose another child to link them."),
         placeholder: T("parents.childrenFilter", "Find a student…"), empty: T("parents.noStudents", "Add your students first."),
-        options: students.map((st) => ({ value: st._id, label: st.grade ? `${st.name} · ${st.grade}` : st.name })),
+        options: students.filter((st) => !(row?.studentIds || []).some((x) => x?._id === st._id)).map((st) => ({ value: st._id, label: st.grade ? `${st.name} · ${st.grade}` : st.name })),
       },
     ],
     onDone: (data, form) => connectionNote(data, form.email, nameOf(form.studentIds)),
@@ -935,7 +942,7 @@ const AdminDashboard = () => {
       {section === "parents" && (
         <div className={styles.section}>
           <PanelHead as="h1" title={T("parents.title", "Parents")} text={T("parents.text", "Parents and guardians who follow their child's learning.")}
-            actions={<Button icon={MdAdd} aria-haspopup="dialog" onClick={addParent}>{T("parents.add", "Add a parent")}</Button>} />
+            actions={<Button icon={MdAdd} aria-haspopup="dialog" onClick={() => addParent()}>{T("parents.add", "Add a parent")}</Button>} />
           {notice && <p className={styles.notice} role="status">{notice}</p>}
           <Table
             caption={T("parents.title", "Parents")}
@@ -945,12 +952,25 @@ const AdminDashboard = () => {
               { key: "phone", label: "Phone" },
               { key: "studentIds", label: "Children", render: (r) => (r.studentIds || []).map((x) => x?.name).filter(Boolean).join(", ") || "—" },
               { key: "linkStatus", label: T("parents.status", "On Learnigo"), render: (r) => ({
-                linked: T("parents.st.linked", "Connected"), invited: T("parents.st.invited", "Invited"), bounced: T("parents.st.bounced", "Email bounced"),
+                linked: T("parents.st.linked", "Connected"), invited: T("parents.st.invited", "Invited"), bounced: T("parents.st.bounced", "Email bounced"), no_child: T("parents.st.noChild", "No child chosen"),
               }[r.linkStatus] || T("parents.st.none", "Not connected")) },
               { key: "consentGiven", label: "Consent", render: (r) => (r.consentGiven ? "Yes" : "No") },
             ]}
             rows={parents}
-            empty={<EmptyState compact title={T("parents.emptyTitle", "No parents linked yet")} text={T("parents.emptyText", "Add a parent with their email; signing in with that address links them.")} actionLabel={T("parents.add", "Add a parent")} onAction={addParent} />}
+            actions={[
+              { icon: <MdEdit />, title: T("parents.chooseChild", "Choose their child"), onClick: addParent },
+              {
+                icon: <MdDelete />, title: T("parents.remove", "Remove"), variant: "delete",
+                onClick: async (row) => {
+                  if (!confirm(T("parents.removeAsk", "Take {{name}} off your school's list? They stop seeing their children's learning through your school.", { name: row.name }))) return;
+                  const d = await del(`/people/parents/${row._id}`);
+                  setNotice(d.success ? "" : d.message || "Something went wrong");
+                  loadStats();
+                  loadSection("parents");
+                },
+              },
+            ]}
+            empty={<EmptyState compact title={T("parents.emptyTitle", "No parents linked yet")} text={T("parents.emptyText", "Add a parent with their email; signing in with that address links them.")} actionLabel={T("parents.add", "Add a parent")} onAction={() => addParent()} />}
           />
         </div>
       )}

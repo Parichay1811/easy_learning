@@ -521,7 +521,7 @@ async function inviteRows(req) {
       // Staff limited to some units see (and can remove) this parent only for the children there.
       const mine = (p.studentIds || []).map(String).filter((id) => !scoped || scoped.has(id)).map((id) => students.get(id)).filter(Boolean)
       const kids = mine.map((s) => ({ studentId: String(s._id), name: s.name, state: stateOf(p, s) }))
-      return { parentId: String(p._id), name: p.name, email: p.email, children: kids.map((k) => k.name), kids, status: parentStatus(kids.map((k) => k.state), inv?.status), sends: inv?.sends || 0, lastSentAt: inv?.lastSentAt || null, linkedAt: inv?.linkedAt || null }
+      return { parentId: String(p._id), name: p.name, email: p.email, children: kids.map((k) => k.name), kids, status: (p.studentIds || []).length ? parentStatus(kids.map((k) => k.state), inv?.status) : 'no_child', sends: inv?.sends || 0, lastSentAt: inv?.lastSentAt || null, linkedAt: inv?.linkedAt || null }
     })
 }
 
@@ -584,7 +584,7 @@ const addParent = h(async (req, res) => {
   const parent = await linkParentRecord(req.org, { name, email }, [student._id])
   const connection = await connectSchoolParent(req.org, parent)
   await audit(req, 'parents.add', { targetType: 'parent', targetId: parent._id, orgId: req.org._id, meta: { connection: connection.status } })
-  res.status(201).json({ success: true, parentId: String(parent._id), child: student.name, connection: connection.status })
+  res.status(201).json({ success: true, parentId: String(parent._id), child: student.name, connection: connection.status, emailed: connection.emailed })
 })
 
 // Take a parent off the school's list: DELETE /people/parents/:parentId (every child the

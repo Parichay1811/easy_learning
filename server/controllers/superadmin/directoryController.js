@@ -29,6 +29,7 @@ const platformGuard = require('../../middleware/platformGuard')
 const { audit } = require('../../utils/audit')
 const { sendMail } = require('../../utils/mailer')
 const { clear } = require('../../utils/ttlCache')
+const { linkStates } = require('../../utils/parentLinks')
 const { h, fail, needId, paging, rx, sendCsv, by } = require('./util')
 
 // ── SUP-010 directory ────────────────────────────────────────────────────────
@@ -67,7 +68,7 @@ const detail = h(async (req) => {
     orgId ? Batch.find({ orgId }).select('name status studentIds tutorIds directTutorIds unitId').lean() : [],
     orgId ? Student.countDocuments({ orgId, status: 'active' }) : 0,
     orgId ? Tutor.countDocuments({ orgId }) : 0,
-    orgId ? Parent.countDocuments({ orgId }) : 0,
+    orgId ? Parent.countDocuments({ orgId, status: { $ne: 'inactive' } }) : 0, // as the school's own list
     orgId ? Subscription.findOne({ ownerType: 'org', ownerId: String(orgId) }).lean() : null,
     ContactMessage.find({ email: String(sa.adminEmail || '').toLowerCase() }).sort({ createdAt: -1 }).limit(10).select('subject status createdAt').lean(),
     ChatMessage.countDocuments({ adminUid: sa.adminUid }),
@@ -223,6 +224,8 @@ const ROLE_MODELS = {
   learner: { model: User, fields: 'name email createdAt' },
 }
 
+const ORG_ROLES = ['admin', 'teacher', 'student', 'org_parent'] // the ones that belong to an organisation
+
 async function orgNames(ids) {
   const list = [...new Set(ids.filter(Boolean).map(String))]
   if (!list.length) return new Map()
@@ -230,24 +233,71 @@ async function orgNames(ids) {
   return new Map(sas.map((s) => [s.adminOrgId, { name: s.name, saOrgId: String(s._id) }]))
 }
 
+// Who each person on a page is connected to: a school parent's children (and whether the parent
+// follows them yet), a parent account's children, a learner's parents.
+// -> Map "role:id" -> [{ name, state }]
+async function connectionsOf(found) {
+  const of = (role) => found.filter((x) => x.role === role).map((x) => x.doc)
+  const out = new Map()
+  const add = (role, id, link) => { const k = `${role}:${id}`; out.set(k, [...(out.get(k) || []), link]) }
+  const [orgParents, accounts, students, learners] = [of('org_parent'), of('parent'), of('student'), of('learner')]
+  const lower = (v) => String(v || '').toLowerCase()
+
+  if (orgParents.length) {
+    const kids = await Student.find({ _id: { $in: orgParents.flatMap((p) => p.studentIds || []) } }).select('name email pendingEmail').lean()
+    const byId = new Map(kids.map((k) => [String(k._id), k]))
+    const stateOf = await linkStates(orgParents, kids)
+    for (const p of orgParents) for (const id of p.studentIds || []) { const k = byId.get(String(id)); if (k) add('org_parent', p._id, { name: k.name, state: stateOf(p, k) }) }
+  }
+  if (accounts.length) {
+    for (const c of await Child.find({ parentId: { $in: accounts.map((a) => a._id) } }).select('parentId name linkStatus').lean()) add('parent', c.parentId, { name: c.name, state: c.linkStatus === 'verified' ? 'linked' : c.linkStatus || 'pending' })
+  }
+  const emails = [...students, ...learners].map((x) => lower(x.email)).filter(Boolean)
+  const rows = emails.length ? await Child.find({ email: { $in: emails } }).select('email parentId linkStatus').lean() : []
+  const names = new Map((rows.length ? await ParentAccount.find({ _id: { $in: rows.map((c) => c.parentId) } }).select('name email').lean() : []).map((p) => [String(p._id), p]))
+  const listed = students.length ? await Parent.find({ studentIds: { $in: students.map((s) => s._id) }, status: { $ne: 'inactive' } }).select('name email studentIds').lean() : []
+  for (const [role, docs] of [['student', students], ['learner', learners]]) for (const d of docs) {
+    const known = new Set()
+    for (const c of rows.filter((c) => c.email === lower(d.email))) {
+      const p = names.get(String(c.parentId))
+      if (!p) continue
+      known.add(lower(p.email))
+      add(role, d._id, { name: p.name || p.email, state: c.linkStatus === 'verified' ? 'linked' : c.linkStatus || 'pending' })
+    }
+    if (role === 'student') for (const p of listed) if (!known.has(lower(p.email)) && p.studentIds.some((id) => String(id) === String(d._id))) add(role, d._id, { name: p.name || p.email, state: 'none' })
+  }
+  return out
+}
+
+// ?q= searches by name, email or id; without it, everyone, newest first, page by page. ?role=
+// and ?org= (the console's organisation id) narrow it down.
 const people = h(async (req) => {
   const q = String(req.query.q || '').trim()
-  const roles = req.query.role ? [req.query.role] : Object.keys(ROLE_MODELS)
-  if (q.length < 2) throw fail(400, 'Type at least 2 characters.')
-  const r = rx(q)
+  const { limit, page, skip } = paging(req.query, { def: 25, max: 100 })
+  let roles = (req.query.role ? [req.query.role] : Object.keys(ROLE_MODELS)).filter((x) => ROLE_MODELS[x])
+  if (q.length === 1) throw fail(400, 'Type at least 2 characters.')
+  const scope = {}
+  if (req.query.org) {
+    scope.orgId = (await saOrgOr404(req.query.org)).adminOrgId || null
+    roles = roles.filter((x) => ORG_ROLES.includes(x))
+  }
+  const r = q && rx(q)
   const idMatch = /^[a-f0-9]{24}$/i.test(q)
-  const results = await Promise.all(roles.filter((x) => ROLE_MODELS[x]).map(async (role) => {
+  const filter = { ...scope, ...(!q ? {} : idMatch ? { _id: q } : { $or: [{ name: r }, { email: r }] }) }
+  const results = await Promise.all(roles.map(async (role) => {
     const { model, fields } = ROLE_MODELS[role]
-    const filter = idMatch ? { _id: q } : { $or: [{ name: r }, { email: r }] }
-    const docs = await model.find(filter).select(fields).limit(25).lean()
-    return docs.map((d) => ({ role, id: String(d._id), name: d.name, email: d.email, orgId: d.orgId ? String(d.orgId) : null, status: d.status || d.authStatus || 'active', plan: d.plan, createdAt: d.createdAt }))
+    const [docs, n] = await Promise.all([model.find(filter).select(fields).sort({ createdAt: -1, _id: -1 }).limit(skip + limit).lean(), model.countDocuments(filter)])
+    return { n, found: docs.map((doc) => ({ role, doc })) }
   }))
-  const rows = results.flat()
+  const found = results.flatMap((x) => x.found).sort((a, b) => new Date(b.doc.createdAt || 0) - new Date(a.doc.createdAt || 0)).slice(skip, skip + limit)
+  const total = results.reduce((sum, x) => sum + x.n, 0)
+  const links = await connectionsOf(found)
+  const rows = found.map(({ role, doc: d }) => ({ role, id: String(d._id), name: d.name, email: d.email, orgId: d.orgId ? String(d.orgId) : null, status: d.status || d.authStatus || 'active', plan: d.plan, createdAt: d.createdAt, links: links.get(`${role}:${d._id}`) || [] }))
   const orgs = await orgNames(rows.map((x) => x.orgId))
   const emails = rows.map((x) => x.email).filter(Boolean)
   const lastLearn = new Map((await LearnerDay.aggregate([{ $match: { email: { $in: emails } } }, { $group: { _id: '$email', last: { $max: '$date' } } }])).map((x) => [x._id, x.last]))
   const lastSeen = new Map((await ActorDay.aggregate([{ $match: { id: { $in: rows.map((x) => x.id) } } }, { $group: { _id: '$id', last: { $max: '$date' } } }])).map((x) => [x._id, x.last]))
-  return { rows: rows.map((x) => ({ ...x, org: x.orgId ? orgs.get(x.orgId) || null : null, lastActive: [lastLearn.get(x.email), lastSeen.get(x.id)].filter(Boolean).sort().pop() || null })) }
+  return { total, page, limit, rows: rows.map((x) => ({ ...x, org: x.orgId ? orgs.get(x.orgId) || null : null, lastActive: [lastLearn.get(x.email), lastSeen.get(x.id)].filter(Boolean).sort().pop() || null })) }
 })
 
 const ROLE_FOR_REVOKE = { admin: 'admin', teacher: 'teacher', parent: 'parent', student: 'student', learner: 'student' }
@@ -264,13 +314,17 @@ const person = h(async (req) => {
   const [guardians, children, schoolParents, groups, lastLearn, activeDays, revocation, auditEvents] = await Promise.all([
     email && ['student', 'learner'].includes(role) ? Child.find({ email }).select('parentId linkStatus verifiedBy verifiedAt name').lean() : [],
     role === 'parent' ? Child.find({ parentId: doc._id }).select('name email linkStatus verifiedBy').lean() : [],
-    role === 'student' ? Parent.find({ studentIds: doc._id }).select('name email').lean() : [],
+    role === 'student' ? Parent.find({ studentIds: doc._id, status: { $ne: 'inactive' } }).select('name email').lean() : [],
     role === 'student' && doc.batchIds?.length ? Batch.find({ _id: { $in: doc.batchIds } }).select('name').lean() : role === 'teacher' && doc.batchIds?.length ? Batch.find({ _id: { $in: doc.batchIds } }).select('name').lean() : [],
     email ? LearnerDay.findOne({ email }).sort({ date: -1 }).select('date').lean() : null,
     ActorDay.find({ id: String(doc._id) }).sort({ date: -1 }).limit(1).lean(),
     SessionRevocation.findOne({ role: ROLE_FOR_REVOKE[role] || role, id: String(doc._id) }).lean(),
     AuditEvent.find({ $or: [{ targetId: String(doc._id) }, ...(email ? [{ targetId: email }] : [])] }).sort({ at: -1 }).limit(20).lean(),
   ])
+  // A school parent's children, with where each link stands.
+  const listed = role === 'org_parent' && doc.studentIds?.length ? await Student.find({ _id: { $in: doc.studentIds } }).select('name email pendingEmail').lean() : []
+  const stateOf = listed.length ? await linkStates([doc], listed) : null
+  for (const k of listed) children.push({ _id: k._id, name: k.name, email: k.email || k.pendingEmail || '', linkStatus: stateOf(doc, k) === 'linked' ? 'verified' : stateOf(doc, k) })
   const guardianAccounts = guardians.length ? await ParentAccount.find({ _id: { $in: guardians.map((g) => g.parentId) } }).select('name email').lean() : []
   await audit(req, 'people.view', { targetType: role, targetId: String(doc._id), orgId: doc.orgId ? String(doc.orgId) : '', reason: String(req.query.reason || ''), meta: { email } })
   const { passwordHash, ...safe } = doc
