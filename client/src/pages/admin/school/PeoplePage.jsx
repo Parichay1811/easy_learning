@@ -300,10 +300,11 @@ function StudentsTab({ links, inviting, onCloseInvite }) {
 }
 
 // Add one parent by email (the import is for many at once).
-function AddParentDialog({ onClose, onDone }) {
+// `parent`: one already on the list, to choose a child for.
+function AddParentDialog({ parent, onClose, onDone }) {
   const { t } = useTranslation();
   const students = useLoad("/people/students");
-  const [form, setForm] = useState({ name: "", email: "", studentId: "" });
+  const [form, setForm] = useState({ name: parent?.name || "", email: parent?.email || "", studentId: "" });
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -329,7 +330,7 @@ function AddParentDialog({ onClose, onDone }) {
   };
   const rows = [...(students.data?.students || [])].sort((a, b) => a.name.localeCompare(b.name));
   return (
-    <Dialog title={t("school.invites.addTitle", { defaultValue: "Add a parent" })} onClose={onClose}>
+    <Dialog title={parent ? t("school.invites.chooseChild", { defaultValue: "Choose their child" }) : t("school.invites.addTitle", { defaultValue: "Add a parent" })} onClose={onClose}>
       <form onSubmit={go}>
         <Field id="ap-child" label={t("school.invites.addChild", { defaultValue: "Child" })}>
           <select id="ap-child" className={s.select} value={form.studentId} onChange={set("studentId")} required>
@@ -337,6 +338,7 @@ function AddParentDialog({ onClose, onDone }) {
             {rows.map((r) => <option key={r._id} value={r._id}>{r.name}{r.unit || r.grade ? ` (${r.unit || r.grade})` : ""}</option>)}
           </select>
         </Field>
+        {students.data && !rows.length && <p className={`${s.small} ${s.muted}`}>{t("school.invites.noStudents", { defaultValue: "Add your students first: a parent is connected through their child." })}</p>}
         <div style={{ height: 12 }} />
         <Field id="ap-email" label={t("school.invites.addEmail", { defaultValue: "Parent's email" })}>
           <input id="ap-email" type="email" className={s.input} value={form.email} onChange={set("email")} required maxLength={200} autoComplete="off" />
@@ -380,6 +382,7 @@ function ParentsTab({ invites }) {
   const { list, result, setResult, send, counts: c } = invites;
   const fit = useFitHeight();
   const [removing, setRemoving] = useState(null);
+  const [choosing, setChoosing] = useState(null);
   // What is still missing for one child, next to the child's name.
   const why = {
     waiting_for_learner: t("school.invites.kidWaiting", { defaultValue: "still has to accept your school" }),
@@ -401,7 +404,8 @@ function ParentsTab({ invites }) {
     { key: "lastSentAt", label: t("school.invites.last", { defaultValue: "Last sent" }), render: (r) => (r.lastSentAt ? fmtDate(r.lastSentAt.slice(0, 10)) : "—") },
     { key: "act", label: t("school.people.actions", { defaultValue: "Actions" }), render: (r) => (
       <span className={s.row}>
-        {r.status !== "linked" && <Button size="sm" variant="ghost" onClick={() => send({ parentIds: [r.parentId] })}>{r.sends ? t("school.invites.resend", { defaultValue: "Resend" }) : t("school.invites.send", { defaultValue: "Invite" })}</Button>}
+        {r.status === "no_child" && <Button size="sm" variant="ghost" icon={FaUserPlus} onClick={() => setChoosing(r)}>{t("school.invites.chooseChild", { defaultValue: "Choose their child" })}</Button>}
+        {r.status !== "linked" && r.status !== "no_child" && <Button size="sm" variant="ghost" onClick={() => send({ parentIds: [r.parentId] })}>{r.sends ? t("school.invites.resend", { defaultValue: "Resend" }) : t("school.invites.send", { defaultValue: "Invite" })}</Button>}
         <Button size="sm" variant="ghost" icon={FaUserMinus} aria-label={t("school.removeParent.x", { defaultValue: "Remove {{name}}", name: r.name || r.email })} onClick={() => setRemoving(r)}>{t("school.removeParent.go", { defaultValue: "Remove" })}</Button>
       </span>
     ) },
@@ -418,6 +422,7 @@ function ParentsTab({ invites }) {
         <StatusPill status="invited" label={t("school.invites.invitedN", { defaultValue: "{{n}} invited", n: c.invited || 0 })} />
         <StatusPill status="bounced" label={t("school.invites.bouncedN", { defaultValue: "{{n}} bounced", n: c.bounced || 0 })} />
         <StatusPill status="not_invited" label={t("school.invites.notN", { defaultValue: "{{n}} not invited", n: c.not_invited || 0 })} />
+        {c.no_child > 0 && <StatusPill status="no_child" label={t("school.invites.noChildN", { defaultValue: "{{n}} without a child", n: c.no_child })} />}
       </div>
       <Result result={result} />
       <div ref={fit} className={s.listFit}>
@@ -425,6 +430,7 @@ function ParentsTab({ invites }) {
           <DataTable className={`${s.rows} ${s.rowsAct}`} caption={t("school.invites.caption", { defaultValue: "Parents and their invitation status" })} columns={columns} rows={list.data.parents} getRowKey={(r) => r.parentId} defaultSort={{ key: "status", dir: "desc" }} />
         ) : <EmptyState title={t("school.invites.empty", { defaultValue: "No parents yet" })} text={t("school.invites.emptyText", { defaultValue: "Tap “Add a parent”, or add parent emails in your student import." })} />}
       </div>
+      {choosing && <AddParentDialog parent={choosing} onClose={() => setChoosing(null)} onDone={list.reload} />}
       {removing && (
         <RemoveParentDialog choose={t("school.removeParent.whichChild", { defaultValue: "For which child?" })} options={optionsOf(removing)} onClose={() => setRemoving(null)}
           onDone={(text) => { setResult({ ok: true, text }); list.reload(); }} />

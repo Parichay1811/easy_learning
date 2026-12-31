@@ -2,26 +2,20 @@ const jwt = require('jsonwebtoken')
 const { identityFromRequest } = require('../utils/firebaseToken')
 const OrgAdmin = require('../models/admin/OrgAdmin')
 const { staffForSignIn } = require('../utils/staffSignIn')
+const { signInAccount, OTHER_ACCOUNT } = require('../utils/signInAccount')
 
 const googleSignIn = async (req, res) => {
   try {
     // Identity comes from the verified Firebase token, never from the request body.
     const identity = await identityFromRequest(req, res)
     if (!identity) return
-    const { uid, email, name, photoURL } = identity
-
-    let admin = await OrgAdmin.findOne({ uid })
-    if (!admin) {
-      admin = await OrgAdmin.create({ uid, email, name: name || '', photoURL: photoURL || '' })
-    } else {
-      admin.name = name || admin.name
-      admin.photoURL = photoURL || admin.photoURL
-      await admin.save()
-    }
+    const { email, name } = identity
+    const admin = await signInAccount(OrgAdmin, identity)
+    if (!admin) return res.status(403).json(OTHER_ACCOUNT)
 
     // Staff roles (ADM-023): somebody who doesn't run a school of their own but was
     // added as staff by a school (matched by this verified email) works in that school.
-    const staff = await staffForSignIn({ uid, email, name })
+    const staff = await staffForSignIn({ uid: admin.uid, email, name })
     if (staff) {
       const token = jwt.sign(
         { id: admin._id, uid: admin.uid, email: admin.email, name: admin.name, orgId: staff.orgId, staffId: staff._id, staffRole: staff.role, role: 'org_staff' },

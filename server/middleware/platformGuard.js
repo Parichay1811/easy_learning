@@ -7,14 +7,14 @@
 //      view-as session is refused too.
 //   2. Revoked sessions (SUP-012 / FND-074): tokens of an account issued
 //      before its SessionRevocation are refused (401 SESSION_REVOKED).
-//   3. Suspended organisations (SUP-014 / SUP-062): their admins and teachers
+//   3. Suspended organisations (SUP-014 / SUP-062): their admins, staff and teachers
 //      get 403 ORG_SUSPENDED, except a few reads to show the notice.
 //   4. Activity: the first request of each account each day is recorded in
 //      ActorDay (DAU/WAU/MAU by role, last admin login). View-as never counts.
 const jwt = require('jsonwebtoken')
 
-const SECRET_FOR = { parent: 'PARENT_JWT_SECRET', org_admin: 'ADMIN_JWT_SECRET', teacher: 'TEACHER_JWT_SECRET', superadmin: 'SUPERADMIN_JWT_SECRET' }
-const ROLE_FOR = { parent: 'parent', org_admin: 'admin', teacher: 'teacher', superadmin: 'superadmin' }
+const SECRET_FOR = { parent: 'PARENT_JWT_SECRET', org_admin: 'ADMIN_JWT_SECRET', org_staff: 'ADMIN_JWT_SECRET', teacher: 'TEACHER_JWT_SECRET', superadmin: 'SUPERADMIN_JWT_SECRET' }
+const ROLE_FOR = { parent: 'parent', org_admin: 'admin', org_staff: 'staff', teacher: 'teacher', superadmin: 'superadmin' }
 const SAFE = new Set(['GET', 'HEAD', 'OPTIONS'])
 // GETs that write (mark-as-read) are closed to view-as as well.
 // GETs that change something (marking messages read) or show private messages: refused while viewing as someone.
@@ -34,14 +34,15 @@ const models = {
 }
 
 // ── caches (one process; refreshed every 30 s and at once on local changes) ──
-const state = { revocations: new Map(), suspended: new Set(), loadedAt: 0, loading: null }
+const state = { revocations: new Map(), suspended: new Set(), suspendedOwners: new Set(), loadedAt: 0, loading: null }
 async function load() {
   const [revs, orgs] = await Promise.all([
     models.SessionRevocation().find().select('role id before').lean(),
-    models.SAOrg().find({ suspendedAt: { $ne: null } }).select('adminOrgId').lean(),
+    models.SAOrg().find({ suspendedAt: { $ne: null } }).select('adminOrgId adminUid').lean(),
   ])
   state.revocations = new Map(revs.map((r) => [`${r.role}:${r.id}`, new Date(r.before).getTime()]))
   state.suspended = new Set(orgs.map((o) => String(o.adminOrgId)).filter(Boolean))
+  state.suspendedOwners = new Set(orgs.map((o) => o.adminUid).filter(Boolean))
   state.loadedAt = Date.now()
 }
 async function fresh() {
@@ -117,13 +118,18 @@ async function platformGuard(req, res, next) {
     }
     await fresh()
     // Learners are keyed by email (they have several ways to sign in).
-    const before = state.revocations.get(`${who.role}:${who.role === 'student' ? String(p.email || '').toLowerCase() : who.id}`)
+    // School staff sign in with an admin account, so "sign out everywhere" on it ends their session.
+    const before = who.role === 'staff'
+      ? state.revocations.get(`admin:${p.id}`)
+      : state.revocations.get(`${who.role}:${who.role === 'student' ? String(p.email || '').toLowerCase() : who.id}`)
     if (before && !who.cookie && (p.iat || 0) * 1000 < before) return deny(res, 401, 'SESSION_REVOKED', 'You have been signed out. Please sign in again.')
     const orgId = p.orgId ? String(p.orgId) : ''
-    if (orgId && (who.role === 'admin' || who.role === 'teacher') && state.suspended.has(orgId) && !SUSPENDED_ALLOWED.some((re) => re.test(req.path))) {
+    // An owner who registered the school in this session has a token without its id: known by uid.
+    const suspended = orgId ? ['admin', 'staff', 'teacher'].includes(who.role) && state.suspended.has(orgId) : who.role === 'admin' && state.suspendedOwners.has(p.uid)
+    if (suspended && !SUSPENDED_ALLOWED.some((re) => re.test(req.path))) {
       return deny(res, 403, 'ORG_SUSPENDED', 'This organisation is suspended. Contact Learnigo support.')
     }
-    recordActivity(who.role, who.id, orgId)
+    if (who.role !== 'staff') recordActivity(who.role, who.id, orgId) // the activity counts are by account role
     next()
   } catch (err) {
     console.error('platformGuard error:', err)

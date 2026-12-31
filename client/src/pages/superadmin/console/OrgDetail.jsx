@@ -81,10 +81,10 @@ export default function OrgDetail({ id, role, onBack, go }) {
               )}
             </Panel>
             <div className={s.kpis}>
-              <KpiTile label={t("sa.people.students", "Learners")} value={D.people.students} helpText={D.row?.seatLimit ? t("sa.orgs.seatsOf", "of {{n}} seats", { n: D.row.seatLimit }) : undefined} tone={D.row?.flags.includes("over_limit") ? "alert" : "neutral"} />
+              <KpiTile onClick={support ? () => go("people", { org: id, role: "student" }) : undefined} label={t("sa.people.students", "Learners")} value={D.people.students} helpText={D.row?.seatLimit ? t("sa.orgs.seatsOf", "of {{n}} seats", { n: D.row.seatLimit }) : undefined} tone={D.row?.flags.includes("over_limit") ? "alert" : "neutral"} />
               <KpiTile label={t("sa.people.active7", "Active in 7 days")} value={D.row?.active7 ?? null} />
-              <KpiTile label={t("sa.people.teachers", "Teachers")} value={D.people.teachers} helpText={t("sa.orgs.activeTeachers", "{{n}} active in 14 days", { n: D.row?.activeTutors ?? 0 })} />
-              <KpiTile label={t("sa.people.parents", "Parents")} value={D.people.parents} helpText={t("sa.orgs.linked", "{{n}} learners with a linked parent", { n: D.row?.linkedParents ?? 0 })} />
+              <KpiTile onClick={support ? () => go("people", { org: id, role: "teacher" }) : undefined} label={t("sa.people.teachers", "Teachers")} value={D.people.teachers} helpText={t("sa.orgs.activeTeachers", "{{n}} active in 14 days", { n: D.row?.activeTutors ?? 0 })} />
+              <KpiTile onClick={support ? () => go("people", { org: id, role: "org_parent" }) : undefined} label={t("sa.people.parents", "Parents")} value={D.people.parents} helpText={t("sa.orgs.linked", "{{n}} learners with a linked parent", { n: D.row?.linkedParents ?? 0 })} />
             </div>
             </>}
 

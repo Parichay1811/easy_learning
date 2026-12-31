@@ -22,7 +22,7 @@ const sign = (claims = {}, { key = keyA, kid = 'kidA', alg = 'RS256' } = {}) =>
 
 test('a valid token gives the verified identity (email lower-cased)', async () => {
   const id = await ft.verifyFirebaseIdToken(sign())
-  assert.deepEqual(id, { uid: 'uid-1', email: 'aanya@example.com', name: 'Aanya', photoURL: 'p.png' })
+  assert.deepEqual(id, { uid: 'uid-1', email: 'aanya@example.com', emailVerified: true, name: 'Aanya', photoURL: 'p.png' })
 })
 
 test('rejects: missing, malformed, wrong key, unknown kid, none-alg', async () => {

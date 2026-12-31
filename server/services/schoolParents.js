@@ -5,13 +5,17 @@
 //              dashboard, plus an email if their notification settings say so
 //   'invited'  no parent login yet: an invitation email goes out (it waits in the Outbox when
 //              there is no SMTP). Signing in with that email links them, with the same notification
-//   'skipped'  nothing to do yet: no children on the record, or not a valid email
+//   'no_child' saved, but no child is chosen yet: a parent is connected through a child, so
+//              nobody is told and nothing is shared until the school chooses one
+//   'skipped'  not a valid email, or the invitation could not be sent
 //   'needs_child_email'  the children have no email on record, and a parent's link is by the
 //              child's email: the school adds it, then the parent is connected
 //   'waiting_for_learner'  the child's email waits for the child to accept the school (SEC-002):
 //              the parent is connected when they do
 //   'ended'    the parent or the learner stopped this link before: that stays, and only they can
 //              connect again
+// `emailed` (with 'invited'): whether the invitation really left. Without SMTP it waits in the
+// Outbox, and the school has to tell the parent itself.
 // Whatever the answer, a parent with a login is told once per child (bell). removeSchoolParent()
 // takes it all back.
 const ParentInvite = require('../models/admin/ParentInvite')
@@ -53,7 +57,8 @@ async function connectSchoolParent(org, parent) {
   const Child = require('../models/Child')
   const email = String(parent?.email || '').trim().toLowerCase()
   const ids = parent?.$locals?.added?.length ? parent.$locals.added : parent?.studentIds || []
-  if (!EMAIL.test(email) || !ids.length) return { status: 'skipped' }
+  if (!EMAIL.test(email)) return { status: 'skipped' }
+  if (!ids.length) return { status: 'no_child' }
   const kids = await Student.find({ _id: { $in: ids }, orgId: org._id }).select('name email pendingEmail').lean()
   const account = await ParentAccount.findOne({ email })
   const res = account ? await linkSchoolChildren(account) : {}
@@ -67,7 +72,7 @@ async function connectSchoolParent(org, parent) {
     return { status: linked ? 'linked' : 'ended', ...res }
   }
   const sent = await sendParentInvite({ org, parentId: parent._id, email, children: kids.map((k) => k.name) })
-  return { status: sent.status === 'bounced' ? 'skipped' : 'invited' }
+  return { status: sent.status === 'bounced' ? 'skipped' : 'invited', emailed: sent.mail?.status === 'sent' }
 }
 
 // A parent (by email) for some of this school's students, as the student import does it: the
@@ -80,8 +85,10 @@ async function linkParentRecord(org, { name, email, phone }, studentIds) {
   let parent = await Parent.findOne({ orgId: org._id, email: em })
   if (!parent) {
     parent = await Parent.create({ name: String(name || '').trim() || em.split('@')[0], email: em, phone: phone || '', orgId: org._id, studentIds, links })
-  } else if (studentIds.length) {
-    await Parent.updateOne({ _id: parent._id }, { $addToSet: { studentIds: { $each: studentIds } }, $set: { status: 'active' } })
+  } else {
+    // Taken off the list before: back on it, with what the school typed now.
+    const back = parent.status === 'inactive' ? { ...(String(name || '').trim() ? { name: String(name).trim() } : {}), ...(phone ? { phone } : {}) } : {}
+    await Parent.updateOne({ _id: parent._id }, { $addToSet: { studentIds: { $each: studentIds } }, $set: { status: 'active', ...back } })
     for (const row of links) await Parent.updateOne({ _id: parent._id, 'links.studentId': { $ne: row.studentId } }, { $push: { links: row } })
     parent = await Parent.findById(parent._id)
   }
@@ -103,8 +110,9 @@ async function connectImportedParents(emails) {
 // The school takes a parent off some of its students (all of them: the record turns inactive).
 // A link the school itself made ends, unless another school still lists the same parent and
 // child; a link made another way (a code, a child account the parent made, a request) stays.
+// keepListed: the student goes, not the parent (deleteStudentCascade), so the record stays active.
 // -> { removed, unlinked, left }
-async function removeSchoolParent(org, parent, studentIds) {
+async function removeSchoolParent(org, parent, studentIds, { keepListed = false } = {}) {
   const Parent = require('../models/admin/Parent')
   const Student = require('../models/admin/Student')
   const ParentAccount = require('../models/ParentAccount')
@@ -117,7 +125,7 @@ async function removeSchoolParent(org, parent, studentIds) {
 
   await Parent.updateOne({ _id: parent._id, orgId: org._id }, { $pull: { studentIds: { $in: studentIds }, links: { studentId: { $in: studentIds } } } })
   await Student.updateMany({ _id: { $in: studentIds }, orgId: org._id }, { $pull: { parentIds: parent._id } })
-  await Parent.updateOne({ _id: parent._id, studentIds: { $size: 0 } }, { $set: { status: 'inactive' } })
+  if (!keepListed) await Parent.updateOne({ _id: parent._id, studentIds: { $size: 0 } }, { $set: { status: 'inactive' } })
   const left = await Parent.findById(parent._id).select('studentIds').lean()
   const leftKids = left?.studentIds?.length ? await Student.find({ _id: { $in: left.studentIds }, orgId: org._id }).select('email').lean() : []
 
@@ -159,4 +167,31 @@ async function removeSchoolParent(org, parent, studentIds) {
   return { removed: kids.length, unlinked, left: left?.studentIds?.length || 0 }
 }
 
-module.exports = { connectSchoolParent, linkParentRecord, connectImportedParents, removeSchoolParent, sendParentInvite, inviteHtml }
+// The school changed a student's email: the parents it listed stop following the OLD address
+// (it may have been someone else's child). They are connected to the new one when that learner
+// accepts (services/linkRequests.js). Links the family made themselves stay. -> how many ended
+async function endLinksToOldEmail(org, student, oldEmail) {
+  const Parent = require('../models/admin/Parent')
+  const Student = require('../models/admin/Student')
+  const ParentAccount = require('../models/ParentAccount')
+  const Child = require('../models/Child')
+  const old = String(oldEmail || '').trim().toLowerCase()
+  if (!old) return 0
+  const now = new Date()
+  let ended = 0
+  for (const p of await Parent.find({ orgId: org._id, studentIds: student._id, status: 'active' }).select('email').lean()) {
+    const account = await ParentAccount.findOne({ email: p.email }).select('_id').lean()
+    const child = account && await Child.findOne({ parentId: account._id, email: old, linkStatus: 'verified', verifiedBy: 'school' })
+    if (!child) continue
+    // Another school (or another row here) still lists this parent for that learner.
+    const ids = (await Parent.find({ email: p.email, status: 'active' }).select('studentIds').lean()).flatMap((x) => x.studentIds || [])
+    if (await Student.exists({ _id: { $in: ids, $ne: student._id }, status: 'active', email: old })) continue
+    Object.assign(child, { linkStatus: 'revoked', revokedAt: now, revokedBy: 'school' })
+    child.consentHistory.push({ at: now, action: 'link_revoked', by: 'school', note: 'The school changed the email' })
+    await child.save()
+    ended++
+  }
+  return ended
+}
+
+module.exports = { endLinksToOldEmail, connectSchoolParent, linkParentRecord, connectImportedParents, removeSchoolParent, sendParentInvite, inviteHtml }
