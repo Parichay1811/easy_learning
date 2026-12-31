@@ -1,7 +1,7 @@
 // "Connect by email" requests for every role (services/linkRequests.js). Each role
 // mounts the same five routes behind its own sign-in middleware:
 //
-//   GET  …/links                 { incoming, outgoing } (+ teacher/admin: groups to pick from)
+//   GET  …/links                 { incoming, outgoing, answered, around } (+ teacher/admin: groups to pick from)
 //   POST …/links                 { to, email, name?, age?, groupId? } -> send a request
 //   POST …/links/:id/accept      { age? (parent), groupId? (teacher) }
 //   POST …/links/:id/decline
@@ -14,6 +14,8 @@
 const svc = require('../services/linkRequests')
 const Batch = require('../models/admin/Batch')
 const Tutor = require('../models/admin/Tutor')
+const OrgAdmin = require('../models/admin/OrgAdmin')
+const { can } = require('../utils/orgAccess')
 const { norm } = require('../utils/guardianLink')
 const { audit } = require('../utils/audit')
 
@@ -47,7 +49,16 @@ const ME = {
   },
   admin: async (req) => {
     if (!req.org) throw Object.assign(new Error('Register your organization first'), { status: 400, code: 'NO_ORG' })
-    return { role: 'admin', id: String(req.actor.id), email: norm(req.actor.email), name: req.actor.name || '', orgId: String(req.org._id), org: req.org }
+    const me = { role: 'admin', id: String(req.actor.id), email: norm(req.actor.email), name: req.actor.name || '', orgId: String(req.org._id), org: req.org }
+    // Teachers ask to join by typing the admin's email. Staff who manage people for the whole
+    // school answer those too (they can add teachers already); the owner is found by the
+    // account that runs the school, never by an address somebody typed.
+    if (req.actor.role === 'staff' && can(req, 'people.write') && !req.staff.unitIds.length) {
+      const owner = await OrgAdmin.findOne({ uid: req.org.adminUid }).select('email').lean()
+      if (owner?.email) me.alsoFor = [norm(owner.email)]
+    }
+    me.seesSchool = can(req, 'people.read') && !req.staff?.unitIds?.length
+    return me
   },
 }
 

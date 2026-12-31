@@ -168,7 +168,8 @@ export default function ParentFamily({ api, kids, child, schools, invites, onCha
         )}
         <RequestInbox links={links} viewer="parent" kinds={["family"]} showIncoming={false} maxOutgoing={10}
           outgoingTitle={T("sentTitle", "Requests you sent")} />
-        {!waiting && !sent.length && links.data && (
+        <RequestInbox links={links} viewer="parent" showIncoming={false} showOutgoing={false} showOthers />
+        {!waiting && !sent.length && links.data && !links.data.around?.length && !links.data.answered?.length && (
           <div className={s.card}>
             <EmptyState icon="💌" title={T("noRequests", "No requests right now")}
               text={T("noRequestsD", "When your child asks you to follow their learning, or another parent invites you, it shows up here.")} />

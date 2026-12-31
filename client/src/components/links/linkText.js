@@ -15,6 +15,23 @@ export function incomingText(t, r, viewer) {
   }
 }
 
+// A request that was sent to me and is no longer waiting: what I said, or how it ended.
+export function answeredText(t, r) {
+  const o = { name: (r.from.role === "admin" && r.org?.name) || r.from.name || r.from.email };
+  if (r.status === "accepted") return t("links.answered.accepted", { defaultValue: "You said yes to {{name}}", ...o });
+  if (r.status === "declined") return t("links.answered.declined", { defaultValue: "You said no thanks to {{name}}", ...o });
+  if (r.status === "cancelled") return t("links.answered.cancelled", { defaultValue: "{{name}} took their request back", ...o });
+  return t("links.answered.expired", { defaultValue: "The request from {{name}} ran out", ...o });
+}
+
+// A request between two other people that concerns me (a child I follow, my group, my school).
+export function aroundText(t, r) {
+  const o = { from: (r.from.role === "admin" && r.org?.name) || r.from.name || r.from.email, to: r.about || r.to.name || r.to.email, group: r.group?.name || "" };
+  if (r.from.role === "student") return t("links.around.asked", { defaultValue: "{{from}} asked {{to}} to connect", from: r.about || o.from, to: r.to.name || r.to.email });
+  if (r.from.role === "parent") return t("links.around.follow", { defaultValue: "{{from}} asked to follow {{to}}'s learning", ...o });
+  return r.group ? t("links.around.inviteGroup", { defaultValue: "{{from}} invited {{to}} to {{group}}", ...o }) : t("links.around.invite", { defaultValue: "{{from}} invited {{to}} to join", ...o });
+}
+
 export function outgoingText(t, r) {
   const who = r.to.name ? `${r.to.name} (${r.to.email})` : r.to.email;
   const o = { who, group: r.group?.name || "", org: r.org?.name || "" };

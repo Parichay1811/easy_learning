@@ -399,3 +399,31 @@ test('30 students: results with item analysis in well under 5 s; monitor; CSV ex
   const soloTest = await app.call('POST', '/api/teacher/tests', { token: tok.tSolo, body: { title: 'Solo', sections: [{ items: [] }] } })
   assert.equal((await app.call('GET', `/api/teacher/tests/${soloTest.body.test._id}/monitor`, { token: tok.tSolo })).status, 402)
 })
+
+test('bulk questions: download the template, fill it in, upload it, check, import; and the AI text', async () => {
+  const ExcelJS = require('exceljs')
+  const auth = { authorization: `Bearer ${tok.tSolo}` }
+  const res = await fetch(`${app.url}/api/teacher/bank/template.xlsx`, { headers: auth })
+  assert.equal(res.status, 200)
+  const wb = new ExcelJS.Workbook()
+  await wb.xlsx.load(Buffer.from(await res.arrayBuffer()))
+  const read = async (token = tok.tSolo) => {
+    const form = new FormData()
+    form.append('file', new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), 'mine.xlsx')
+    const r = await fetch(`${app.url}/api/teacher/bank/read-file`, { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: form })
+    return { status: r.status, body: await r.json() }
+  }
+  assert.equal((await read()).status, 400, 'an empty template says so')
+  const q = wb.getWorksheet('Questions'), ex = wb.getWorksheet('Examples')
+  for (let r = 2; r <= ex.rowCount; r++) ex.getRow(r).eachCell((c, i) => { q.getCell(r, i).value = c.value })
+  const file = await read()
+  assert.deepEqual([file.status, file.body.rows], [200, 12])
+  const body = { module: 'read', subject: 'english', text: file.body.text }
+  const dry = await app.call('POST', '/api/teacher/bank/import', { token: tok.tSolo, body: { ...body, dryRun: true } })
+  assert.deepEqual([dry.body.valid, dry.body.rowErrors], [12, []])
+  assert.equal((await app.call('POST', '/api/teacher/bank/import', { token: tok.tSolo, body })).body.inserted, 12)
+  const p = await app.call('POST', '/api/teacher/bank/prompt', { token: tok.tSolo, body: { module: 'read', subject: 'maths', topic: 'fractions', count: 10, gradeBand: '3-5' } })
+  assert.match(p.body.prompt, /Topic: fractions/)
+  assert.equal((await app.call('POST', '/api/teacher/bank/prompt', { token: tok.tSolo, body: { module: 'read', subject: 'maths' } })).status, 400)
+  for (const [m, path] of [['GET', '/api/teacher/bank/template.xlsx'], ['POST', '/api/teacher/bank/prompt'], ['POST', '/api/teacher/bank/read-file']]) assert.equal((await app.call(m, path, {})).status, 401, path)
+})

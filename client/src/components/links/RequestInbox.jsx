@@ -1,11 +1,12 @@
 // The requests waiting for me (Accept / No thanks) and the ones I sent (Waiting /
-// said yes / Cancel). The same component for every role; `viewer` picks the words
+// said yes / Cancel), then what is still waiting between other people but concerns me
+// (to see only) and what I was asked before. The same component for every role; `viewer` picks the words
 // and `audience="kid"` makes them simpler and the buttons bigger.
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { sfx, haptic } from "../../utils/sounds";
 import { daysLeft } from "./useLinks";
-import { incomingText, outgoingText } from "./linkText";
+import { answeredText, aroundText, incomingText, outgoingText } from "./linkText";
 import s from "./links.module.css";
 
 const ICON = { family: "🏠", class: "🍎", staff: "🏫", enrol: "🎒" };
@@ -113,10 +114,29 @@ function Outgoing({ list, links, onMessage }) {
   );
 }
 
+// Read-only lines: a request I can see but not answer (any more).
+function Lines({ title, list, text, kid, grownupInvite }) {
+  const { t } = useTranslation();
+  return (
+    <section className={s.box} aria-label={title}>
+      <h3 className={s.title} style={{ fontSize: "1rem" }}>{title}</h3>
+      <ul className={s.sent}>
+        {list.map((r) => (
+          <li key={r.id} className={s.sentRow}>
+            <span>{kid && r.from.role === "parent" && r.to.role === "parent" ? grownupInvite(r) : text(t, r)}</span>
+            {r.status === "pending" && <span className={`${s.pill} ${s.pillWait}`}>⏳ {t("links.waitingPill", { defaultValue: "Waiting" })}</span>}
+            {r.status === "accepted" && <span className={`${s.pill} ${s.pillGood}`}>✓ {t("links.connected", { defaultValue: "Connected" })}</span>}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 // links: the useLinks() result. kinds: only these request kinds (e.g. ["staff"]).
 export default function RequestInbox({
   links, viewer, audience = "grownup", kinds, groups, onAccepted, title, outgoingTitle,
-  showIncoming = true, showOutgoing = true, maxOutgoing = 6, hideWhenEmpty = true,
+  showIncoming = true, showOutgoing = true, showOthers = false, maxOutgoing = 6, hideWhenEmpty = true,
 }) {
   const { t } = useTranslation();
   const [message, setMessage] = useState("");
@@ -124,8 +144,10 @@ export default function RequestInbox({
   const keep = (r) => !kinds || kinds.includes(r.kind);
   const incoming = (links.data?.incoming || []).filter(keep);
   const outgoing = (links.data?.outgoing || []).filter(keep).filter((r) => r.status !== "cancelled").slice(0, maxOutgoing);
+  const around = showOthers ? (links.data?.around || []).filter(keep) : [];
+  const answered = showOthers ? (links.data?.answered || []).filter(keep).slice(0, 10) : [];
   const g = groups || links.data?.groups;
-  if (hideWhenEmpty && !message && !(showIncoming && incoming.length) && !(showOutgoing && outgoing.length)) return null;
+  if (hideWhenEmpty && !message && !(showIncoming && incoming.length) && !(showOutgoing && outgoing.length) && !around.length && !answered.length) return null;
 
   return (
     <div className={s.box}>
@@ -144,6 +166,12 @@ export default function RequestInbox({
           <Outgoing list={outgoing} links={links} onMessage={setMessage} />
         </section>
       )}
+      {around.length > 0 && (
+        <Lines title={kid ? t("links.around.titleKid", { defaultValue: "Good to know" }) : t("links.around.title", { defaultValue: "Waiting between others (you can see these, they answer)" })}
+          list={around} text={aroundText} kid={kid}
+          grownupInvite={(r) => t("links.around.grownup", { defaultValue: "{{from}} invited {{to}} to follow your learning", from: r.from.name || t("links.around.yourGrownup", { defaultValue: "Your grown-up" }), to: r.to.email })} />
+      )}
+      {answered.length > 0 && <Lines title={t("links.answered.title", { defaultValue: "Requests you had before" })} list={answered} text={answeredText} />}
     </div>
   );
 }

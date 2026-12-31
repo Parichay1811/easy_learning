@@ -78,7 +78,7 @@ function SignedInHub() {
         </>
       )}
       <JoinSchool onSend={(email) => links.send({ to: "school", email })} />
-      <RequestInbox links={links} viewer="teacher" showIncoming={false}
+      <RequestInbox links={links} viewer="teacher" showIncoming={false} showOthers
         outgoingTitle={t("links.sentByYou", { defaultValue: "Requests you sent" })} />
       <button type="button" data-sound="forward" className={s.ghost} onClick={() => navigate("/teacher-dashboard")}>{t("links.teach.toDashboard", { defaultValue: "Go to my classes" })}</button>
     </div>
@@ -145,7 +145,7 @@ function GoogleHub({ onStartOwn }) {
       {!links.data.incoming.length && <p className={s.muted} style={{ margin: 0 }}>{t("links.teach.noInvites", { defaultValue: "No school has invited this email yet. Ask your school below, or start your own free workspace." })}</p>}
       {classAsks > 0 && <p className={s.fine}>{t("links.teach.classAsks", { defaultValue: "{{n}} students asked to join your class. Start your free workspace (or join your school) to accept them.", n: classAsks })}</p>}
       <JoinSchool onSend={(email) => links.send({ email })} />
-      <RequestInbox links={links} viewer="teacher" showIncoming={false} outgoingTitle={t("links.sentByYou", { defaultValue: "Requests you sent" })} />
+      <RequestInbox links={links} viewer="teacher" showIncoming={false} showOthers outgoingTitle={t("links.sentByYou", { defaultValue: "Requests you sent" })} />
       {data.hasWorkspace
         ? <button type="button" className={s.ghost} onClick={() => navigate("/teacher-login")}>{t("links.teach.signIn", { defaultValue: "Teacher sign-in" })}</button>
         : onStartOwn && <button type="button" className={s.ghost} onClick={onStartOwn}>{t("links.teach.startOwn", { defaultValue: "Start my own free workspace instead" })}</button>}

@@ -325,6 +325,7 @@ const person = h(async (req) => {
   const listed = role === 'org_parent' && doc.studentIds?.length ? await Student.find({ _id: { $in: doc.studentIds } }).select('name email pendingEmail').lean() : []
   const stateOf = listed.length ? await linkStates([doc], listed) : null
   for (const k of listed) children.push({ _id: k._id, name: k.name, email: k.email || k.pendingEmail || '', linkStatus: stateOf(doc, k) === 'linked' ? 'verified' : stateOf(doc, k) })
+  const requests = await require('../../services/linkRequests').requestsOfEmail(email)
   const guardianAccounts = guardians.length ? await ParentAccount.find({ _id: { $in: guardians.map((g) => g.parentId) } }).select('name email').lean() : []
   await audit(req, 'people.view', { targetType: role, targetId: String(doc._id), orgId: doc.orgId ? String(doc.orgId) : '', reason: String(req.query.reason || ''), meta: { email } })
   const { passwordHash, ...safe } = doc
@@ -332,7 +333,7 @@ const person = h(async (req) => {
     person: { ...safe, id: String(doc._id), role, org: doc.orgId ? orgs.get(String(doc.orgId)) || null : null },
     links: {
       guardians: guardians.map((g) => ({ ...g, parent: guardianAccounts.find((p) => String(p._id) === String(g.parentId)) || null })),
-      children, schoolParents, groups: groups.map((g) => ({ id: String(g._id), name: g.name })),
+      children, schoolParents, groups: groups.map((g) => ({ id: String(g._id), name: g.name })), requests,
     },
     activity: { lastLearning: lastLearn?.date || null, lastSignIn: activeDays[0]?.date || null },
     security: { authStatus: doc.authStatus || null, signedOutBefore: revocation?.before || null, canViewAs: ['admin', 'teacher', 'parent'].includes(role) },

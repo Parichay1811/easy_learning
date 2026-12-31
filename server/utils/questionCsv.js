@@ -100,9 +100,21 @@ function parseTextBlocks(text) {
   })
 }
 
+// An AI assistant answers with more than the table: a sentence before it, ``` around it, a tip
+// after it. Keeps only the table: what is inside the ``` block(s), or from the header row on.
+const HEADER = /^\W*interaction\s*[,\t]/i
+function tableOnly(text) {
+  const s = String(text || '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
+  const blocks = [...s.matchAll(/^[ \t]*```[^\n]*\n([\s\S]*?)(?:\n[ \t]*```|$(?![\s\S]))/gm)].map((m) => m[1].trim()).filter((b) => HEADER.test(b))
+  if (blocks.length) return blocks.map((b, i) => (i ? b.split('\n').slice(1).join('\n') : b)).join('\n')
+  const lines = s.split('\n')
+  const at = lines.findIndex((l) => HEADER.test(l))
+  return at > 0 ? lines.slice(at).join('\n') : s
+}
+
 // Returns [{ line, input }] from CSV, TSV or plain text.
 function parseImport(text, format = 'auto') {
-  const t = String(text || '')
+  const t = format === 'text' ? String(text || '') : tableOnly(text)
   const firstLine = t.replace(/^﻿/, '').split(/\r?\n/)[0] || ''
   let fmt = format
   if (fmt === 'auto') fmt = /\binteraction\b/i.test(firstLine) || /\binstruction\b/i.test(firstLine) ? (firstLine.includes('\t') ? 'tsv' : 'csv') : 'text'

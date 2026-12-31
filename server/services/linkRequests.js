@@ -4,7 +4,11 @@
 //
 // Rules that hold for every kind:
 //   - only someone signed in with the invited email, in the invited role, can
-//     answer (anyone else gets the same 404 as for a request that doesn't exist);
+//     answer (anyone else gets the same 404 as for a request that doesn't exist). A
+//     request to a school's admin is a request to the school: its staff who manage
+//     people see and answer it too;
+//   - both sides see it from start to end, and the people it concerns see that it is
+//     there without being able to answer it (`around`, see listFor);
 //   - nothing is shared before Accept (no child link is verified, nobody joins a
 //     group or a school);
 //   - requests expire after 14 days; the sender can cancel while it waits;
@@ -68,7 +72,9 @@ function sentBy(me) {
   return { fromRole: me.role, fromEmail: me.email }
 }
 const isSender = (r, me) => Object.entries(sentBy(me)).every(([k, v]) => String(r[k]) === v)
-const isRecipient = (r, me) => r.toRole === me.role && r.toEmail === me.email
+// The emails `me` answers for: their own, and for school people the school's admin.
+const inboxOf = (me) => [...new Set([me.email, ...(me.alsoFor || [])].filter(Boolean))]
+const isRecipient = (r, me) => r.toRole === me.role && inboxOf(me).includes(r.toEmail)
 
 const expired = (r, now = new Date()) => r.status === 'pending' && r.expiresAt <= now
 const statusOf = (r) => (expired(r) ? 'expired' : r.status)
@@ -452,14 +458,76 @@ const EFFECT = {
 
 // ── Lists ───────────────────────────────────────────────────────────────────
 
-// { incoming: waiting for me, outgoing: what I sent in the last 30 days }
+// {
+//   incoming: waiting for me,
+//   outgoing: what I sent in the last 30 days,
+//   answered: sent to me in the last 30 days and no longer waiting (what I said, or that it was
+//             cancelled or ran out), so a request never just disappears,
+//   around:   still waiting between two other people, about a learner, group or school that is
+//             mine. To see only: answering stays with the person who was asked.
+// }
 async function listFor(me) {
   const now = new Date()
-  const [incoming, outgoing] = await Promise.all([
-    LinkRequest.find({ toRole: me.role, toEmail: me.email, status: 'pending', expiresAt: { $gt: now } }).sort({ createdAt: -1 }).limit(50),
-    LinkRequest.find({ ...sentBy(me), createdAt: { $gt: new Date(now - 30 * DAY) } }).sort({ createdAt: -1 }).limit(50),
+  const since = new Date(now - 30 * DAY)
+  const toMe = { toRole: me.role, toEmail: { $in: inboxOf(me) } }
+  const [incoming, outgoing, answered, around] = await Promise.all([
+    LinkRequest.find({ ...toMe, status: 'pending', expiresAt: { $gt: now } }).sort({ createdAt: -1 }).limit(50),
+    LinkRequest.find({ ...sentBy(me), createdAt: { $gt: since } }).sort({ createdAt: -1 }).limit(50),
+    LinkRequest.find({ ...toMe, createdAt: { $gt: since }, $or: [{ status: { $ne: 'pending' } }, { expiresAt: { $lte: now } }] }).sort({ createdAt: -1 }).limit(20),
+    aroundOf(me, now),
   ])
-  return { incoming: incoming.map((r) => view(r, me)), outgoing: outgoing.map((r) => view(r, me)) }
+  return { incoming: incoming.map((r) => view(r, me)), outgoing: outgoing.map((r) => view(r, me)), answered: answered.map((r) => view(r, me)), around }
+}
+
+// Requests between other people that concern me, still waiting:
+//   school   what its teachers sent to learners (people managers of the whole school only)
+//   teacher  invitations into my groups, or to learners on my list, sent by the school or a colleague
+//   parent   for a child I follow (verified): the schools and teachers asking them, and the teachers
+//            they asked; other grown-ups only for the main guardian, as in the Grown-ups list
+//   learner  grown-ups my main guardian invited to follow me
+async function aroundOf(me, now = new Date()) {
+  const open = { status: 'pending', expiresAt: { $gt: now } }
+  const find = async (q) => (await LinkRequest.find({ ...open, ...q }).sort({ createdAt: -1 }).limit(50)).filter((r) => !isSender(r, me) && !isRecipient(r, me)).map((r) => ({ ...view(r, me), direction: 'around' }))
+  if (me.role === 'admin') return me.seesSchool ? find({ orgId: String(me.orgId), fromRole: 'teacher', toRole: 'student' }) : []
+  if (me.role === 'teacher') {
+    const ctx = me.teacherCtx
+    if (!ctx) return [] // on /teach, before they have a workspace
+    const [groups, mine] = await Promise.all([
+      Batch.find({ orgId: ctx.orgId, tutorIds: ctx.tutorId, status: 'active' }).select('_id').lean(),
+      Student.find({ orgId: ctx.orgId, tutorIds: ctx.tutorId, status: 'active', pendingEmail: { $nin: ['', null] } }).select('pendingEmail').lean(),
+    ])
+    return find({ orgId: String(ctx.orgId), toRole: 'student', $or: [{ groupId: { $in: groups.map((g) => String(g._id)) } }, { toEmail: { $in: mine.map((s) => s.pendingEmail) } }] })
+  }
+  if (me.role === 'parent') {
+    const kids = await Child.find({ parentId: me.id, linkStatus: 'verified', email: { $nin: ['', null] } }).select('name email guardianRole').lean()
+    if (!kids.length) return []
+    const all = kids.map((k) => k.email), main = kids.filter((k) => k.guardianRole !== 'co').map((k) => k.email)
+    const nameOf = new Map(kids.map((k) => [k.email, k.name]))
+    const rows = await find({ $or: [
+      { toRole: 'student', fromRole: { $in: ['teacher', 'admin'] }, toEmail: { $in: all } },
+      { fromRole: 'student', toRole: 'teacher', fromEmail: { $in: all } },
+      { toRole: 'student', fromRole: 'parent', toEmail: { $in: main } },
+      { fromRole: 'student', toRole: 'parent', fromEmail: { $in: main } },
+    ] })
+    return rows.map((r) => ({ ...r, about: nameOf.get(r.to.role === 'student' ? r.to.email : r.from.email) || '' }))
+  }
+  if (me.role === 'student') {
+    const GuardianInvite = require('../models/GuardianInvite')
+    const list = await GuardianInvite.find({ learnerEmail: me.email, ...open }).sort({ createdAt: -1 }).limit(10).lean()
+    return list.map((i) => ({
+      id: String(i._id), kind: 'family', direction: 'around', status: 'pending', from: { role: 'parent', name: i.fromName || '', email: '' }, to: { role: 'parent', name: '', email: i.email },
+      org: null, group: null, child: null, createdAt: i.createdAt, expiresAt: i.expiresAt, respondedAt: null,
+    }))
+  }
+  return []
+}
+
+// Every request to or from one email in the last 30 days (the console's profile of a person).
+async function requestsOfEmail(email) {
+  const e = norm(email)
+  if (!e) return []
+  const rows = await LinkRequest.find({ $or: [{ toEmail: e }, { fromEmail: e }], createdAt: { $gt: new Date(Date.now() - 30 * DAY) } }).sort({ createdAt: -1 }).limit(30)
+  return rows.map((r) => ({ ...view(r), direction: r.toEmail === e ? 'incoming' : 'outgoing' }))
 }
 
 // A learner's people: grown-ups who follow them, and their classes.
@@ -646,10 +714,12 @@ async function askLearnerToJoin({ org, email, from, group = null, name = '' }) {
   const waiting = await LinkRequest.findOne({ orgId: String(org._id), toRole: 'student', toEmail: email, status: 'pending', expiresAt: { $gt: new Date() } })
   if (waiting) return waiting
   const teacher = from?.role === 'teacher' && group
+  // Without a group it goes out in the school's name, and the answer goes to its admin.
+  const owner = !teacher && from?.role === 'teacher' ? await OrgAdmin.findOne({ orgId: org._id }).select('_id').lean() : null
   const now = Date.now()
   const doc = await LinkRequest.create({
     kind: teacher ? 'class' : 'enrol', fromRole: teacher ? 'teacher' : 'admin',
-    fromId: String(from?.id || ''), fromEmail: norm(from?.email) || norm(org.adminEmail) || 'school@learnigo.invalid', fromName: clean(from?.name || org.name, 80),
+    fromId: String(owner?._id || from?.id || ''), fromEmail: norm(from?.email) || norm(org.adminEmail) || 'school@learnigo.invalid', fromName: clean(from?.name || org.name, 80),
     toRole: 'student', toEmail: email, toName: clean(name, 80),
     orgId: String(org._id), orgName: org.name || '',
     ...(group ? { groupId: String(group._id), groupName: group.name || '' } : {}),
@@ -665,7 +735,7 @@ async function cancelForChild(parentId, childId) {
 }
 
 module.exports = {
-  createRequest, acceptRequest, declineRequest, cancelRequest, listFor, peopleOf, unlinkFor, cancelForChild,
+  createRequest, acceptRequest, declineRequest, cancelRequest, listFor, requestsOfEmail, peopleOf, unlinkFor, cancelForChild,
   rosterEmailFields, setRosterEmail, byRosterEmail, askLearnerToJoin,
   LinkError, limits, TTL_MS, view, messageFor,
 }
